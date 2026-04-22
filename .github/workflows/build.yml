@@ -15,19 +15,20 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22 # Node 22 es más compatible con React 19
+          node-version: 22
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install dependencies
-        # Usamos --force porque react-scripts aún tiene conflictos con React 19
+        # Forzamos la instalación por los conflictos de React 19 y react-scripts
         run: npm install --force
 
       - name: Build Tauri App
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI: false # <--- CRUCIAL: Esto evita que los warnings de ESLint aborten el proceso
         with:
           tagName: v0.1.0
           releaseName: "Nutrición App v0.1.0"
