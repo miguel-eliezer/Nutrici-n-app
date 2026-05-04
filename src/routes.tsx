@@ -9,6 +9,8 @@ import Pacientes from "views/admin/pacientes";
 import RTLDefault from "views/rtl/default";
 import PerfilPaciente from "views/admin/pacientes/PerfilPaciente";
 import HistoriaNutricional from "views/admin/pacientes/HistoriaNutricional";
+import Antropometria from "views/admin/antropometria";
+import ListaAntropometria from "views/admin/antropometria/ListaAntropometria";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -21,6 +23,7 @@ import {
   MdMedicalServices,
   MdPeople,
   MdAssignment,
+  MdAccessibility,
 } from "react-icons/md";
 
 const routes = [
@@ -39,6 +42,14 @@ const routes = [
     icon: <MdPeople className="h-6 w-6" />,
     component: <Pacientes />,
     secondary: true,
+  },
+  {
+    name: "Antropometría",
+    layout: "/admin",
+    path: "antropometria",
+    icon: <MdAccessibility className="h-6 w-6" />,
+    component: <Antropometria />,
+    display: false, // Oculto del menú, accesible desde perfil de paciente
   },
   {
     name: "Main Dashboard",
@@ -93,12 +104,35 @@ const routes = [
   {
     name: "Historia Clínica",
     layout: "/admin",
-    path: "paciente/historia/:id", // <--- ESTA ES LA RUTA QUE FALTA
+    path: "paciente/historia/:id",
     icon: <MdAssignment className="h-6 w-6" />,
     component: <HistoriaNutricional />,
     display: false, // Oculto
   },
+  {
+    name: "Antropometría Paciente",
+    layout: "/admin",
+    path: "paciente/antropometria/:id",
+    icon: <MdAccessibility className="h-6 w-6" />,
+    component: <ListaAntropometria />,
+    display: false, // Oculto - muestra la lista
+  },
+  {
+    name: "Nuevo Registro Antropometría",
+    layout: "/admin",
+    path: "paciente/antropometria/nuevo/:id",
+    icon: <MdAccessibility className="h-6 w-6" />,
+    component: <Antropometria />,
+    display: false, // Oculto - formulario para agregar nuevo registro
+  },
+  {
+    name: "Ver Registro Antropometría",
+    layout: "/admin",
+    path: "paciente/antropometria/ver/:registroId",
+    icon: <MdAccessibility className="h-6 w-6" />,
+    component: <Antropometria />,
+    display: false, // Oculto - ver registro existente
+  },
 
-  
 ];
 export default routes;
