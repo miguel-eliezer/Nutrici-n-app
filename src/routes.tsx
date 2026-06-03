@@ -11,6 +11,7 @@ import PerfilPaciente from "views/admin/pacientes/PerfilPaciente";
 import HistoriaNutricional from "views/admin/pacientes/HistoriaNutricional";
 import Antropometria from "views/admin/antropometria";
 import ListaAntropometria from "views/admin/antropometria/ListaAntropometria";
+import AnamnesisAlimentaria from "views/admin/anamnesis";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -24,6 +25,7 @@ import {
   MdPeople,
   MdAssignment,
   MdAccessibility,
+  MdRestaurantMenu,
 } from "react-icons/md";
 
 const routes = [
@@ -132,6 +134,14 @@ const routes = [
     icon: <MdAccessibility className="h-6 w-6" />,
     component: <Antropometria />,
     display: false, // Oculto - ver registro existente
+  },
+  {
+    name: "Anamnesis Alimentaria",
+    layout: "/admin",
+    path: "paciente/anamnesis/:id",
+    icon: <MdRestaurantMenu className="h-6 w-6" />,
+    component: <AnamnesisAlimentaria />,
+    display: false, // Oculto - accesible desde perfil de paciente
   },
 
 ];

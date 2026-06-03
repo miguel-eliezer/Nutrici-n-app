@@ -4,6 +4,16 @@ import InputField from "components/fields/InputField";
 import ModalSelect from "components/fields/ModalSelect";
 import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import Checkbox from "components/checkbox";
+import { MdAdd, MdDelete, MdLocalHospital } from "react-icons/md";
+
+interface Objetivo {
+  id: string;
+  texto: string;
+  prioridad: "alta" | "media" | "baja" | "";
+  fecha: string;
+}
+
+const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
 const NFTMarketplace = () => {
   const [paciente, setPaciente] = useState({
@@ -14,6 +24,8 @@ const NFTMarketplace = () => {
     email: "",
     ocupacion: "",
     motivoConsulta: "",
+    comentariosExtra: "",
+    antecedentesQuirurgicos: "",
     app: {
       diabetes: false,
       resistenciaInsulina: false,
@@ -53,7 +65,7 @@ const NFTMarketplace = () => {
       ejercicio: { activo: false, frecuencia: "" },
       agua: { activo: true, frecuencia: "" },
     },
-    objetivos: "",
+    objetivos: [] as Objetivo[],
   });
 
   
@@ -85,7 +97,7 @@ const NFTMarketplace = () => {
   const guardarHistoria = () => {
     // Obtener historias existentes del localStorage
     const historiasGuardadas = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
-    
+
     // Crear nueva historia con ID único y fecha
     const nuevaHistoria = {
       ...paciente,
@@ -93,13 +105,13 @@ const NFTMarketplace = () => {
       fechaCreacion: new Date().toLocaleDateString(),
       horaCreacion: new Date().toLocaleTimeString(),
     };
-    
+
     // Agregar al array y guardar
     historiasGuardadas.push(nuevaHistoria);
     localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
-    
+
     alert("Historia clínica guardada exitosamente!");
-    
+
     // Limpiar formulario después de guardar
     setPaciente({
       nombre: "",
@@ -109,6 +121,8 @@ const NFTMarketplace = () => {
       email: "",
       ocupacion: "",
       motivoConsulta: "",
+      comentariosExtra: "",
+      antecedentesQuirurgicos: "",
       app: {
         diabetes: false,
         resistenciaInsulina: false,
@@ -148,8 +162,34 @@ const NFTMarketplace = () => {
         ejercicio: { activo: false, frecuencia: "" },
         agua: { activo: true, frecuencia: "" },
       },
-      objetivos: "",
+      objetivos: [],
     });
+  };
+
+  const agregarObjetivo = () => {
+    setPaciente((prev) => ({
+      ...prev,
+      objetivos: [
+        ...prev.objetivos,
+        { id: generarId(), texto: "", prioridad: "", fecha: "" },
+      ],
+    }));
+  };
+
+  const actualizarObjetivo = (id: string, campo: keyof Objetivo, valor: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      objetivos: prev.objetivos.map((o) =>
+        o.id === id ? { ...o, [campo]: valor } : o,
+      ),
+    }));
+  };
+
+  const eliminarObjetivo = (id: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      objetivos: prev.objetivos.filter((o) => o.id !== id),
+    }));
   };
 
   const condicionesMedicas = [
@@ -256,8 +296,69 @@ const NFTMarketplace = () => {
       </Card>
 
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Motivo de Consulta</h3>
-        <textarea placeholder="Describa el motivo de consulta..." value={paciente.motivoConsulta} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => handleInputChange("motivoConsulta", e.target.value)} rows={4} className="mt-2 flex w-full items-center justify-center rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none" />
+        <h3 className="mb-4 text-xl font-bold text-brand-700">Motivo de Consulta / Comentarios</h3>
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">
+              Motivo de consulta
+            </label>
+            <textarea
+              placeholder="Describa el motivo por el cual el paciente acude a la consulta..."
+              value={paciente.motivoConsulta}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                handleInputChange("motivoConsulta", e.target.value)
+              }
+              rows={3}
+              className="flex w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">
+              Comentarios extra / notas libres
+            </label>
+            <textarea
+              placeholder="Observaciones adicionales o notas libres de la consulta..."
+              value={paciente.comentariosExtra}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                handleInputChange("comentariosExtra", e.target.value)
+              }
+              rows={3}
+              className="flex w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
+            />
+          </div>
+        </div>
+      </Card>
+
+      <Card extra="w-full p-4">
+        <div className="mb-4 flex items-center gap-2">
+          <MdLocalHospital className="h-6 w-6 text-red-500" />
+          <h3 className="text-xl font-bold text-brand-700">Antecedentes Médicos y Quirúrgicos</h3>
+        </div>
+        <p className="mb-3 text-xs text-gray-500">
+          Registre operaciones, accidentes, hospitalizaciones, fracturas u otros eventos médicos
+          relevantes. Esta información influye directamente en el contexto nutricional.
+        </p>
+        <textarea
+          placeholder="Ej: Cirugía de rodilla derecha (2022), fractura de muñeca (2018), hospitalización por neumonía (2020)..."
+          value={paciente.antecedentesQuirurgicos}
+          onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+            handleInputChange("antecedentesQuirurgicos", e.target.value)
+          }
+          rows={4}
+          className="flex w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
+        />
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {["Cirugía", "Accidente", "Fractura", "Hospitalización", "Enfermedad crónica", "Otro"].map(
+            (s) => (
+              <span
+                key={s}
+                className="rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-600 dark:bg-red-500/10 dark:text-red-300"
+              >
+                {s}
+              </span>
+            ),
+          )}
+        </div>
       </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -498,8 +599,63 @@ const NFTMarketplace = () => {
       </Card>
 
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Objetivos</h3>
-        <textarea placeholder="Describir los objetivos del tratamiento..." value={paciente.objetivos} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => handleInputChange("objetivos", e.target.value)} rows={4} className="mt-2 flex w-full items-center justify-center rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none" />
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-xl font-bold text-brand-700">Objetivos del Tratamiento</h3>
+          <button
+            type="button"
+            onClick={agregarObjetivo}
+            className="flex items-center gap-1 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600"
+          >
+            <MdAdd className="h-4 w-4" /> Agregar objetivo
+          </button>
+        </div>
+        {paciente.objetivos.length === 0 ? (
+          <p className="text-sm italic text-gray-400">
+            Aún no se han definido objetivos. Haga clic en &quot;Agregar objetivo&quot; para
+            registrar metas nutricionales o del paciente.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {paciente.objetivos.map((o) => (
+              <div
+                key={o.id}
+                className="grid grid-cols-1 gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 sm:grid-cols-12 dark:border-white/10 dark:bg-navy-700"
+              >
+                <input
+                  type="text"
+                  value={o.texto}
+                  onChange={(e) => actualizarObjetivo(o.id, "texto", e.target.value)}
+                  placeholder="Describir el objetivo..."
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-6"
+                />
+                <select
+                  value={o.prioridad}
+                  onChange={(e) => actualizarObjetivo(o.id, "prioridad", e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-2"
+                >
+                  <option value="">Prioridad</option>
+                  <option value="alta">Alta</option>
+                  <option value="media">Media</option>
+                  <option value="baja">Baja</option>
+                </select>
+                <input
+                  type="date"
+                  value={o.fecha}
+                  onChange={(e) => actualizarObjetivo(o.id, "fecha", e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-3"
+                />
+                <button
+                  type="button"
+                  onClick={() => eliminarObjetivo(o.id)}
+                  className="flex items-center justify-center rounded-lg bg-red-50 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 sm:col-span-1"
+                  title="Eliminar objetivo"
+                >
+                  <MdDelete className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
 
       <div className="flex justify-end gap-4">

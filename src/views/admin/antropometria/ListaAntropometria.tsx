@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Card from "components/card";
-import { 
+import {
   MdArrowBack,
   MdAdd,
   MdVisibility,
   MdDelete,
-  MdCalendarToday,
   MdPerson,
   MdStraighten,
   MdCalculate,
@@ -16,38 +15,63 @@ import {
   MdMonitorWeight,
   MdSpeed,
   MdFavorite,
-  MdAccessTime
+  MdAccessTime,
+  MdChildCare,
+  MdAssignment,
+  MdRestaurantMenu,
+  MdPictureAsPdf,
 } from "react-icons/md";
+import ProgresoAntropometria from "components/charts/ProgresoAntropometria";
+import { generarPDFProgresoAntropometrico } from "utils/generarPDFProgresoAntropometrico";
 
 interface RegistroAntropometrico {
   id: string;
   pacienteId: string;
   fecha: string;
-  peso: number;
-  talla: number;
-  edad: number;
+  peso: number | string;
+  talla: number | string;
+  edad: number | string;
   sexo: string;
   imc: number;
   clasificacionIMC: string;
   relacionCC: number;
   clasificacionCC: string;
-  pesoIdeal: number;
+  rangoPesoIdealMin: number;
+  rangoPesoIdealMax: number;
+  pesoIdealPromedio: number;
   densidadCorporal: number;
   grasaCorporal: number;
   clasificacionGrasa: string;
   masaMagra: number;
+  grasaIdealKg: number;
+  masaMagraIdealKg: number;
+  pesoTotalIdeal?: number;
+  ffmiMinBueno?: number;
+  grasaIdealPorcentaje?: number;
   ffmi: number;
   clasificacionFFMI: string;
-  cintura: number;
-  cadera: number;
+  cintura: number | string;
+  cadera: number | string;
   tricipital: string;
   bicipital: string;
   subescapular: string;
   suprailiaco: string;
-  brazo: number;
-  muneca: number;
-  pantorrilla: number;
+  brazo: number | string;
+  circunferenciaBraquial?: number | string;
+  maximaProtuberanciaBiceps?: number | string;
+  muneca: number | string;
+  pantorrilla: number | string;
+  reservaProteica: string;
+  reservaProteicaFuente?: string;
+  riesgoNutricionalMayor?: string;
+  masaMuscularPantorrilla: string;
+  diagnosticoAntropometrico: string;
   riesgoNutricional: string;
+  esPediatrico: boolean;
+  esAdultoMayorFlag?: boolean;
+  plieguesCalculados: boolean;
+  resumenConsulta?: string;
+  observacionesEnfoque?: string;
 }
 
 const ListaAntropometria = () => {
@@ -55,29 +79,28 @@ const ListaAntropometria = () => {
   const navigate = useNavigate();
   const [nombrePaciente, setNombrePaciente] = useState("Cargando...");
   const [registros, setRegistros] = useState<RegistroAntropometrico[]>([]);
+  const progresoRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Cargar nombre del paciente
     const dataRaw = localStorage.getItem("historiasClinicas");
     if (dataRaw && id) {
       const historias = JSON.parse(dataRaw);
       const encontrado = Array.isArray(historias)
         ? historias.find((p: any) => String(p.id) === String(id))
         : historias[id];
-      
-      if (encontrado) {
-        setNombrePaciente(encontrado.nombre);
-      }
+
+      if (encontrado) setNombrePaciente(encontrado.nombre);
     }
 
-    // Cargar registros antropométricos
     const registrosRaw = localStorage.getItem("registrosAntropometria");
     if (registrosRaw) {
       const todosRegistros = JSON.parse(registrosRaw);
-      const registrosPaciente = todosRegistros.filter((r: RegistroAntropometrico) => String(r.pacienteId) === String(id));
-      // Ordenar por fecha descendente (más reciente primero)
-      registrosPaciente.sort((a: RegistroAntropometrico, b: RegistroAntropometrico) => 
-        new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+      const registrosPaciente = todosRegistros.filter(
+        (r: RegistroAntropometrico) => String(r.pacienteId) === String(id),
+      );
+      registrosPaciente.sort(
+        (a: RegistroAntropometrico, b: RegistroAntropometrico) =>
+          new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
       );
       setRegistros(registrosPaciente);
     }
@@ -88,30 +111,46 @@ const ListaAntropometria = () => {
       const registrosRaw = localStorage.getItem("registrosAntropometria");
       if (registrosRaw) {
         const todosRegistros = JSON.parse(registrosRaw);
-        const nuevosRegistros = todosRegistros.filter((r: RegistroAntropometrico) => r.id !== registroId);
-        localStorage.setItem("registrosAntropometria", JSON.stringify(nuevosRegistros));
-        setRegistros(registros.filter(r => r.id !== registroId));
+        const nuevosRegistros = todosRegistros.filter(
+          (r: RegistroAntropometrico) => r.id !== registroId,
+        );
+        localStorage.setItem(
+          "registrosAntropometria",
+          JSON.stringify(nuevosRegistros),
+        );
+        setRegistros(registros.filter((r) => r.id !== registroId));
       }
     }
   };
 
   const formatearFecha = (fecha: string) => {
     const date = new Date(fecha);
-    return date.toLocaleDateString('es-ES', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+    return date.toLocaleDateString("es-ES", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
+  };
+
+  const cb = (r: RegistroAntropometrico) =>
+    r.circunferenciaBraquial ?? r.brazo ?? "--";
+  const biceps = (r: RegistroAntropometrico) => r.maximaProtuberanciaBiceps ?? "--";
+  const esDiagnosticoPositivo = (r: RegistroAntropometrico) => {
+    const txt = r.diagnosticoAntropometrico || r.riesgoNutricional || "";
+    return (
+      txt.toLowerCase().includes("óptimo") ||
+      txt.toLowerCase().includes("adecuado") ||
+      txt.toLowerCase().includes("aceptable")
+    );
   };
 
   return (
     <div className="flex w-full flex-col gap-5 p-5">
-      {/* Header con botón volver y botón agregar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <button 
+          <button
             onClick={() => navigate(`/admin/paciente/${id}`)}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
           >
@@ -121,52 +160,92 @@ const ListaAntropometria = () => {
             <h2 className="text-2xl font-bold text-navy-700 dark:text-white uppercase">
               {nombrePaciente}
             </h2>
-            <p className="text-sm text-gray-600">Registros Antropométricos - Expediente ID: {id}</p>
+            <p className="text-sm text-gray-600">
+              Registros Antropométricos - Expediente ID: {id}
+            </p>
           </div>
         </div>
-        <button
-          onClick={() => navigate(`/admin/paciente/antropometria/nuevo/${id}`)}
-          className="flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 font-bold text-white transition-all hover:bg-brand-600 active:bg-brand-700"
-        >
-          <MdAdd className="h-5 w-5" />
-          Nuevo Registro
-        </button>
+        <div className="flex items-center gap-3">
+          {registros.length >= 1 && (
+            <button
+              onClick={() => generarPDFProgresoAntropometrico(id!, progresoRef.current)}
+              className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-3 font-bold text-white transition-all hover:bg-red-600 active:bg-red-700"
+            >
+              <MdPictureAsPdf className="h-5 w-5" />
+              PDF Progreso
+            </button>
+          )}
+          <button
+            onClick={() => navigate(`/admin/paciente/antropometria/nuevo/${id}`)}
+            className="flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 font-bold text-white transition-all hover:bg-brand-600 active:bg-brand-700"
+          >
+            <MdAdd className="h-5 w-5" />
+            Nuevo Registro
+          </button>
+        </div>
       </div>
 
-      {/* Lista de registros */}
       {registros.length === 0 ? (
         <Card extra="w-full p-10 text-center">
-          <MdStraighten className="mx-auto h-16 w-16 text-gray-400 mb-4" />
-          <p className="text-lg text-gray-500 mb-4">No hay registros antropométricos</p>
-          <p className="text-sm text-gray-400">Haga clic en "Nuevo Registro" para agregar la primera evaluación</p>
+          <MdStraighten className="mx-auto mb-4 h-16 w-16 text-gray-400" />
+          <p className="mb-4 text-lg text-gray-500">No hay registros antropométricos</p>
+          <p className="text-sm text-gray-400">
+            Haga clic en &quot;Nuevo Registro&quot; para agregar la primera evaluación
+          </p>
         </Card>
       ) : (
+        <>
+          {registros.length >= 1 && (
+            <div ref={progresoRef}>
+              <ProgresoAntropometria
+                registros={registros.map((r) => ({
+                  id: r.id,
+                  fecha: r.fecha,
+                  peso: r.peso,
+                  tricipital: r.tricipital,
+                  bicipital: r.bicipital,
+                  subescapular: r.subescapular,
+                  suprailiaco: r.suprailiaco,
+                  grasaCorporal: r.grasaCorporal,
+                  masaMagra: r.masaMagra,
+                }))}
+              />
+            </div>
+          )}
         <div className="grid grid-cols-1 gap-8">
           {registros.map((registro) => (
             <div key={registro.id} className="relative">
-              {/* Header unificado */}
-              <div className="relative bg-gradient-to-r from-brand-500 to-brand-600 rounded-t-2xl p-6 text-white">
+              <div className="relative rounded-t-2xl bg-gradient-to-r from-brand-500 to-brand-600 p-6 text-white">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 backdrop-blur-sm">
                       <MdAccessTime className="h-6 w-6" />
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-white/80">Evaluación Antropométrica</p>
+                      <p className="text-sm font-medium text-white/80">
+                        Evaluación Antropométrica
+                      </p>
                       <p className="text-lg font-bold">{formatearFecha(registro.fecha)}</p>
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {registro.esPediatrico && (
+                      <span className="flex items-center gap-1 rounded-full bg-orange-500/30 px-3 py-1 text-xs font-bold">
+                        <MdChildCare className="h-4 w-4" /> Pediátrico
+                      </span>
+                    )}
                     <button
-                      onClick={() => navigate(`/admin/paciente/antropometria/ver/${registro.id}`)}
-                      className="flex items-center gap-2 rounded-xl bg-white/20 backdrop-blur-sm px-4 py-2 text-sm font-bold text-white transition hover:bg-white/30"
+                      onClick={() =>
+                        navigate(`/admin/paciente/antropometria/ver/${registro.id}`)
+                      }
+                      className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/30"
                     >
                       <MdVisibility className="h-4 w-4" />
                       Editar
                     </button>
                     <button
                       onClick={() => eliminarRegistro(registro.id)}
-                      className="flex items-center gap-2 rounded-xl bg-red-500/20 backdrop-blur-sm px-4 py-2 text-sm font-bold text-white transition hover:bg-red-500/30"
+                      className="flex items-center gap-2 rounded-xl bg-red-500/20 px-4 py-2 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-red-500/30"
                     >
                       <MdDelete className="h-4 w-4" />
                       Eliminar
@@ -175,147 +254,358 @@ const ListaAntropometria = () => {
                 </div>
               </div>
 
-              {/* Contenido principal con estética unificada */}
-              <div className="bg-white dark:bg-navy-800 rounded-b-2xl shadow-xl border border-gray-100 dark:border-gray-700">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
-                  
-                  {/* Tarjeta Datos Básicos */}
-                  <div className="bg-gray-50 dark:bg-navy-700 rounded-2xl p-6 border border-gray-200 dark:border-gray-600">
-                    <div className="flex items-center gap-3 mb-4">
+              <div className="rounded-b-2xl border border-gray-100 bg-white shadow-xl dark:border-gray-700 dark:bg-navy-800">
+                <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-2 lg:grid-cols-3">
+                  <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 dark:border-gray-600 dark:bg-navy-700">
+                    <div className="mb-4 flex items-center gap-3">
                       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-500 text-white">
                         <MdMonitorWeight className="h-5 w-5" />
                       </div>
-                      <h5 className="text-lg font-bold text-navy-700 dark:text-white">Datos Básicos</h5>
+                      <h5 className="text-lg font-bold text-navy-700 dark:text-white">
+                        Datos Básicos
+                      </h5>
                     </div>
-                    
+
                     <div className="space-y-4">
-                      <div className="bg-white dark:bg-navy-800 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <MdPerson className="h-4 w-4 text-brand-500" />
                             <span className="text-sm text-gray-600 dark:text-gray-400">Peso</span>
                           </div>
-                          <span className="text-xl font-bold text-navy-700 dark:text-white">{registro.peso} kg</span>
+                          <span className="text-xl font-bold text-navy-700 dark:text-white">
+                            {registro.peso} kg
+                          </span>
                         </div>
                       </div>
-                      
-                      <div className="bg-white dark:bg-navy-800 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
+
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <MdStraighten className="h-4 w-4 text-brand-500" />
                             <span className="text-sm text-gray-600 dark:text-gray-400">Talla</span>
                           </div>
-                          <span className="text-xl font-bold text-navy-700 dark:text-white">{registro.talla} cm</span>
+                          <span className="text-xl font-bold text-navy-700 dark:text-white">
+                            {registro.talla} cm
+                          </span>
                         </div>
                       </div>
-                      
-                      <div className="bg-brand-50 dark:bg-brand-900/20 rounded-xl p-4 border border-brand-200 dark:border-brand-700">
-                        <div className="flex items-center justify-between">
+
+                      <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-brand-900/20">
+                        <div className="mb-1 flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <MdCalculate className="h-4 w-4 text-brand-500" />
-                            <span className="text-sm text-brand-700 dark:text-brand-300">Peso Ideal</span>
+                            <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
+                              Rango Peso Ideal
+                            </span>
                           </div>
-                          <span className="text-xl font-bold text-brand-700 dark:text-brand-300">{registro.pesoIdeal} kg</span>
+                          <span className="text-sm font-bold text-brand-700 dark:text-brand-300">
+                            {registro.rangoPesoIdealMin && registro.rangoPesoIdealMax
+                              ? `${registro.rangoPesoIdealMin} - ${registro.rangoPesoIdealMax} kg`
+                              : "--"}
+                          </span>
                         </div>
+                        <p className="text-xs text-brand-700 dark:text-brand-300">
+                          Promedio: {registro.pesoIdealPromedio || "--"} kg (IMC 21.7)
+                        </p>
                       </div>
                     </div>
                   </div>
 
-                  {/* Tarjeta Composición Corporal */}
-                  <div className="bg-gray-50 dark:bg-navy-700 rounded-2xl p-6 border border-gray-200 dark:border-gray-600">
-                    <div className="flex items-center gap-3 mb-4">
+                  <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 dark:border-gray-600 dark:bg-navy-700">
+                    <div className="mb-4 flex items-center gap-3">
                       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-500 text-white">
                         <MdFitnessCenter className="h-5 w-5" />
                       </div>
-                      <h5 className="text-lg font-bold text-navy-700 dark:text-white">Composición Corporal</h5>
+                      <h5 className="text-lg font-bold text-navy-700 dark:text-white">
+                        Composición Corporal
+                      </h5>
                     </div>
-                    
+
                     <div className="space-y-4">
-                      <div className="bg-white dark:bg-navy-800 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
-                        <div className="flex items-center justify-between mb-2">
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
+                        <div className="mb-2 flex items-center justify-between">
                           <span className="text-sm text-gray-600 dark:text-gray-400">IMC</span>
-                          <span className="text-xl font-bold text-navy-700 dark:text-white">{registro.imc}</span>
+                          <span className="text-xl font-bold text-navy-700 dark:text-white">
+                            {registro.imc}
+                          </span>
                         </div>
-                        <div className={`flex items-center gap-2 text-xs font-bold ${
-                          registro.imc < 18.5 ? 'text-blue-600 dark:text-blue-400' :
-                          registro.imc < 25 ? 'text-green-600 dark:text-green-400' :
-                          registro.imc < 30 ? 'text-yellow-600 dark:text-yellow-400' :
-                          registro.imc < 35 ? 'text-orange-600 dark:text-orange-400' : 
-                          'text-red-600 dark:text-red-400'
-                        }`}>
-                          {registro.imc < 25 ? <MdTrendingDown className="h-3 w-3" /> : <MdTrendingUp className="h-3 w-3" />}
+                        <div
+                          className={`flex items-center gap-2 text-xs font-bold ${
+                            registro.imc < 18.5
+                              ? "text-blue-600 dark:text-blue-400"
+                              : registro.imc < 25
+                                ? "text-green-600 dark:text-green-400"
+                                : registro.imc < 30
+                                  ? "text-yellow-600 dark:text-yellow-400"
+                                  : registro.imc < 35
+                                    ? "text-orange-600 dark:text-orange-400"
+                                    : "text-red-600 dark:text-red-400"
+                          }`}
+                        >
+                          {registro.imc < 25 ? (
+                            <MdTrendingDown className="h-3 w-3" />
+                          ) : (
+                            <MdTrendingUp className="h-3 w-3" />
+                          )}
                           {registro.clasificacionIMC}
                         </div>
                       </div>
-                      
-                      <div className="bg-white dark:bg-navy-800 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-sm text-gray-600 dark:text-gray-400">FFMI</span>
-                          <span className="text-xl font-bold text-navy-700 dark:text-white">{registro.ffmi}</span>
-                        </div>
-                        <div className={`flex items-center gap-2 text-xs font-bold ${
-                          registro.clasificacionFFMI.includes('Bajo') ? 'text-red-600 dark:text-red-400' :
-                          registro.clasificacionFFMI.includes('Promedio') ? 'text-yellow-600 dark:text-yellow-400' :
-                          'text-green-600 dark:text-green-400'
-                        }`}>
-                          <MdSpeed className="h-3 w-3" />
-                          {registro.clasificacionFFMI}
-                        </div>
-                      </div>
-                      
-                      <div className="bg-white dark:bg-navy-800 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <MdFavorite className="h-4 w-4 text-brand-500" />
-                            <span className="text-sm text-gray-600 dark:text-gray-400">% Grasa</span>
+
+                      {!registro.esPediatrico && (
+                        <>
+                          <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
+                            <div className="mb-2 flex items-center justify-between">
+                              <span className="text-sm text-gray-600 dark:text-gray-400">FFMI</span>
+                              <span className="text-xl font-bold text-navy-700 dark:text-white">
+                                {registro.ffmi}
+                              </span>
+                            </div>
+                            <div
+                              className={`flex items-center gap-2 text-xs font-bold ${
+                                registro.clasificacionFFMI?.includes("Bajo")
+                                  ? "text-red-600 dark:text-red-400"
+                                  : registro.clasificacionFFMI?.includes("Promedio")
+                                    ? "text-yellow-600 dark:text-yellow-400"
+                                    : "text-green-600 dark:text-green-400"
+                              }`}
+                            >
+                              <MdSpeed className="h-3 w-3" />
+                              {registro.clasificacionFFMI}
+                            </div>
                           </div>
-                          <span className="text-xl font-bold text-navy-700 dark:text-white">{registro.grasaCorporal}%</span>
-                        </div>
-                        <p className="text-xs font-medium text-brand-600 dark:text-brand-400">{registro.clasificacionGrasa}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">Masa Magra: {registro.masaMagra} kg</p>
-                      </div>
+
+                          <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
+                            <div className="mb-2 flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <MdFavorite className="h-4 w-4 text-brand-500" />
+                                <span className="text-sm text-gray-600 dark:text-gray-400">
+                                  % Grasa
+                                </span>
+                              </div>
+                              <span className="text-xl font-bold text-navy-700 dark:text-white">
+                                {registro.grasaCorporal}%
+                              </span>
+                            </div>
+                            <p className="text-xs font-medium text-brand-600 dark:text-brand-400">
+                              {registro.clasificacionGrasa}
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                              Masa Magra: {registro.masaMagra} kg
+                            </p>
+                          </div>
+
+                          {registro.masaMagraIdealKg > 0 && (
+                            <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-brand-900/20">
+                              <div className="mb-2 flex items-center gap-2">
+                                <MdRestaurantMenu className="h-4 w-4 text-brand-500" />
+                                <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
+                                  Composición Corporal Ideal
+                                </span>
+                              </div>
+                              <div className="flex justify-between text-xs">
+                                <span className="text-gray-600 dark:text-gray-400">
+                                  Masa magra ideal
+                                </span>
+                                <span className="font-bold text-navy-700 dark:text-white">
+                                  {registro.masaMagraIdealKg} kg
+                                </span>
+                              </div>
+                              <div className="flex justify-between text-xs">
+                                <span className="text-gray-600 dark:text-gray-400">
+                                  Grasa ideal
+                                </span>
+                                <span className="font-bold text-navy-700 dark:text-white">
+                                  {registro.grasaIdealKg} kg
+                                </span>
+                              </div>
+                              {registro.pesoTotalIdeal && (
+                                <div className="mt-1 flex justify-between border-t border-brand-200 pt-1 text-xs dark:border-brand-700">
+                                  <span className="font-medium text-gray-700 dark:text-gray-300">
+                                    Peso total ideal
+                                  </span>
+                                  <span className="font-bold text-brand-700 dark:text-brand-300">
+                                    {registro.pesoTotalIdeal} kg
+                                  </span>
+                                </div>
+                              )}
+                              <p className="mt-2 text-[10px] text-gray-500">
+                                FFMI ≥ {registro.ffmiMinBueno ?? (registro.sexo === "femenino" ? 18 : 20)} ·{" "}
+                                Grasa ideal:{" "}
+                                {registro.grasaIdealPorcentaje ?? (registro.sexo === "femenino" ? 26.5 : 17)}%
+                              </p>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
 
-                  {/* Tarjeta Circunferencias */}
-                  <div className="bg-gray-50 dark:bg-navy-700 rounded-2xl p-6 border border-gray-200 dark:border-gray-600">
-                    <div className="flex items-center gap-3 mb-4">
+                  <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 dark:border-gray-600 dark:bg-navy-700">
+                    <div className="mb-4 flex items-center gap-3">
                       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-500 text-white">
                         <MdStraighten className="h-5 w-5" />
                       </div>
-                      <h5 className="text-lg font-bold text-navy-700 dark:text-white">Circunferencias</h5>
+                      <h5 className="text-lg font-bold text-navy-700 dark:text-white">
+                        Circunferencias
+                      </h5>
                     </div>
-                    
+
                     <div className="space-y-3">
                       {[
                         { label: "Cintura", value: registro.cintura },
                         { label: "Cadera", value: registro.cadera },
-                        { label: "Brazo", value: registro.brazo },
+                        { label: "Circunferencia Braquial (CB)", value: cb(registro) },
+                        { label: "Máx. Protuberancia Bíceps", value: biceps(registro) },
                         { label: "Muñeca", value: registro.muneca },
                         { label: "Pantorrilla", value: registro.pantorrilla },
                       ].map((item, i) => (
-                        <div key={i} className="bg-white dark:bg-navy-800 rounded-xl p-3 border border-gray-200 dark:border-gray-600">
+                        <div
+                          key={i}
+                          className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-600 dark:bg-navy-800"
+                        >
                           <div className="flex items-center justify-between">
-                            <span className="text-sm text-gray-600 dark:text-gray-400">{item.label}</span>
-                            <span className="text-lg font-bold text-navy-700 dark:text-white">{item.value} cm</span>
+                            <span className="text-sm text-gray-600 dark:text-gray-400">
+                              {item.label}
+                            </span>
+                            <span className="text-lg font-bold text-navy-700 dark:text-white">
+                              {item.value} cm
+                            </span>
                           </div>
                         </div>
                       ))}
-                      
-                      <div className={`${registro.riesgoNutricional.includes("óptimo") || registro.riesgoNutricional.includes("adecuado") || registro.riesgoNutricional.includes("aceptable") ? "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-700" : "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700"} rounded-xl p-4 border`}>
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className={`h-2 w-2 rounded-full ${registro.riesgoNutricional.includes("óptimo") || registro.riesgoNutricional.includes("adecuado") || registro.riesgoNutricional.includes("aceptable") ? "bg-green-500" : "bg-red-500"} animate-pulse`}></div>
-                          <span className={`text-sm font-bold ${registro.riesgoNutricional.includes("óptimo") || registro.riesgoNutricional.includes("adecuado") || registro.riesgoNutricional.includes("aceptable") ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}>Riesgo Nutricional</span>
+
+                      <div
+                        className={`rounded-xl border p-4 ${
+                          esDiagnosticoPositivo(registro)
+                            ? "border-green-200 bg-green-50 dark:border-green-700 dark:bg-green-900/20"
+                            : "border-red-200 bg-red-50 dark:border-red-700 dark:bg-red-900/20"
+                        }`}
+                      >
+                        <div className="mb-2 flex items-center gap-2">
+                          <div
+                            className={`h-2 w-2 rounded-full ${
+                              esDiagnosticoPositivo(registro)
+                                ? "bg-green-500"
+                                : "bg-red-500"
+                            } animate-pulse`}
+                          ></div>
+                          <span
+                            className={`text-sm font-bold ${
+                              esDiagnosticoPositivo(registro)
+                                ? "text-green-700 dark:text-green-300"
+                                : "text-red-700 dark:text-red-300"
+                            }`}
+                          >
+                            Diagnóstico Antropométrico
+                          </span>
                         </div>
-                        <p className={`text-sm font-medium ${registro.riesgoNutricional.includes("óptimo") || registro.riesgoNutricional.includes("adecuado") || registro.riesgoNutricional.includes("aceptable") ? "text-green-900 dark:text-green-200" : "text-red-900 dark:text-red-200"}`}>{registro.riesgoNutricional}</p>
+                        <p
+                          className={`text-sm font-medium ${
+                            esDiagnosticoPositivo(registro)
+                              ? "text-green-900 dark:text-green-200"
+                              : "text-red-900 dark:text-red-200"
+                          }`}
+                        >
+                          {registro.diagnosticoAntropometrico || registro.riesgoNutricional || "Sin diagnóstico"}
+                        </p>
+                        {registro.reservaProteica && (
+                          <div className="mt-2 space-y-1 text-xs text-gray-600 dark:text-gray-400">
+                            <p>
+                              <span className="font-medium text-gray-700 dark:text-gray-300">
+                                Reserva proteica (CB):
+                              </span>{" "}
+                              <span
+                                className={
+                                  registro.reservaProteica === "Adecuada"
+                                    ? "font-semibold text-green-700"
+                                    : registro.reservaProteica === "Límite"
+                                      ? "font-semibold text-yellow-700"
+                                      : "font-semibold text-red-700"
+                                }
+                              >
+                                {registro.reservaProteica}
+                              </span>
+                              {registro.reservaProteicaFuente && (
+                                <span className="ml-1 italic text-gray-500">
+                                  ({registro.reservaProteicaFuente}
+                                  {registro.esAdultoMayorFlag && " · Adulto mayor"})
+                                </span>
+                              )}
+                            </p>
+                            {registro.riesgoNutricionalMayor && (
+                              <p>
+                                <span className="font-medium text-gray-700 dark:text-gray-300">
+                                  Riesgo nutricional (ESPEN):
+                                </span>{" "}
+                                <span
+                                  className={
+                                    registro.riesgoNutricionalMayor ===
+                                    "Sin riesgo nutricional"
+                                      ? "font-semibold text-green-700"
+                                      : "font-semibold text-red-700"
+                                  }
+                                >
+                                  {registro.riesgoNutricionalMayor}
+                                </span>
+                              </p>
+                            )}
+                            {registro.masaMuscularPantorrilla && (
+                              <p>
+                                <span className="font-medium text-gray-700 dark:text-gray-300">
+                                  Masa muscular (pantorrilla):
+                                </span>{" "}
+                                <span
+                                  className={
+                                    registro.masaMuscularPantorrilla === "Adecuada"
+                                      ? "font-semibold text-green-700"
+                                      : "font-semibold text-red-700"
+                                  }
+                                >
+                                  {registro.masaMuscularPantorrilla}
+                                </span>
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
                 </div>
+
+                {(registro.resumenConsulta || registro.observacionesEnfoque) && (
+                  <div className="border-t border-gray-100 p-6 dark:border-gray-700">
+                    <div className="mb-3 flex items-center gap-2">
+                      <MdAssignment className="h-5 w-5 text-brand-500" />
+                      <h5 className="text-base font-bold text-navy-700 dark:text-white">
+                        Cierre de Consulta
+                      </h5>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
+                        <p className="mb-1 text-xs font-bold uppercase text-gray-500">
+                          Resumen y material entregado
+                        </p>
+                        <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
+                          {registro.resumenConsulta || "No registrado"}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
+                        <p className="mb-1 text-xs font-bold uppercase text-gray-500">
+                          Observaciones y enfoque
+                        </p>
+                        <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
+                          {registro.observacionesEnfoque || "No registrado"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           ))}
         </div>
+        </>
       )}
     </div>
   );
