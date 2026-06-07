@@ -2,6 +2,7 @@
 
 import { HiX } from "react-icons/hi";
 import Links from "./components/Links";
+import SidebarCard from "./components/SidebarCard";
 
 import routes from "routes";
 
@@ -34,6 +35,11 @@ const Sidebar = (props: {
       <ul className="mb-auto pt-1">
         <Links routes={routes} />
       </ul>
+
+      {/* Respaldo de Datos */}
+      <div className="flex justify-center px-4">
+        <SidebarCard />
+      </div>
 
       {/* Nav item end */}
     </div>
