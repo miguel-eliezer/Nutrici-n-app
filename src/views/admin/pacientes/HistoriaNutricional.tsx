@@ -15,9 +15,14 @@ import {
   MdNote,
   MdComment,
   MdRestaurantMenu,
+  MdEdit,
+  MdPictureAsPdf,
+  MdFitnessCenter,
+  MdSchedule,
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
 import { ALIMENTOS, GRUPOS, GrupoAlimento } from "data/alimentos";
+import { generarPDFConsulta } from "utils/generarPDFConsulta";
 import ProgresoAntropometria from "components/charts/ProgresoAntropometria";
 
 interface HistoriaClinica {
@@ -25,6 +30,8 @@ interface HistoriaClinica {
   nombre: string;
   cedula: string;
   edad: string;
+  sexo?: string;
+  fechaNacimiento?: string;
   ocupacion: string;
   telefono: string;
   email: string;
@@ -42,6 +49,11 @@ interface HistoriaClinica {
   app: Record<string, boolean>;
   apf: Record<string, boolean>;
   habitos: Record<string, { activo: boolean; frecuencia: string }>;
+  tipoPaciente?: string;
+  convenio?: string;
+  proximaConsulta?: string;
+  rutinaDiaria?: { horaDespertar: string; horaDesayuno: string; horaAlmuerzo: string; horaMerienda: string; horaCena: string; horaDormir: string; actividades: string };
+  entrenamientos?: { id: string; tipo: string; duracionMin: string; diasSemana: string }[];
 }
 
 interface Objetivo {
@@ -447,30 +459,46 @@ const HistoriaNutricional = () => {
         <div className="w-24 h-1 bg-brand-500 mx-auto mt-3 rounded-full"></div>
       </div>
 
-      {/* Header con nombre del paciente y botón volver */}
-      <div className="mb-4 flex items-center gap-4">
-        <button
-          onClick={() => navigate(-1)}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
-        >
-          <MdArrowBack className="h-6 w-6" />
-        </button>
-        <div className="flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-bold text-navy-700 dark:text-white">
-              {paciente.nombre}
-            </h2>
-            {esPediatrico(parseInt(paciente.edad, 10)) ? (
-              <span className="flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">
-                <MdChildCare className="h-3 w-3" /> Pediátrico
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
-                <MdPerson className="h-3 w-3" /> Adulto
-              </span>
-            )}
+      {/* Header con nombre del paciente y botones de acción */}
+      <div className="mb-4 flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => navigate(-1)}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
+          >
+            <MdArrowBack className="h-6 w-6" />
+          </button>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-bold text-navy-700 dark:text-white">
+                {paciente.nombre}
+              </h2>
+              {esPediatrico(parseInt(paciente.edad, 10)) ? (
+                <span className="flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">
+                  <MdChildCare className="h-3 w-3" /> Pediátrico
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                  <MdPerson className="h-3 w-3" /> Adulto
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-gray-500">Cédula: {paciente.cedula}</p>
           </div>
-          <p className="text-sm text-gray-500">Cédula: {paciente.cedula}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => navigate(`/admin/paciente/editar/${id}`)}
+            className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-amber-600"
+          >
+            <MdEdit className="h-4 w-4" /> Editar Historia
+          </button>
+          <button
+            onClick={() => generarPDFConsulta(id!)}
+            className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-600"
+          >
+            <MdPictureAsPdf className="h-4 w-4" /> Descargar PDF
+          </button>
         </div>
       </div>
 
@@ -487,6 +515,8 @@ const HistoriaNutricional = () => {
               {[
                 { label: "Cédula", value: paciente.cedula },
                 { label: "Edad", value: `${paciente.edad} años` },
+                { label: "Sexo", value: paciente.sexo === "masculino" ? "Masculino" : paciente.sexo === "femenino" ? "Femenino" : "—" },
+                { label: "Fecha nacimiento", value: paciente.fechaNacimiento || "—" },
                 { label: "Ocupación", value: paciente.ocupacion },
                 { label: "Teléfono", value: paciente.telefono },
                 { label: "Email", value: paciente.email },
@@ -554,6 +584,74 @@ const HistoriaNutricional = () => {
               ))}
             </div>
           </Card>
+
+          {paciente.tipoPaciente && (
+            <Card extra="p-6">
+              <h4 className="mb-3 text-lg font-bold text-navy-700">Tipo de Paciente</h4>
+              <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold text-white ${
+                paciente.tipoPaciente === "sitssa" ? "bg-blue-500" : "bg-brand-500"}`}>
+                {paciente.tipoPaciente === "sitssa" ? "SITSSA" :
+                 `Privado${paciente.convenio ? ` — ${paciente.convenio}` : ""}`}
+              </span>
+            </Card>
+          )}
+
+          {paciente.rutinaDiaria && (
+            <Card extra="p-6">
+              <h4 className="mb-3 flex items-center gap-2 text-lg font-bold text-navy-700">
+                <MdSchedule className="text-brand-500" /> Rutina Diaria
+              </h4>
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                {[
+                  { l: "Se despierta", v: paciente.rutinaDiaria.horaDespertar },
+                  { l: "Desayuna", v: paciente.rutinaDiaria.horaDesayuno },
+                  { l: "Almuerza", v: paciente.rutinaDiaria.horaAlmuerzo },
+                  { l: "Merienda", v: paciente.rutinaDiaria.horaMerienda },
+                  { l: "Cena", v: paciente.rutinaDiaria.horaCena },
+                  { l: "Se acuesta", v: paciente.rutinaDiaria.horaDormir },
+                ].filter((h) => h.v).map((h, i) => (
+                  <div key={i} className="flex justify-between text-xs">
+                    <span className="text-gray-500">{h.l}</span>
+                    <span className="font-bold text-navy-700">{h.v}</span>
+                  </div>
+                ))}
+              </div>
+              {paciente.rutinaDiaria.actividades && (
+                <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-navy-700">
+                  {paciente.rutinaDiaria.actividades}
+                </div>
+              )}
+            </Card>
+          )}
+
+          {paciente.entrenamientos && paciente.entrenamientos.length > 0 && (
+            <Card extra="p-6">
+              <h4 className="mb-3 flex items-center gap-2 text-lg font-bold text-navy-700">
+                <MdFitnessCenter className="text-brand-500" /> Actividad Física
+              </h4>
+              <div className="space-y-2">
+                {paciente.entrenamientos.map((e, i) => (
+                  <div key={i} className="flex flex-wrap items-center justify-between rounded-lg border border-gray-200 p-2 text-xs">
+                    <span className="font-bold text-navy-700">{e.tipo || "Sin especificar"}</span>
+                    <span className="text-gray-500">{e.duracionMin || "?"} min · {e.diasSemana || "?"} d/sem</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {paciente.proximaConsulta && (
+            <Card extra="p-6">
+              <h4 className="mb-2 flex items-center gap-2 text-lg font-bold text-green-600">
+                <MdCalendarToday /> Próxima Consulta
+              </h4>
+              <p className="text-sm font-bold text-navy-700">
+                {new Date(paciente.proximaConsulta + "T00:00:00").toLocaleDateString("es-ES", {
+                  weekday: "long", year: "numeric", month: "long", day: "numeric",
+                })}
+              </p>
+            </Card>
+          )}
         </div>
 
         {/* COLUMNA DERECHA: Clínica completa */}

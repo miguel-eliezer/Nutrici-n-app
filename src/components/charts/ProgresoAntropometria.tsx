@@ -233,15 +233,15 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
         </table>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2" data-pdf-charts="true">
         <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
           <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
             Evolución de % de masa grasa
           </h4>
-          <div className="h-[280px]">
+          <div className="h-[350px]">
             <ReactApexChart
               type="line"
-              height={280}
+              height={350}
               options={opcionesGrasa}
               series={datosGrasa}
             />
@@ -251,10 +251,10 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
           <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
             Evolución de masa magra (kg)
           </h4>
-          <div className="h-[280px]">
+          <div className="h-[350px]">
             <ReactApexChart
               type="line"
-              height={280}
+              height={350}
               options={opcionesMagra}
               series={datosMagra}
             />

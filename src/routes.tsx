@@ -143,6 +143,14 @@ const routes = [
     component: <AnamnesisAlimentaria />,
     display: false, // Oculto - accesible desde perfil de paciente
   },
+  {
+    name: "Editar Historia Clínica",
+    layout: "/admin",
+    path: "paciente/editar/:id",
+    icon: <MdAssignment className="h-6 w-6" />,
+    component: <NFTMarketplace />,
+    display: false, // Oculto - editar historia existente
+  },
 
 ];
 export default routes;

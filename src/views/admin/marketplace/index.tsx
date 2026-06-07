@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import Card from "components/card";
 import InputField from "components/fields/InputField";
 import ModalSelect from "components/fields/ModalSelect";
@@ -15,17 +16,66 @@ interface Objetivo {
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
+function getEditId(): string | null {
+  return new URLSearchParams(window.location.search).get("editar");
+}
+
+// Componente simple para email con selector de dominio
+const DOMINIOS_EMAIL = ["@gmail.com", "@hotmail.com", "@outlook.com", "@yahoo.com", "@icloud.com"];
+
+const EmailField: React.FC<{ onChange: (value: string) => void }> = ({ onChange }) => {
+  const [local, setLocal] = useState("");
+  const [dom, setDom] = useState("@gmail.com");
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">E-mail</label>
+      <div className="flex gap-1">
+        <input
+          placeholder="usuario"
+          value={local}
+          onChange={(e) => { setLocal(e.target.value); onChange(e.target.value + dom); }}
+          className="flex-1 rounded-xl border border-gray-200 bg-white/0 px-3 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:text-white"
+        />
+        <select
+          value={dom}
+          onChange={(e) => { setDom(e.target.value); onChange(local + e.target.value); }}
+          className="rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+        >
+          {DOMINIOS_EMAIL.map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
+      </div>
+    </div>
+  );
+};
+
 const NFTMarketplace = () => {
+  const navigate = useNavigate();
+  const { id: paramId } = useParams<{ id?: string }>();
+  const editandoId = paramId || getEditId() || null;
   const [paciente, setPaciente] = useState({
     nombre: "",
     cedula: "",
     edad: "",
+    sexo: "" as "masculino" | "femenino" | "",
     telefono: "",
     email: "",
     ocupacion: "",
     motivoConsulta: "",
     comentariosExtra: "",
     antecedentesQuirurgicos: "",
+    fechaNacimiento: "",
+    tipoPaciente: "privado" as "sitssa" | "privado",
+    convenio: "",
+    entrenamientos: [] as { id: string; tipo: string; duracionMin: string; diasSemana: string }[],
+    rutinaDiaria: {
+      horaDespertar: "",
+      horaDesayuno: "",
+      horaAlmuerzo: "",
+      horaMerienda: "",
+      horaCena: "",
+      horaDormir: "",
+      actividades: "",
+    },
     app: {
       diabetes: false,
       resistenciaInsulina: false,
@@ -66,9 +116,25 @@ const NFTMarketplace = () => {
       agua: { activo: true, frecuencia: "" },
     },
     objetivos: [] as Objetivo[],
+    proximaConsulta: "",
   });
 
-  
+  useEffect(() => {
+    if (editandoId) {
+      const raw = localStorage.getItem("historiasClinicas");
+      if (raw) {
+        const list = JSON.parse(raw);
+        const found = list.find((h: any) => String(h.id) === String(editandoId));
+        if (found) {
+          setPaciente(found);
+        } else {
+          alert("No se encontró la historia para editar.");
+          navigate("/admin/historias");
+        }
+      }
+    }
+  }, [editandoId, navigate]);
+
   const handleInputChange = (field: string, value: string) => {
     setPaciente((prev) => ({ ...prev, [field]: value }));
   };
@@ -95,10 +161,28 @@ const NFTMarketplace = () => {
 
   
   const guardarHistoria = () => {
-    // Obtener historias existentes del localStorage
     const historiasGuardadas = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
 
-    // Crear nueva historia con ID único y fecha
+    if (editandoId) {
+      const idx = historiasGuardadas.findIndex(
+        (h: any) => String(h.id) === String(editandoId),
+      );
+      if (idx >= 0) {
+        historiasGuardadas[idx] = {
+          ...historiasGuardadas[idx],
+          ...paciente,
+          id: Number(editandoId),
+          fechaModificacion: new Date().toLocaleDateString(),
+          horaModificacion: new Date().toLocaleTimeString(),
+        };
+        localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
+        alert("Historia clínica actualizada!");
+        navigate(`/admin/paciente/${editandoId}`);
+        return;
+      }
+    }
+
+    // Crear nueva historia
     const nuevaHistoria = {
       ...paciente,
       id: Date.now(),
@@ -106,7 +190,6 @@ const NFTMarketplace = () => {
       horaCreacion: new Date().toLocaleTimeString(),
     };
 
-    // Agregar al array y guardar
     historiasGuardadas.push(nuevaHistoria);
     localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
 
@@ -117,12 +200,26 @@ const NFTMarketplace = () => {
       nombre: "",
       cedula: "",
       edad: "",
+      sexo: "",
       telefono: "",
       email: "",
       ocupacion: "",
       motivoConsulta: "",
       comentariosExtra: "",
       antecedentesQuirurgicos: "",
+      fechaNacimiento: "",
+      tipoPaciente: "privado",
+      convenio: "",
+      entrenamientos: [],
+      rutinaDiaria: {
+        horaDespertar: "",
+        horaDesayuno: "",
+        horaAlmuerzo: "",
+        horaMerienda: "",
+        horaCena: "",
+        horaDormir: "",
+        actividades: "",
+      },
       app: {
         diabetes: false,
         resistenciaInsulina: false,
@@ -163,6 +260,7 @@ const NFTMarketplace = () => {
         agua: { activo: true, frecuencia: "" },
       },
       objetivos: [],
+      proximaConsulta: "",
     });
   };
 
@@ -170,7 +268,7 @@ const NFTMarketplace = () => {
     setPaciente((prev) => ({
       ...prev,
       objetivos: [
-        ...prev.objetivos,
+        ...(Array.isArray(prev.objetivos) ? prev.objetivos : []),
         { id: generarId(), texto: "", prioridad: "", fecha: "" },
       ],
     }));
@@ -179,7 +277,7 @@ const NFTMarketplace = () => {
   const actualizarObjetivo = (id: string, campo: keyof Objetivo, valor: string) => {
     setPaciente((prev) => ({
       ...prev,
-      objetivos: prev.objetivos.map((o) =>
+      objetivos: (Array.isArray(prev.objetivos) ? prev.objetivos : []).map((o) =>
         o.id === id ? { ...o, [campo]: valor } : o,
       ),
     }));
@@ -188,9 +286,50 @@ const NFTMarketplace = () => {
   const eliminarObjetivo = (id: string) => {
     setPaciente((prev) => ({
       ...prev,
-      objetivos: prev.objetivos.filter((o) => o.id !== id),
+      objetivos: (Array.isArray(prev.objetivos) ? prev.objetivos : []).filter((o) => o.id !== id),
     }));
   };
+
+  const actualizarRutina = (campo: string, valor: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      rutinaDiaria: { ...(prev.rutinaDiaria as any), [campo]: valor },
+    } as any));
+  };
+
+  const agregarEntrenamiento = () => {
+    setPaciente((prev) => ({
+      ...prev,
+      entrenamientos: [
+        ...(prev.entrenamientos || []),
+        { id: generarId(), tipo: "", duracionMin: "", diasSemana: "" },
+      ],
+    }));
+  };
+
+  const actualizarEntrenamiento = (id: string, campo: string, valor: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      entrenamientos: (prev.entrenamientos || []).map((e) =>
+        e.id === id ? { ...e, [campo]: valor } : e,
+      ),
+    }));
+  };
+
+  const eliminarEntrenamiento = (id: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      entrenamientos: (prev.entrenamientos || []).filter((e) => e.id !== id),
+    }));
+  };
+
+  const TIPOS_ENTRENAMIENTO = [
+    "Caminata", "Trote", "Correr", "Ciclismo", "Natación", "Pesas/Musculación",
+    "Crossfit", "Funcional", "Yoga", "Pilates", "Baile/Zumba",
+    "Fútbol", "Básquetbol", "Voleibol", "Tenis", "Boxeo",
+    "Spinning", "Aeróbicos", "Elíptica", "Remo", "Senderismo",
+    "Artes marciales", "Gimnasia", "Powerlifting",
+  ];
 
   const condicionesMedicas = [
     { key: "diabetes", label: "Diabetes" },
@@ -210,7 +349,9 @@ const NFTMarketplace = () => {
   return (
     <div className="flex w-full flex-col gap-5 px-2 md:px-4 lg:px-6">
       <div className="mt-3 flex flex-col items-center gap-2">
-        <h2 className="text-2xl md:text-3xl font-bold text-brand-700 text-center">HISTORIA CLÍNICA NUTRICIONAL</h2>
+        <h2 className="text-2xl md:text-3xl font-bold text-brand-700 text-center">
+          {editandoId ? "EDITAR HISTORIA CLÍNICA" : "HISTORIA CLÍNICA NUTRICIONAL"}
+        </h2>
         <p className="text-sm text-gray-500">Camila Espinoza - Nutrición y Dietética</p>
       </div>
 
@@ -220,8 +361,31 @@ const NFTMarketplace = () => {
           <InputField id="nombre" label="Nombre*" extra="" placeholder="Nombre completo" variant="default" value={paciente.nombre} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("nombre", e.target.value)} />
           <InputField id="cedula" label="Cédula*" extra="" placeholder="Número de cédula" variant="default" value={paciente.cedula} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("cedula", e.target.value)} />
           <InputField id="edad" label="Edad*" extra="" placeholder="Edad en años" variant="default" type="number" value={paciente.edad} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("edad", e.target.value)} />
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">Sexo</label>
+            <div className="flex gap-2">
+              {[
+                { value: "masculino", label: "Masculino" },
+                { value: "femenino", label: "Femenino" },
+              ].map((op) => (
+                <button
+                  key={op.value}
+                  type="button"
+                  onClick={() => handleInputChange("sexo", paciente.sexo === op.value ? "" : op.value)}
+                  className={`rounded-lg border px-4 py-2.5 text-sm font-semibold transition ${
+                    paciente.sexo === op.value
+                      ? "border-brand-500 bg-brand-500 text-white"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  }`}
+                >
+                  {op.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
           <InputField id="telefono" label="Teléfono*" extra="" placeholder="Número de teléfono" variant="default" value={paciente.telefono} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("telefono", e.target.value)} />
-          <InputField id="email" label="E-mail*" extra="" placeholder="correo@ejemplo.com" variant="default" type="email" value={paciente.email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("email", e.target.value)} />
+          <EmailField onChange={(value: string) => handleInputChange("email", value)} />
           <ModalSelect
             id="ocupacion"
             label="Ocupación*"
@@ -296,37 +460,16 @@ const NFTMarketplace = () => {
       </Card>
 
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Motivo de Consulta / Comentarios</h3>
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">
-              Motivo de consulta
-            </label>
-            <textarea
-              placeholder="Describa el motivo por el cual el paciente acude a la consulta..."
-              value={paciente.motivoConsulta}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                handleInputChange("motivoConsulta", e.target.value)
-              }
-              rows={3}
-              className="flex w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">
-              Comentarios extra / notas libres
-            </label>
-            <textarea
-              placeholder="Observaciones adicionales o notas libres de la consulta..."
-              value={paciente.comentariosExtra}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                handleInputChange("comentariosExtra", e.target.value)
-              }
-              rows={3}
-              className="flex w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
-            />
-          </div>
-        </div>
+        <h3 className="mb-4 text-xl font-bold text-brand-700">Motivo de Consulta</h3>
+        <textarea
+          placeholder="Describa el motivo por el cual el paciente acude a la consulta..."
+          value={paciente.motivoConsulta}
+          onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+            handleInputChange("motivoConsulta", e.target.value)
+          }
+          rows={3}
+          className="w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
+        />
       </Card>
 
       <Card extra="w-full p-4">
@@ -559,6 +702,102 @@ const NFTMarketplace = () => {
         </div>
       </Card>
 
+      {/* Tipo de Paciente */}
+      <Card extra="w-full p-4">
+        <h3 className="mb-4 text-xl font-bold text-brand-700">Tipo de Paciente</h3>
+        <div className="flex flex-wrap gap-4">
+          {[
+            { value: "sitssa", label: "SITSSA" },
+            { value: "privado", label: "Privado" },
+          ].map((op) => (
+            <button
+              key={op.value}
+              type="button"
+              onClick={() => setPaciente((prev) => ({ ...prev, tipoPaciente: op.value as "sitssa" | "privado" }))}
+              className={`rounded-lg border px-5 py-2.5 text-sm font-semibold transition ${
+                paciente.tipoPaciente === op.value
+                  ? "border-brand-500 bg-brand-500 text-white"
+                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              }`}
+            >
+              {op.label}
+            </button>
+          ))}
+        </div>
+        {paciente.tipoPaciente === "privado" && (
+          <div className="mt-4">
+            <InputField id="convenio" label="Nombre / Empresa (opcional)" extra="" placeholder="Ej: Gimnasio FitLife, Empresa X, Particular" variant="default" value={paciente.convenio} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("convenio", e.target.value)} />
+          </div>
+        )}
+      </Card>
+
+      {/* Rutina Diaria */}
+      <Card extra="w-full p-4">
+        <h3 className="mb-2 text-xl font-bold text-brand-700">Rutina Diaria</h3>
+        <p className="mb-3 text-sm text-gray-500">
+          Registre los horarios habituales del paciente. Se usa para calcular el Gasto Energético Total (GET).
+        </p>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+          {[
+            { id: "horaDespertar", label: "Se despierta" },
+            { id: "horaDesayuno", label: "Desayuna" },
+            { id: "horaAlmuerzo", label: "Almuerza" },
+            { id: "horaMerienda", label: "Merienda" },
+            { id: "horaCena", label: "Cena" },
+            { id: "horaDormir", label: "Se acuesta" },
+          ].map((h) => (
+            <div key={h.id}>
+              <label className="mb-1 block text-xs font-medium text-gray-600">{h.label}</label>
+              <input
+                type="time"
+                value={(paciente.rutinaDiaria as any)?.[h.id] || ""}
+                onChange={(e) => actualizarRutina(h.id, e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
+            </div>
+          ))}
+        </div>
+        <div className="mt-3">
+          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">Actividades del día</label>
+          <textarea
+            value={paciente.rutinaDiaria?.actividades || ""}
+            onChange={(e) => actualizarRutina("actividades", e.target.value)}
+            rows={3}
+            placeholder="Ej: Trabaja en oficina de 8am a 5pm, camina 20 min al trabajo..."
+            className="w-full rounded-xl border border-gray-200 bg-white/0 px-4 py-3 text-sm text-navy-700 outline-none dark:border-white/10 dark:text-white resize-none"
+          />
+        </div>
+      </Card>
+
+      {/* Entrenamientos */}
+      <Card extra="w-full p-4">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-xl font-bold text-brand-700">Actividad Física / Entrenamientos</h3>
+          <button type="button" onClick={agregarEntrenamiento} className="flex items-center gap-1 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600">
+            <MdAdd className="h-4 w-4" /> Agregar
+          </button>
+        </div>
+        {(paciente.entrenamientos || []).length === 0 ? (
+          <p className="text-sm italic text-gray-400">No se registraron entrenamientos.</p>
+        ) : (
+          <div className="space-y-3">
+            {paciente.entrenamientos.map((e) => (
+              <div key={e.id} className="grid grid-cols-1 items-end gap-3 rounded-xl border border-gray-200 p-3 md:grid-cols-4">
+                <ModalSelect id={`tipo-${e.id}`} label="Tipo" extra="mb-0" placeholder="Deporte" value={e.tipo} onChange={(v) => actualizarEntrenamiento(e.id, "tipo", v)} allowOther={true} options={TIPOS_ENTRENAMIENTO.map((t) => ({ value: t, label: t }))} />
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
+                  <input type="number" placeholder="60" value={e.duracionMin} onChange={(ev) => actualizarEntrenamiento(e.id, "duracionMin", ev.target.value)} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white" />
+                </div>
+                <ModalSelect id={`dias-${e.id}`} label="Días/semana" extra="mb-0" placeholder="Días" value={e.diasSemana} onChange={(v) => actualizarEntrenamiento(e.id, "diasSemana", v)} options={[{ value: "1", label: "1" },{ value: "2", label: "2" },{ value: "3", label: "3" },{ value: "4", label: "4" },{ value: "5", label: "5" },{ value: "6", label: "6" },{ value: "7", label: "7" }]} />
+                <button type="button" onClick={() => eliminarEntrenamiento(e.id)} className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10">
+                  <MdDelete className="h-5 w-5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
       <Card extra="w-full p-4">
         <h3 className="mb-4 text-xl font-bold text-brand-700">Hábitos (✓/✗)</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -609,14 +848,14 @@ const NFTMarketplace = () => {
             <MdAdd className="h-4 w-4" /> Agregar objetivo
           </button>
         </div>
-        {paciente.objetivos.length === 0 ? (
+        {(Array.isArray(paciente.objetivos) ? paciente.objetivos.length : 0) === 0 ? (
           <p className="text-sm italic text-gray-400">
             Aún no se han definido objetivos. Haga clic en &quot;Agregar objetivo&quot; para
             registrar metas nutricionales o del paciente.
           </p>
         ) : (
           <div className="space-y-2">
-            {paciente.objetivos.map((o) => (
+            {(Array.isArray(paciente.objetivos) ? paciente.objetivos : []).map((o: any) => (
               <div
                 key={o.id}
                 className="grid grid-cols-1 gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 sm:grid-cols-12 dark:border-white/10 dark:bg-navy-700"
@@ -658,8 +897,25 @@ const NFTMarketplace = () => {
         )}
       </Card>
 
+      <Card extra="w-full p-4">
+        <h3 className="mb-4 text-xl font-bold text-brand-700">Próxima Consulta</h3>
+        <div className="max-w-md">
+          <InputField id="proximaConsulta" label="Fecha de próxima consulta" extra="" type="date" variant="default" value={paciente.proximaConsulta} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("proximaConsulta", e.target.value)} />
+        </div>
+      </Card>
+
       <div className="flex justify-end gap-4">
-        <button onClick={guardarHistoria} className="px-6 py-3 rounded-xl bg-brand-500 text-white font-medium hover:bg-brand-600 transition">Guardar Historia Clínica</button>
+        {editandoId && (
+          <button
+            onClick={() => navigate(`/admin/paciente/${editandoId}`)}
+            className="px-6 py-3 rounded-xl bg-gray-200 text-gray-700 font-medium hover:bg-gray-300 transition"
+          >
+            Cancelar
+          </button>
+        )}
+        <button onClick={guardarHistoria} className="px-6 py-3 rounded-xl bg-brand-500 text-white font-medium hover:bg-brand-600 transition">
+          {editandoId ? "Actualizar Historia" : "Guardar Historia Clínica"}
+        </button>
       </div>
     </div>
   );

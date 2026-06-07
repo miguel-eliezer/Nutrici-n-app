@@ -66,6 +66,8 @@ interface Paciente {
   objetivos: string[] | Objetivo[];
   fechaCreacion: string;
   horaCreacion: string;
+  tipoPaciente?: string;
+  convenio?: string;
 }
 
 type FiltroTipo = "todos" | "adulto" | "pediatrico";
@@ -75,6 +77,7 @@ const Pacientes = () => {
   const [pacientesFiltrados, setPacientesFiltrados] = useState<Paciente[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>("todos");
+  const [filtroConvenio, setFiltroConvenio] = useState<string>("todos");
 
   const navigate = useNavigate();
 
@@ -103,8 +106,14 @@ const Pacientes = () => {
         return filtroTipo === "pediatrico" ? esPedi : !esPedi;
       });
     }
+    if (filtroConvenio !== "todos") {
+      lista = lista.filter((p) => {
+        const tipo = (p as any).tipoPaciente || "privado";
+        return tipo === filtroConvenio;
+      });
+    }
     setPacientesFiltrados(lista);
-  }, [busqueda, pacientes, filtroTipo]);
+  }, [busqueda, pacientes, filtroTipo, filtroConvenio]);
 
   const eliminarPaciente = (id: number) => {
     if (window.confirm("¿Estás seguro de eliminar este paciente?")) {
@@ -178,6 +187,26 @@ const Pacientes = () => {
                 >
                   {counts[f.key]}
                 </span>
+              </button>
+            ))}
+            <span className="mx-1 text-gray-300 dark:text-gray-600">|</span>
+            {(
+              [
+                { key: "todos", label: "Todos los tipos" },
+                { key: "sitssa", label: "SITSSA" },
+                { key: "privado", label: "Privado" },
+              ] as { key: string; label: string }[]
+            ).map((f) => (
+              <button
+                key={f.key}
+                onClick={() => setFiltroConvenio(f.key)}
+                className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  filtroConvenio === f.key
+                    ? "bg-purple-600 text-white"
+                    : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-navy-700 dark:text-white"
+                }`}
+              >
+                {f.label}
               </button>
             ))}
           </div>

@@ -22,12 +22,15 @@ import {
   clasificarReservaProteica,
   clasificarMasaMuscularPantorrilla,
   clasificarRiesgoNutricionalMayor,
+  calcularDiagnosticoPediatricoWrapper as calcularDiagnosticoPediatrico,
 } from "config/antropometriaReglas";
+import { calcularEdadMeses, clasificarCintura, calcularRangoPesoIdealPediatrico } from "utils/zScoreCalculator";
 
 interface AntropometriaData {
   peso: string;
   talla: string;
   edad: string;
+  fechaNacimiento?: string;
   sexo: "masculino" | "femenino";
   circunferenciaBraquial: string;
   maximaProtuberanciaBiceps: string;
@@ -41,6 +44,10 @@ interface AntropometriaData {
   suprailiaco: string;
   resumenConsulta: string;
   observacionesEnfoque: string;
+  // Campos pediátricos
+  esPrematuro?: boolean;
+  semanasGestacion?: string;
+  tipoMedicion?: "longitud" | "estatura";
 }
 
 interface Resultados {
@@ -74,12 +81,21 @@ interface Resultados {
   esPediatrico: boolean;
   esAdultoMayorFlag: boolean;
   plieguesCalculados: boolean;
+  // Campos Z-score pediátrico
+  zScorePrincipal?: number;
+  clasificacionZScore?: string;
+  indicadorUsado?: string;
+  zScoreTallaEdad?: number;
+  clasificacionTalla?: string;
+  cinturaPercentil?: string;
+  cinturaClasificacion?: string;
 }
 
 const estadoInicialDatos = (): AntropometriaData => ({
   peso: "",
   talla: "",
   edad: "",
+  fechaNacimiento: "",
   sexo: "masculino",
   circunferenciaBraquial: "",
   maximaProtuberanciaBiceps: "",
@@ -93,6 +109,9 @@ const estadoInicialDatos = (): AntropometriaData => ({
   suprailiaco: "",
   resumenConsulta: "",
   observacionesEnfoque: "",
+  esPrematuro: false,
+  semanasGestacion: "40",
+  tipoMedicion: "estatura",
 });
 
 const estadoInicialResultados = (): Resultados => ({
@@ -126,6 +145,13 @@ const estadoInicialResultados = (): Resultados => ({
   esPediatrico: false,
   esAdultoMayorFlag: false,
   plieguesCalculados: false,
+  zScorePrincipal: undefined,
+  clasificacionZScore: undefined,
+  indicadorUsado: undefined,
+  zScoreTallaEdad: undefined,
+  clasificacionTalla: undefined,
+  cinturaPercentil: undefined,
+  cinturaClasificacion: undefined,
 });
 
 const Antropometria = () => {
@@ -280,8 +306,24 @@ const Antropometria = () => {
   useEffect(() => {
     if (datos.talla) {
       const talla = parseFloat(datos.talla);
+      const edadNum = parseInt(datos.edad, 10) || 0;
       if (talla > 0) {
-        const r = calcularRangoPesoIdeal(talla);
+        let r: { min: number; max: number; promedio: number };
+        if (edadNum > 0 && edadNum < 20) {
+          // Pediátrico: usar Z-scores OMS (-1, 0, +1)
+          const edadMeses = datos.fechaNacimiento
+            ? calcularEdadMeses(datos.fechaNacimiento)
+            : edadNum * 12;
+          const rangoPed = calcularRangoPesoIdealPediatrico(edadMeses, datos.sexo, talla);
+          if (rangoPed) {
+            r = { min: rangoPed.min, max: rangoPed.max, promedio: rangoPed.promedio };
+          } else {
+            r = calcularRangoPesoIdeal(talla);
+          }
+        } else {
+          // Adulto: IMC 18.5 - 24.9
+          r = calcularRangoPesoIdeal(talla);
+        }
         setResultados((prev) => ({
           ...prev,
           rangoPesoIdealMin: Math.round(r.min * 100) / 100,
@@ -290,7 +332,7 @@ const Antropometria = () => {
         }));
       }
     }
-  }, [datos.talla]);
+  }, [datos.talla, datos.edad, datos.sexo, datos.fechaNacimiento]);
 
   // Calcular relación cintura/cadera
   useEffect(() => {
@@ -549,6 +591,88 @@ const Antropometria = () => {
     datos.sexo,
   ]);
 
+  // Cálculo de Z-scores para pacientes pediátricos
+  useEffect(() => {
+    if (!resultados.esPediatrico) {
+      setResultados((prev) => ({
+        ...prev,
+        zScorePrincipal: undefined,
+        clasificacionZScore: undefined,
+        indicadorUsado: undefined,
+        zScoreTallaEdad: undefined,
+        clasificacionTalla: undefined,
+      }));
+      return;
+    }
+
+    const peso = parseFloat(datos.peso) || 0;
+    const talla = parseFloat(datos.talla) || 0;
+    const edadNum = parseInt(datos.edad, 10) || 0;
+
+    if (peso <= 0 || talla <= 0 || edadNum <= 0) return;
+
+    // Calcular edad en meses
+    let edadMeses: number;
+    if (datos.fechaNacimiento) {
+      edadMeses = calcularEdadMeses(datos.fechaNacimiento);
+    } else {
+      edadMeses = edadNum * 12; // Aproximación desde años
+    }
+
+    if (edadMeses <= 0 || edadMeses > 228) return;
+
+    const semanasGest = parseInt(datos.semanasGestacion || "40", 10);
+    const esPrematuro = datos.esPrematuro && semanasGest < 37;
+
+    calcularDiagnosticoPediatrico(
+      edadMeses,
+      datos.sexo,
+      peso,
+      talla,
+      datos.tipoMedicion || "estatura",
+      esPrematuro,
+      semanasGest,
+    ).then((resultado) => {
+      if (resultado) {
+        // Calcular clasificación de cintura (≥5 años)
+        const edadAnos = Math.floor(edadMeses / 12);
+        const cinturaCm = parseFloat(datos.cintura) || 0;
+        let cinturaPercentil: string | undefined;
+        let cinturaClasificacion: string | undefined;
+
+        if (edadAnos >= 5 && edadAnos <= 18 && cinturaCm > 0) {
+          const cinturaResult = clasificarCintura(edadAnos, datos.sexo, cinturaCm);
+          if (cinturaResult) {
+            cinturaPercentil = cinturaResult.percentil;
+            cinturaClasificacion = cinturaResult.clasificacion;
+          }
+        }
+
+        setResultados((prev) => ({
+          ...prev,
+          zScorePrincipal: resultado.zScorePrincipal,
+          clasificacionZScore: resultado.clasificacionPrincipal,
+          indicadorUsado: resultado.indicadorUsado,
+          zScoreTallaEdad: resultado.zScoreTallaEdad,
+          clasificacionTalla: resultado.clasificacionTalla,
+          cinturaPercentil,
+          cinturaClasificacion,
+        }));
+      }
+    });
+  }, [
+    resultados.esPediatrico,
+    datos.peso,
+    datos.talla,
+    datos.edad,
+    datos.fechaNacimiento,
+    datos.sexo,
+    datos.tipoMedicion,
+    datos.esPrematuro,
+    datos.semanasGestacion,
+    datos.cintura,
+  ]);
+
   const clasificarIMC = (imc: number) => {
     if (imc < 18.5) return { clasificacion: "Bajo peso", color: "text-blue-500" };
     if (imc < 25) return { clasificacion: "Peso normal", color: "text-green-500" };
@@ -716,24 +840,6 @@ const Antropometria = () => {
           </span>
         )}
       </div>
-
-      {resultados.esPediatrico && (
-        <div className="flex items-start gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-700 dark:bg-orange-900/10">
-          <MdInfo className="mt-0.5 h-5 w-5 flex-shrink-0 text-orange-500" />
-          <p className="text-sm text-orange-800 dark:text-orange-200">
-            {reglasPediatricas.evaluacionMensaje}
-          </p>
-        </div>
-      )}
-
-      {resultados.alertaBicepsVsCB && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-700 dark:bg-red-900/10">
-          <MdWarning className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500" />
-          <p className="text-sm text-red-800 dark:text-red-200">
-            {resultados.alertaBicepsVsCB}
-          </p>
-        </div>
-      )}
 
       <div className="mt-3 grid h-full w-full grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2">
@@ -964,19 +1070,6 @@ const Antropometria = () => {
                     className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-navy-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white resize-none"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Observaciones y enfoque de la consulta
-                  </label>
-                  <textarea
-                    name="observacionesEnfoque"
-                    value={datos.observacionesEnfoque}
-                    onChange={handleChange}
-                    rows={3}
-                    placeholder="Ej: Consulta educativa sobre lectura de etiquetas, Conteo de carbohidratos, Plan de alimentación hiposódico, etc."
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-navy-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white resize-none"
-                  />
-                </div>
               </div>
             </div>
 
@@ -999,20 +1092,58 @@ const Antropometria = () => {
               </h4>
             </div>
 
-            <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                  IMC
-                </span>
-                <MdPerson className="h-5 w-5 text-brand-500" />
+            {!resultados.esPediatrico && (
+              <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
+                    IMC
+                  </span>
+                  <MdPerson className="h-5 w-5 text-brand-500" />
+                </div>
+                <div className="mb-1 text-3xl font-bold text-navy-700 dark:text-white">
+                  {resultados.imc > 0 ? resultados.imc : "--"}
+                </div>
+                <div className={`text-sm font-medium ${resultados.colorIMC}`}>
+                  {resultados.clasificacionIMC || "Ingrese peso y talla"}
+                </div>
               </div>
-              <div className="mb-1 text-3xl font-bold text-navy-700 dark:text-white">
-                {resultados.imc > 0 ? resultados.imc : "--"}
+            )}
+
+            {resultados.esPediatrico && resultados.zScorePrincipal !== undefined && (
+              <div className="mb-6 rounded-xl bg-orange-50 p-4 dark:bg-orange-900/10">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-orange-700 dark:text-orange-300">
+                    Z-Score ({resultados.indicadorUsado || "OMS"})
+                  </span>
+                  <MdChildCare className="h-5 w-5 text-orange-500" />
+                </div>
+                <div className="mb-1 text-3xl font-bold text-navy-700 dark:text-white">
+                  {resultados.zScorePrincipal}
+                </div>
+                <div className="text-sm font-medium text-orange-600 dark:text-orange-400">
+                  {resultados.clasificacionZScore || "--"}
+                </div>
+                {parseFloat(datos.peso) > 0 && parseFloat(datos.talla) > 0 && (
+                  <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                    IMC: <span className="font-bold text-navy-700 dark:text-white">
+                      {(parseFloat(datos.peso) / Math.pow(parseFloat(datos.talla) / 100, 2)).toFixed(2)} kg/m²
+                    </span>
+                  </div>
+                )}
+                {resultados.zScoreTallaEdad !== undefined && (
+                  <div className="mt-3 border-t border-orange-200 pt-3 dark:border-orange-700">
+                    <div className="text-xs text-gray-600 dark:text-gray-400">
+                      Talla/Edad: <span className="font-bold text-navy-700 dark:text-white">{resultados.zScoreTallaEdad}</span> ({resultados.clasificacionTalla})
+                    </div>
+                  </div>
+                )}
+                {resultados.cinturaClasificacion && (
+                  <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                    Cintura: <span className="font-bold text-navy-700 dark:text-white">{datos.cintura} cm</span> — {resultados.cinturaClasificacion} ({resultados.cinturaPercentil})
+                  </div>
+                )}
               </div>
-              <div className={`text-sm font-medium ${resultados.colorIMC}`}>
-                {resultados.clasificacionIMC || "Ingrese peso y talla"}
-              </div>
-            </div>
+            )}
 
             <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
               <div className="mb-2 flex items-center justify-between">
@@ -1027,10 +1158,12 @@ const Antropometria = () => {
                     {resultados.rangoPesoIdealMin} - {resultados.rangoPesoIdealMax} kg
                   </div>
                   <div className="text-sm text-gray-500">
-                    Promedio: {resultados.pesoIdealPromedio} kg (IMC 21.7)
+                    Promedio: {resultados.pesoIdealPromedio} kg
                   </div>
                   <div className="text-xs text-gray-400">
-                    Basado en IMC 18.5 - 24.9 (OMS)
+                    {resultados.esPediatrico
+                      ? "Basado en Z-scores OMS (-1 a +1 DE)"
+                      : "Basado en IMC 18.5 - 24.9 (OMS)"}
                   </div>
                 </>
               ) : (
@@ -1173,99 +1306,32 @@ const Antropometria = () => {
               </>
             )}
 
-            {/* Reserva proteica (CB) + Masa muscular (pantorrilla) */}
-            <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-semibold text-gray-700 dark:text-white">
-                  Reserva Proteica y Masa Muscular
-                </span>
-                <MdAccessibility className="h-5 w-5 text-brand-500" />
-              </div>
-              {resultados.reservaProteica ? (
-                <div className="mb-2">
-                  <p className="text-xs text-gray-500">
-                    CB — {resultados.reservaProteicaFuente}
-                    {resultados.esAdultoMayorFlag && " · Adulto mayor"}
-                  </p>
-                  <p className="text-sm">
-                    Reserva proteica (CB):{" "}
-                    <span
-                      className={
-                        resultados.reservaProteica === "Adecuada"
-                          ? "font-bold text-green-600"
-                          : resultados.reservaProteica === "Límite"
-                            ? "font-bold text-yellow-600"
-                            : "font-bold text-red-600"
-                      }
-                    >
-                      {resultados.reservaProteica}
-                    </span>
-                  </p>
-                  {resultados.riesgoNutricionalMayor && (
-                    <p className="text-xs text-gray-500">
-                      Riesgo nutricional (ESPEN):{" "}
-                      <span
-                        className={
-                          resultados.riesgoNutricionalMayor ===
-                          "Sin riesgo nutricional"
-                            ? "font-semibold text-green-600"
-                            : "font-semibold text-red-600"
-                        }
-                      >
-                        {resultados.riesgoNutricionalMayor}
-                      </span>
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="mb-2 text-xs text-gray-400">
-                  Ingrese CB para clasificar reserva proteica
-                </p>
-              )}
-              {resultados.masaMuscularPantorrilla ? (
-                <p className="text-sm">
-                  Masa muscular (pantorrilla):{" "}
-                  <span
-                    className={
-                      resultados.masaMuscularPantorrilla === "Adecuada"
-                        ? "font-bold text-green-600"
-                        : "font-bold text-red-600"
-                    }
-                  >
-                    {resultados.masaMuscularPantorrilla}
-                  </span>
-                </p>
-              ) : (
-                <p className="text-xs text-gray-400">
-                  Ingrese pantorrilla para clasificar masa muscular
-                </p>
-              )}
-            </div>
-
-            <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-semibold text-gray-700 dark:text-white">
-                  Diagnóstico Antropométrico
-                </span>
-                <MdAssignment className="h-5 w-5 text-brand-500" />
-              </div>
-              <p className="text-sm text-navy-700 dark:text-white">
-                {resultados.diagnosticoAntropometrico || "Ingrese los datos"}
-              </p>
-            </div>
-
             <div className="mb-4 rounded-xl bg-blue-50 p-4 dark:bg-navy-700">
               <h6 className="mb-2 text-sm font-semibold text-navy-700 dark:text-white">
-                Referencias IMC (OMS)
+                {resultados.esPediatrico
+                  ? "Referencias IMC/E — Z-Scores (OMS)"
+                  : "Referencias IMC (OMS)"}
               </h6>
-              <ul className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
-                <li>• &lt; 18.5: Bajo peso</li>
-                <li>• 18.5 - 24.9: Normal</li>
-                <li>• 25 - 29.9: Sobrepeso</li>
-                <li>• 30 - 34.9: Obesidad I</li>
-                <li>• 35 - 39.9: Obesidad II</li>
-                <li>• ≥ 40: Obesidad III</li>
-              </ul>
+              {resultados.esPediatrico ? (
+                <ul className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
+                  <li>• &lt; -3 DE: Desnutrición severa</li>
+                  <li>• -3 a -2 DE: Desnutrición</li>
+                  <li>• -2 a -1 DE: Riesgo de desnutrición</li>
+                  <li>• -1 a +1 DE: Eutrófico (normal)</li>
+                  <li>• +1 a +2 DE: Sobrepeso</li>
+                  <li>• +2 a +3 DE: Obesidad</li>
+                  <li>• &gt; +3 DE: Obesidad severa</li>
+                </ul>
+              ) : (
+                <ul className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
+                  <li>• &lt; 18.5: Bajo peso</li>
+                  <li>• 18.5 - 24.9: Normal</li>
+                  <li>• 25 - 29.9: Sobrepeso</li>
+                  <li>• 30 - 34.9: Obesidad I</li>
+                  <li>• 35 - 39.9: Obesidad II</li>
+                  <li>• ≥ 40: Obesidad III</li>
+                </ul>
+              )}
             </div>
 
             <div className="mb-4 rounded-xl bg-blue-50 p-4 dark:bg-navy-700">

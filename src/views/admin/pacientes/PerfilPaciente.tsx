@@ -226,7 +226,7 @@ const PacientePerfil = () => {
         ))}
       </div>
 
-      {ultimoCierre && (ultimoCierre.resumenConsulta || ultimoCierre.observacionesEnfoque) && (
+      {ultimoCierre && ultimoCierre.resumenConsulta && (
         <Card extra="w-full p-6">
           <h4 className="mb-3 text-base font-bold text-navy-700 dark:text-white">
             Último cierre de consulta
@@ -236,23 +236,13 @@ const PacientePerfil = () => {
               {new Date(ultimoCierre.fecha).toLocaleString("es-ES")}
             </p>
           )}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-navy-700">
-              <p className="mb-1 text-xs font-bold uppercase text-gray-500">
-                Resumen y material
-              </p>
-              <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
-                {ultimoCierre.resumenConsulta || "No registrado"}
-              </p>
-            </div>
-            <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-navy-700">
-              <p className="mb-1 text-xs font-bold uppercase text-gray-500">
-                Observaciones y enfoque
-              </p>
-              <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
-                {ultimoCierre.observacionesEnfoque || "No registrado"}
-              </p>
-            </div>
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-navy-700">
+            <p className="mb-1 text-xs font-bold uppercase text-gray-500">
+              Resumen y material
+            </p>
+            <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
+              {ultimoCierre.resumenConsulta || "No registrado"}
+            </p>
           </div>
         </Card>
       )}

@@ -62,10 +62,9 @@ export async function generarPDFProgresoAntropometrico(
   const contentW = pageW - 2 * margin;
   let y = 15;
 
-  // Encabezado
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("PROGRESO ANTROPOMÉTRICO", pageW / 2, y, { align: "center" });
   y += 8;
 
@@ -80,10 +79,10 @@ export async function generarPDFProgresoAntropometrico(
   );
   y += 10;
 
-  // Tabla de progreso
+  // Tabla de evolución (texto)
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("Evolución de registros antropométricos", margin, y);
   y += 6;
 
@@ -110,17 +109,18 @@ export async function generarPDFProgresoAntropometrico(
     body: tableBody,
     theme: "grid",
     styles: { fontSize: 7, cellPadding: 2, halign: "center" },
-    headStyles: { fillColor: [0, 90, 130], fontSize: 7 },
+    headStyles: { fillColor: [107, 0, 179], fontSize: 7 },
     margin: { left: margin, right: margin },
   });
 
   y = (doc as any).lastAutoTable.finalY + 8;
 
-  // Capturar gráficas del DOM si se proporciona el elemento
-  if (graficoElemento) {
+  // Capturar SOLO las gráficas del DOM (busca por ID el contenedor de gráficas)
+  const chartsEl = graficoElemento ? graficoElemento.querySelector('[data-pdf-charts="true"]') as HTMLElement : null;
+  if (chartsEl) {
     try {
-      const canvas = await html2canvas(graficoElemento, {
-        scale: 2,
+      const canvas = await html2canvas(chartsEl, {
+        scale: 3,
         useCORS: true,
         backgroundColor: "#ffffff",
         logging: false,
@@ -130,7 +130,6 @@ export async function generarPDFProgresoAntropometrico(
       const imgW = contentW;
       const imgH = (canvas.height * imgW) / canvas.width;
 
-      // Verificar si cabe en la página actual
       if (y + imgH > 260) {
         doc.addPage();
         y = 15;
@@ -138,7 +137,7 @@ export async function generarPDFProgresoAntropometrico(
 
       doc.setFont("helvetica", "bold");
       doc.setFontSize(12);
-      doc.setTextColor(0, 90, 130);
+      doc.setTextColor(107, 0, 179);
       doc.text("Gráficas de evolución", margin, y);
       y += 4;
 
@@ -149,7 +148,6 @@ export async function generarPDFProgresoAntropometrico(
     }
   }
 
-  // Pie de página
   y += 4;
   doc.setFont("helvetica", "italic");
   doc.setFontSize(8);

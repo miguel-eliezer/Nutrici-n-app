@@ -573,7 +573,7 @@ const ListaAntropometria = () => {
                   </div>
                 </div>
 
-                {(registro.resumenConsulta || registro.observacionesEnfoque) && (
+                {registro.resumenConsulta && (
                   <div className="border-t border-gray-100 p-6 dark:border-gray-700">
                     <div className="mb-3 flex items-center gap-2">
                       <MdAssignment className="h-5 w-5 text-brand-500" />
@@ -581,23 +581,13 @@ const ListaAntropometria = () => {
                         Cierre de Consulta
                       </h5>
                     </div>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
-                        <p className="mb-1 text-xs font-bold uppercase text-gray-500">
-                          Resumen y material entregado
-                        </p>
-                        <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
-                          {registro.resumenConsulta || "No registrado"}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
-                        <p className="mb-1 text-xs font-bold uppercase text-gray-500">
-                          Observaciones y enfoque
-                        </p>
-                        <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
-                          {registro.observacionesEnfoque || "No registrado"}
-                        </p>
-                      </div>
+                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
+                      <p className="mb-1 text-xs font-bold uppercase text-gray-500">
+                        Resumen y material entregado
+                      </p>
+                      <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
+                        {registro.resumenConsulta || "No registrado"}
+                      </p>
                     </div>
                   </div>
                 )}

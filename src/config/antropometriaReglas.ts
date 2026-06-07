@@ -1,3 +1,14 @@
+import {
+  calcularZScore,
+  buscarLMS,
+  clasificarZScore,
+  calcularEdadMeses,
+  calcularEdadCorregida,
+  corregirTalla,
+  calcularDiagnosticoPediatrico as calcDiag,
+  calcularZScoreTallaEdad,
+} from "utils/zScoreCalculator";
+
 export interface ReglasPediatricas {
   umbralEdad: number;
   plieguesObligatorios: boolean;
@@ -5,6 +16,16 @@ export interface ReglasPediatricas {
   calcularFFMI: boolean;
   evaluarRiesgoCardiovascular: boolean;
   evaluacionMensaje: string;
+}
+
+export interface DiagnosticoPediatrico {
+  zScorePrincipal: number;
+  clasificacionPrincipal: string;
+  indicadorUsado: string;
+  zScoreTallaEdad?: number;
+  clasificacionTalla?: string;
+  esPrematuro?: boolean;
+  edadCorregidaMeses?: number;
 }
 
 export interface ReglasFFMI {
@@ -27,13 +48,13 @@ export interface ReglasPantorrilla {
 }
 
 export const reglasPediatricas: ReglasPediatricas = {
-  umbralEdad: 18,
+  umbralEdad: 20,
   plieguesObligatorios: false,
   calcularDurnin: false,
   calcularFFMI: false,
   evaluarRiesgoCardiovascular: false,
   evaluacionMensaje:
-    "Paciente pediátrico: evaluación ajustada. Los pliegues cutáneos no son obligatorios y los cálculos automatizados de grasa corporal, FFMI y riesgo cardiovascular están deshabilitados por defecto.",
+    "Paciente pediátrico/adolescente (< 20 años): evaluación con Z-scores OMS. Los cálculos de FFMI y riesgo cardiovascular adulto están deshabilitados.",
 };
 
 // FFMI: "bueno" mínimo (mínimo del rango bueno) y % grasa ideal
@@ -173,4 +194,43 @@ export const clasificarMasaMuscularPantorrilla = (
   if (!pantorrilla || pantorrilla <= 0) return "";
   const r = reglasPantorrilla[sexo];
   return pantorrilla < r.reducidaMaxCm ? "Reducida" : "Adecuada";
+};
+
+// Diagnóstico pediátrico usando Z-scores OMS
+export const calcularDiagnosticoPediatricoWrapper = async (
+  edadMeses: number,
+  sexo: "masculino" | "femenino",
+  peso: number,
+  talla: number,
+  tipoMedicion: "longitud" | "estatura" = "estatura",
+  prematuro: boolean = false,
+  semanasGestacion: number = 40,
+): Promise<DiagnosticoPediatrico | null> => {
+  const resultado = calcDiag(
+    edadMeses,
+    sexo,
+    peso,
+    talla,
+    tipoMedicion,
+    prematuro,
+    semanasGestacion,
+  );
+
+  if (!resultado) return null;
+
+  const tallaEdadResultado = calcularZScoreTallaEdad(
+    edadMeses,
+    sexo,
+    talla,
+    tipoMedicion,
+  );
+
+  return {
+    zScorePrincipal: resultado.zScore,
+    clasificacionPrincipal: resultado.clasificacion,
+    indicadorUsado: resultado.indicadorUsado,
+    zScoreTallaEdad: tallaEdadResultado?.zScore,
+    clasificacionTalla: tallaEdadResultado?.clasificacion,
+    esPrematuro: prematuro,
+  };
 };

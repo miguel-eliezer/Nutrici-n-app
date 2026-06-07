@@ -26,11 +26,11 @@ const FrutasPresupuesto: React.FC<FrutasPresupuestoProps> = ({ data, onChange })
       <div className="mb-3 flex items-center gap-2 rounded-lg bg-pink-50 px-3 py-2 dark:bg-pink-900/10">
         <MdAttachMoney className="h-5 w-5 text-pink-500" />
         <h5 className="text-sm font-bold text-navy-700 dark:text-white">
-          Frutas y presupuesto económico
+          Frutas
         </h5>
       </div>
 
-      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {(Object.keys(SUBGRUPOS_FRUTA) as SubgrupoFruta[]).map((sub) => {
           const frutas = frutasPorSubgrupo(sub);
           if (frutas.length === 0) return null;
@@ -64,38 +64,6 @@ const FrutasPresupuesto: React.FC<FrutasPresupuestoProps> = ({ data, onChange })
             </div>
           );
         })}
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-            Presupuesto económico
-          </label>
-          <select
-            value={data.presupuesto}
-            onChange={(e) =>
-              onChange({ ...data, presupuesto: e.target.value as FrutasPresupuestoData["presupuesto"] })
-            }
-            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-          >
-            <option value="">Sin especificar</option>
-            <option value="bajo">Bajo</option>
-            <option value="medio">Medio</option>
-            <option value="alto">Alto</option>
-          </select>
-        </div>
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-            Comentario / ajuste por presupuesto
-          </label>
-          <textarea
-            value={data.comentario}
-            onChange={(e) => onChange({ ...data, comentario: e.target.value })}
-            rows={2}
-            placeholder="Ej: priorizar frutas de temporada, sustituir por frutas locales de menor costo..."
-            className="w-full resize-none rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-          />
-        </div>
       </div>
     </div>
   );

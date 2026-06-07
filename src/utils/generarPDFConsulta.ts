@@ -40,6 +40,18 @@ function textoSi(campo: string | undefined | null): string {
   return v === "" || v === "No" || v === "no" ? "No registrado" : v;
 }
 
+function limpiarTexto(str: string): string {
+  return str
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/&[a-zA-Z]+;/g, "")
+    .replace(/[^\x20-\x7EáéíóúÁÉÍÓÚñÑüÜ]/g, "")
+    .trim();
+}
+
 function checkboxesActivos(obj: Record<string, boolean> | undefined): string {
   if (!obj) return "Ninguno";
   const activos = Object.entries(obj)
@@ -75,12 +87,56 @@ function lineaConSalto(doc: jsPDF, x: number, y: number, texto: string, maxWidth
 
 export async function generarPDFConsulta(pacienteId: string | number) {
   const historias = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
-  const paciente: Paciente | undefined = Array.isArray(historias)
+  let paciente: Paciente | undefined = Array.isArray(historias)
     ? historias.find((p: any) => String(p.id) === String(pacienteId))
     : undefined;
 
+  // Si no se encuentra en historiasClinicas, buscar por nombre desde la anamnesis
   if (!paciente) {
-    alert("No se encontró el paciente.");
+    const rawAnamnesisList = localStorage.getItem(
+      "anamnesisAlimentariaHistorial_" + pacienteId,
+    );
+    if (rawAnamnesisList) {
+      try {
+        const lista = JSON.parse(rawAnamnesisList);
+        if (Array.isArray(lista) && lista.length > 0 && lista[0].pacienteNombre) {
+          paciente = {
+            id: pacienteId,
+            nombre: lista[0].pacienteNombre,
+          } as Paciente;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  // Último intento: buscar por nombre en la lista de anamnesis por índice
+  if (!paciente) {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith("anamnesisAlimentaria_")) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) {
+            const data = JSON.parse(raw);
+            if (data?.pacienteId === pacienteId && data?.pacienteNombre) {
+              paciente = {
+                id: pacienteId,
+                nombre: data.pacienteNombre,
+              } as Paciente;
+              break;
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  if (!paciente) {
+    alert("No se encontró el paciente. Asegúrate de tener al menos una historia clínica o anamnesis registrada para este paciente.");
     return;
   }
 
@@ -100,6 +156,16 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     } catch { /* ignore */ }
   }
 
+  // Si no se encontró en historial, buscar en la clave individual
+  if (!anamnesisData) {
+    const rawIndividual = localStorage.getItem("anamnesisAlimentaria_" + pacienteId);
+    if (rawIndividual) {
+      try {
+        anamnesisData = JSON.parse(rawIndividual);
+      } catch { /* ignore */ }
+    }
+  }
+
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 20;
@@ -109,7 +175,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   // Encabezado
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("PLANTILLA DE CONSULTA NUTRICIONAL", pageW / 2, y, { align: "center" });
   y += 8;
 
@@ -131,7 +197,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("1. Datos generales del paciente", margin, y);
   y += 6;
 
@@ -142,8 +208,9 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   const datosGen = [
     `Nombre completo: ${paciente.nombre || "No registrado"}`,
     `Edad: ${paciente.edad || "No registrada"} años`,
+    `Fecha de nacimiento: ${paciente.fechaNacimiento || "No registrada"}`,
     `Cédula: ${paciente.cedula || "No registrada"}`,
-    `Sexo: ${paciente.sexo === "masculino" ? "Masculino" : paciente.sexo === "femenino" ? "Femenino" : "No registrado"}`,
+    `Sexo: ${(paciente as any).sexo === "masculino" ? "Masculino" : (paciente as any).sexo === "femenino" ? "Femenino" : textoSi((paciente as any).sexo)}`,
     `Teléfono: ${paciente.telefono || "No registrado"}`,
     `Email: ${paciente.email || "No registrado"}`,
     `Ocupación: ${textoSi(paciente.ocupacion)}`,
@@ -159,7 +226,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("2. Antecedentes personales y familiares", margin, y);
   y += 6;
 
@@ -181,7 +248,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("3. Medicamentos y suplementos", margin, y);
   y += 6;
 
@@ -198,26 +265,94 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   }
   y += 4;
 
-  // Sección 4: Estilo de vida
+  // Sección 4: Estilo de vida y hábitos
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
-  doc.text("4. Estilo de vida", margin, y);
+  doc.setTextColor(107, 0, 179);
+  doc.text("4. Estilo de vida y hábitos", margin, y);
   y += 6;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(0, 0, 0);
 
-  y = lineaConSalto(doc, margin, y, textoSi(paciente.comentariosExtra), contentW, pageW);
+  // Mostrar hábitos (tabaco, alcohol, ejercicio, agua)
+  if (paciente.habitos) {
+    const h = paciente.habitos as any;
+    const labels: Record<string, string> = { tabaco: "Tabaco", alcohol: "Alcohol", ejercicio: "Actividad Física", agua: "Agua" };
+    let hayHabitos = false;
+    for (const [k, v] of Object.entries(h) as any) {
+      if (v.activo || (k === "agua" && v.activo !== false)) {
+        hayHabitos = true;
+        y = lineaConSalto(doc, margin, y, `• ${labels[k] || k}: ${v.frecuencia || (k === "agua" ? "Sí" : "Activo")}`, contentW, pageW);
+      } else if (v.activo === false) {
+        hayHabitos = true;
+        y = lineaConSalto(doc, margin, y, `• ${labels[k] || k}: No realiza / No consume`, contentW, pageW);
+      }
+    }
+    if (!hayHabitos) {
+      y = lineaConSalto(doc, margin, y, "No se registraron hábitos.", contentW, pageW);
+    }
+  } else {
+    y = lineaConSalto(doc, margin, y, "No se registraron hábitos.", contentW, pageW);
+  }
   y += 4;
+
+  // Sección 4b: Rutina Diaria
+  if (paciente.rutinaDiaria) {
+    const r = paciente.rutinaDiaria;
+    const horarios = [
+      r.horaDespertar && `Despierta: ${r.horaDespertar}`,
+      r.horaDesayuno && `Desayuno: ${r.horaDesayuno}`,
+      r.horaAlmuerzo && `Almuerzo: ${r.horaAlmuerzo}`,
+      r.horaMerienda && `Merienda: ${r.horaMerienda}`,
+      r.horaCena && `Cena: ${r.horaCena}`,
+      r.horaDormir && `Se acuesta: ${r.horaDormir}`,
+    ].filter(Boolean);
+    if (horarios.length > 0 || r.actividades) {
+      y = verificarSalto(doc, y, pageW);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(107, 0, 179);
+      doc.text("4b. Rutina Diaria", margin, y);
+      y += 6;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(0, 0, 0);
+      for (const h of horarios) {
+        y = lineaConSalto(doc, margin, y, h!, contentW, pageW);
+      }
+      if (r.actividades) {
+        y = lineaConSalto(doc, margin, y, `Actividades: ${r.actividades}`, contentW, pageW);
+      }
+      y += 4;
+    }
+  }
+
+  // Sección 4c: Actividad Física / Entrenamientos
+  if (paciente.entrenamientos && paciente.entrenamientos.length > 0) {
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("4c. Actividad Física / Entrenamientos", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+    for (const e of paciente.entrenamientos) {
+      const partes = [e.tipo, e.duracionMin && `${e.duracionMin} min`, e.diasSemana && `${e.diasSemana} d/sem`].filter(Boolean);
+      y = lineaConSalto(doc, margin, y, `• ${partes.join(" — ")}`, contentW, pageW);
+    }
+    y += 4;
+  }
 
   // Sección 5: Anamnesis alimentaria
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("5. Anamnesis alimentaria", margin, y);
   y += 6;
 
@@ -240,24 +375,32 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
-    doc.setTextColor(0, 90, 130);
+    doc.setTextColor(107, 0, 179);
     doc.text("6. Recordatorio 24 horas", margin, y);
     y += 6;
 
     const tableBody = anamnesisData.recordatorio24h.map((t: any) => [
       t.nombre || "",
       t.hora || "",
-      (t.items || []).map((it: any) => it.alimento || it.nombre || "").join(", ") || "—",
-      (t.items || []).map((it: any) => it.cantidad || "").filter(Boolean).join(", ") || "—",
+      (t.items || [])
+        .map((it: any) => {
+          const alim = it.alimento || it.nombre || "";
+          const cant = it.cantidad || "";
+          if (alim && cant) return `${alim} (${cant})`;
+          return alim || cant;
+        })
+        .filter(Boolean)
+        .join(" | ") || "—",
+      (t.items || []).map((it: any) => it.preparacion || "").filter(Boolean).join(", ") || "—",
     ]);
 
     (doc as any).autoTable({
       startY: y,
-      head: [["Comida", "Hora", "Alimentos", "Observaciones"]],
+      head: [["Comida", "Hora", "Alimentos (con porción)", "Preparación"]],
       body: tableBody,
       theme: "grid",
       styles: { fontSize: 8, cellPadding: 3 },
-      headStyles: { fillColor: [0, 90, 130] },
+      headStyles: { fillColor: [107, 0, 179] },
       margin: { left: margin, right: margin },
     });
 
@@ -269,7 +412,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
-    doc.setTextColor(0, 90, 130);
+    doc.setTextColor(107, 0, 179);
     doc.text("7. Frecuencia de consumo", margin, y);
     y += 6;
 
@@ -310,7 +453,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
-    doc.setTextColor(0, 90, 130);
+    doc.setTextColor(107, 0, 179);
     doc.text("8. Datos antropométricos", margin, y);
     y += 6;
 
@@ -343,7 +486,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("9. Evaluación nutricional y observaciones", margin, y);
   y += 6;
 
@@ -356,7 +499,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.setTextColor(0, 90, 130);
+  doc.setTextColor(107, 0, 179);
   doc.text("10. Objetivos nutricionales acordados", margin, y);
   y += 6;
 
@@ -367,14 +510,32 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   if (paciente.objetivos && paciente.objetivos.length > 0) {
     for (const obj of paciente.objetivos) {
       if (obj.texto) {
-        y = lineaConSalto(doc, margin, y, `• ${obj.texto}${obj.prioridad ? ` (${obj.prioridad})` : ""}`, contentW, pageW);
+        const txt = limpiarTexto(obj.texto);
+        y = lineaConSalto(doc, margin, y, `• ${txt}${obj.prioridad ? ` (${obj.prioridad})` : ""}`, contentW, pageW);
       }
     }
   } else {
     y = lineaConSalto(doc, margin, y, "No se registraron objetivos.", contentW, pageW);
   }
 
-  y += 6;
+  y += 4;
+
+  // Sección 11: Próxima Consulta
+  if (paciente.proximaConsulta) {
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("11. Próxima Consulta", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+    y = lineaConSalto(doc, margin, y, paciente.proximaConsulta, contentW, pageW);
+    y += 4;
+  }
+
+  y += 2;
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "italic");
   doc.setFontSize(8);
