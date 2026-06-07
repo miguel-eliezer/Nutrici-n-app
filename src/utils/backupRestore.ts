@@ -9,13 +9,12 @@ function esClaveAnamnesis(key: string): boolean {
   return key.startsWith("anamnesisAlimentariaHistorial_") || key.startsWith("anamnesisAlimentaria_");
 }
 
-export function exportarDatos(): void {
+export function exportarDatos(): string {
   const datos: Record<string, any> = {
     _exportadoEl: new Date().toISOString(),
     _app: "Nutrición y Dietética - Camila Espinoza",
   };
 
-  // Copiar claves principales
   for (const clave of CLAVES_BACKUP) {
     const raw = localStorage.getItem(clave);
     if (raw) {
@@ -27,7 +26,6 @@ export function exportarDatos(): void {
     }
   }
 
-  // Copiar todas las claves de anamnesis
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (key && esClaveAnamnesis(key)) {
@@ -47,11 +45,14 @@ export function exportarDatos(): void {
   const a = document.createElement("a");
   a.href = url;
   const fecha = new Date().toISOString().slice(0, 10);
-  a.download = `Backup_Nutricion_${fecha}.json`;
+  const nombreArchivo = `Backup_Nutricion_${fecha}.json`;
+  a.download = nombreArchivo;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+
+  return nombreArchivo;
 }
 
 export function importarDatos(
