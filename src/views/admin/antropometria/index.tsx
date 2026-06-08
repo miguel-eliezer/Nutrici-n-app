@@ -44,6 +44,7 @@ interface AntropometriaData {
   suprailiaco: string;
   resumenConsulta: string;
   observacionesEnfoque: string;
+  metas: string;
   // Campos pediátricos
   esPrematuro?: boolean;
   semanasGestacion?: string;
@@ -109,6 +110,7 @@ const estadoInicialDatos = (): AntropometriaData => ({
   suprailiaco: "",
   resumenConsulta: "",
   observacionesEnfoque: "",
+  metas: "",
   esPrematuro: false,
   semanasGestacion: "40",
   tipoMedicion: "estatura",
@@ -204,6 +206,7 @@ const Antropometria = () => {
             suprailiaco: registro.suprailiaco ?? "",
             resumenConsulta: registro.resumenConsulta ?? "",
             observacionesEnfoque: registro.observacionesEnfoque ?? "",
+            metas: registro.metas ?? "",
           });
 
           setResultados({
@@ -1071,6 +1074,23 @@ const Antropometria = () => {
                   />
                 </div>
               </div>
+            </div>
+
+            <div className="mb-6">
+              <div className="mb-3 flex items-center gap-2">
+                <MdAssignment className="h-6 w-6 text-brand-500" />
+                <h5 className="text-lg font-semibold text-navy-700 dark:text-white">
+                  Metas 
+                </h5>
+              </div>
+              <textarea
+                name="metas"
+                value={datos.metas}
+                onChange={handleChange}
+                rows={4}
+                placeholder="Establezca metas y objetivos para el paciente"
+                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-navy-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white resize-none"
+              />
             </div>
 
             <button

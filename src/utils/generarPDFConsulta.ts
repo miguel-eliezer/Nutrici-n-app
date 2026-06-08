@@ -518,6 +518,21 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     y = lineaConSalto(doc, margin, y, "No se registraron objetivos.", contentW, pageW);
   }
 
+  // Sección 10b: Metas de la consulta (del registro antropométrico)
+  if (registro && (registro as any).metas) {
+    y += 4;
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("10b. Metas de la consulta", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+    y = lineaConSalto(doc, margin, y, limpiarTexto((registro as any).metas), contentW, pageW);
+  }
+
   y += 4;
 
   // Sección 11: Próxima Consulta

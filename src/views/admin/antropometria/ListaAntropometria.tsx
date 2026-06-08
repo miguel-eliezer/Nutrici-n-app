@@ -72,6 +72,7 @@ interface RegistroAntropometrico {
   plieguesCalculados: boolean;
   resumenConsulta?: string;
   observacionesEnfoque?: string;
+  metas?: string;
 }
 
 const ListaAntropometria = () => {
@@ -80,6 +81,7 @@ const ListaAntropometria = () => {
   const [nombrePaciente, setNombrePaciente] = useState("Cargando...");
   const [registros, setRegistros] = useState<RegistroAntropometrico[]>([]);
   const progresoRef = useRef<HTMLDivElement>(null);
+  const evaluacionesRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const dataRaw = localStorage.getItem("historiasClinicas");
@@ -168,7 +170,7 @@ const ListaAntropometria = () => {
         <div className="flex items-center gap-3">
           {registros.length >= 1 && (
             <button
-              onClick={() => generarPDFProgresoAntropometrico(id!, progresoRef.current)}
+              onClick={() => generarPDFProgresoAntropometrico(id!, progresoRef.current, evaluacionesRef.current)}
               className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-3 font-bold text-white transition-all hover:bg-red-600 active:bg-red-700"
             >
               <MdPictureAsPdf className="h-5 w-5" />
@@ -212,9 +214,9 @@ const ListaAntropometria = () => {
               />
             </div>
           )}
-        <div className="grid grid-cols-1 gap-8">
+        <div className="grid grid-cols-1 gap-8" ref={evaluacionesRef}>
           {registros.map((registro) => (
-            <div key={registro.id} className="relative">
+            <div key={registro.id} className="relative" data-eval-card="true">
               <div className="relative rounded-t-2xl bg-gradient-to-r from-brand-500 to-brand-600 p-6 text-white">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
@@ -225,7 +227,7 @@ const ListaAntropometria = () => {
                       <p className="text-sm font-medium text-white/80">
                         Evaluación Antropométrica
                       </p>
-                      <p className="text-lg font-bold">{formatearFecha(registro.fecha)}</p>
+                      <p className="text-lg font-bold" data-eval-fecha>{formatearFecha(registro.fecha)}</p>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -587,6 +589,21 @@ const ListaAntropometria = () => {
                       </p>
                       <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
                         {registro.resumenConsulta || "No registrado"}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {registro.metas && (
+                  <div className="border-t border-gray-100 p-6 dark:border-gray-700">
+                    <div className="mb-3 flex items-center gap-2">
+                      <MdAssignment className="h-5 w-5 text-green-500" />
+                      <h5 className="text-base font-bold text-navy-700 dark:text-white">
+                        Metas 
+                      </h5>
+                    </div>
+                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
+                      <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
+                        {registro.metas}
                       </p>
                     </div>
                   </div>
