@@ -881,7 +881,7 @@ const NFTMarketplace = () => {
             ].map((s) => (
               <label key={s.key} className="flex items-center gap-2 cursor-pointer">
                 <Checkbox
-                  checked={(paciente.sintomas as any)[s.key]}
+                  checked={(paciente.sintomas as any)?.[s.key]}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                     setPaciente((prev) => ({
                       ...prev,
