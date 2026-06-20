@@ -85,6 +85,9 @@ const Pacientes = () => {
     const historiasGuardadas = JSON.parse(
       localStorage.getItem("historiasClinicas") || "[]",
     );
+    historiasGuardadas.sort((a: any, b: any) =>
+      (a.nombre || "").localeCompare(b.nombre || "", "es"),
+    );
     setPacientes(historiasGuardadas);
     setPacientesFiltrados(historiasGuardadas);
   }, []);
@@ -109,7 +112,13 @@ const Pacientes = () => {
     if (filtroConvenio !== "todos") {
       lista = lista.filter((p) => {
         const tipo = (p as any).tipoPaciente || "privado";
-        return tipo === filtroConvenio;
+        const nombre = (p as any).convenio || "";
+        // Si es filtro por tipo (sitssa, privado)
+        if (filtroConvenio === "sitssa" || filtroConvenio === "privado") {
+          return tipo === filtroConvenio;
+        }
+        // Si es filtro por nombre específico de privado
+        return tipo === "privado" && nombre.toLowerCase().includes(filtroConvenio.toLowerCase());
       });
     }
     setPacientesFiltrados(lista);
@@ -133,6 +142,17 @@ const Pacientes = () => {
     adulto: pacientes.filter((p) => !esPediatrico(parseInt(p.edad, 10))).length,
     pediatrico: pacientes.filter((p) => esPediatrico(parseInt(p.edad, 10))).length,
   };
+
+  // Extraer nombres únicos de pacientes privados
+  const nombresPrivados: string[] = [];
+  pacientes.forEach((p: any) => {
+    const tipo = p.tipoPaciente || "privado";
+    const nombre = (p.convenio || "").trim();
+    if (tipo === "privado" && nombre && !nombresPrivados.includes(nombre)) {
+      nombresPrivados.push(nombre);
+    }
+  });
+  nombresPrivados.sort((a, b) => a.localeCompare(b, "es"));
 
   return (
     <div className="flex w-full flex-col gap-5 px-2 md:px-4 lg:px-6">
@@ -207,6 +227,19 @@ const Pacientes = () => {
                 }`}
               >
                 {f.label}
+              </button>
+            ))}
+            {nombresPrivados.map((nombre) => (
+              <button
+                key={nombre}
+                onClick={() => setFiltroConvenio(filtroConvenio === nombre ? "todos" : nombre)}
+                className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  filtroConvenio === nombre
+                    ? "bg-green-600 text-white"
+                    : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-navy-700 dark:text-white"
+                }`}
+              >
+                {nombre}
               </button>
             ))}
           </div>

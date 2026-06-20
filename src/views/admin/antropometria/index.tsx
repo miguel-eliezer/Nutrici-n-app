@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Card from "components/card";
+import ConfirmDialog from "components/ConfirmDialog";
+import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import {
   MdAccessibility,
   MdCalculate,
@@ -36,6 +38,7 @@ interface AntropometriaData {
   maximaProtuberanciaBiceps: string;
   muneca: string;
   pantorrilla: string;
+  muslo: string;
   cintura: string;
   cadera: string;
   tricipital: string;
@@ -79,6 +82,8 @@ interface Resultados {
   masaMuscularPantorrilla: string;
   diagnosticoAntropometrico: string;
   alertaBicepsVsCB: string;
+  indiceContextura: number;
+  clasificacionContextura: string;
   esPediatrico: boolean;
   esAdultoMayorFlag: boolean;
   plieguesCalculados: boolean;
@@ -102,6 +107,7 @@ const estadoInicialDatos = (): AntropometriaData => ({
   maximaProtuberanciaBiceps: "",
   muneca: "",
   pantorrilla: "",
+  muslo: "",
   cintura: "",
   cadera: "",
   tricipital: "",
@@ -144,6 +150,8 @@ const estadoInicialResultados = (): Resultados => ({
   masaMuscularPantorrilla: "",
   diagnosticoAntropometrico: "",
   alertaBicepsVsCB: "",
+  indiceContextura: 0,
+  clasificacionContextura: "",
   esPediatrico: false,
   esAdultoMayorFlag: false,
   plieguesCalculados: false,
@@ -167,6 +175,10 @@ const Antropometria = () => {
 
   const [datos, setDatos] = useState<AntropometriaData>(estadoInicialDatos());
   const [resultados, setResultados] = useState<Resultados>(estadoInicialResultados());
+  const [validacionError, setValidacionError] = useState("");
+
+  const isDirty = datos.peso !== "" || datos.talla !== "";
+  const confirm = useUnsavedChanges(isDirty, "Cambios sin guardar", "Tienes datos sin guardar en la evaluación antropométrica. Si sales ahora, perderás los cambios.");
 
   useEffect(() => {
     if (registroId) {
@@ -198,6 +210,7 @@ const Antropometria = () => {
             maximaProtuberanciaBiceps: registro.maximaProtuberanciaBiceps ?? "",
             muneca: registro.muneca ?? "",
             pantorrilla: registro.pantorrilla ?? "",
+            muslo: registro.muslo ?? "",
             cintura: registro.cintura ?? "",
             cadera: registro.cadera ?? "",
             tricipital: registro.tricipital ?? "",
@@ -494,7 +507,7 @@ const Antropometria = () => {
           ? clasificarRiesgoNutricionalMayor(cb, datos.sexo, edadNum)
           : "",
       masaMuscularPantorrilla:
-        pant > 0 ? clasificarMasaMuscularPantorrilla(pant, datos.sexo) : "",
+        pant > 0 ? clasificarMasaMuscularPantorrilla(pant, datos.sexo, edadNum) : "",
     }));
   }, [datos.circunferenciaBraquial, datos.pantorrilla, datos.sexo, datos.edad]);
 
@@ -511,6 +524,31 @@ const Antropometria = () => {
       setResultados((prev) => ({ ...prev, alertaBicepsVsCB: "" }));
     }
   }, [datos.circunferenciaBraquial, datos.maximaProtuberanciaBiceps]);
+
+  // Cálculo de Índice de Contextura (Talla / Muñeca)
+  useEffect(() => {
+    const talla = parseFloat(datos.talla) || 0;
+    const muneca = parseFloat(datos.muneca) || 0;
+    if (talla > 0 && muneca > 0) {
+      const indice = Math.round((talla / muneca) * 100) / 100;
+      let clasif = "";
+      let color = "";
+      if (datos.sexo === "masculino") {
+        if (indice > 10.4) { clasif = "Pequeña"; color = "text-blue-500"; }
+        else if (indice >= 9.6) { clasif = "Mediana"; color = "text-green-500"; }
+        else { clasif = "Grande"; color = "text-purple-500"; }
+      } else {
+        if (indice > 11.0) { clasif = "Pequeña"; color = "text-blue-500"; }
+        else if (indice >= 10.1) { clasif = "Mediana"; color = "text-green-500"; }
+        else { clasif = "Grande"; color = "text-purple-500"; }
+      }
+      setResultados((prev) => ({
+        ...prev,
+        indiceContextura: indice,
+        clasificacionContextura: clasif,
+      }));
+    }
+  }, [datos.talla, datos.muneca, datos.sexo]);
 
   // Diagnóstico antropométrico combinado (reserva proteica CB + masa muscular pantorrilla)
   useEffect(() => {
@@ -553,11 +591,11 @@ const Antropometria = () => {
       if (cbClasif === "Disminuida") {
         diag = diag
           ? `${diag} | Reserva proteica (CB) disminuida`
-          : "Riesgo nutricional - Reserva proteica (CB) disminuida";
+          : "Reserva proteica (CB) disminuida";
       } else if (cbClasif === "Límite") {
         diag = diag
           ? `${diag} | Reserva proteica (CB) en límite`
-          : "Riesgo nutricional - Reserva proteica (CB) en límite";
+          : "Reserva proteica (CB) en límite";
       }
 
       // Combinar con masa muscular (pantorrilla)
@@ -751,22 +789,9 @@ const Antropometria = () => {
   };
 
   const guardarDatos = () => {
-    // Validaciones básicas
-    if (!datos.peso || !datos.talla) {
-      alert("Por favor ingrese el peso y la talla del paciente");
-      return;
-    }
-    // Pliegues solo obligatorios si NO es pediátrico
-    if (
-      !resultados.esPediatrico &&
-      (!datos.tricipital ||
-        !datos.bicipital ||
-        !datos.subescapular ||
-        !datos.suprailiaco)
-    ) {
-      alert(
-        "Por favor complete todos los pliegues cutáneos (Tricipital, Bicipital, Subescapular y Suprailíaco)",
-      );
+    if (!datos.peso || !datos.talla || !datos.circunferenciaBraquial || !datos.maximaProtuberanciaBiceps || !datos.pantorrilla) {
+      setValidacionError("Completa los campos obligatorios: Peso, Talla, CB, Bíceps y Pantorrilla.");
+      setTimeout(() => setValidacionError(""), 4000);
       return;
     }
 
@@ -808,6 +833,9 @@ const Antropometria = () => {
 
     const pacienteIdFinal =
       esModoVer && registroActual ? registroActual.pacienteId || id : id;
+
+    // Saltar protección tras guardar exitoso
+    confirm.skipOnce();
     navigate(`/admin/paciente/antropometria/${pacienteIdFinal}`);
   };
 
@@ -836,16 +864,17 @@ const Antropometria = () => {
             {esModoVer ? "Ver Registro Antropométrico" : "Evaluación Antropométrica"} -
             Expediente ID: {esModoVer ? registroActual?.pacienteId || id : id}
           </p>
-        </div>
-        {resultados.esPediatrico && (
-          <span className="flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">
-            <MdChildCare className="h-4 w-4" /> Paciente Pediátrico
-          </span>
-        )}
       </div>
 
-      <div className="mt-3 grid h-full w-full grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      {resultados.esPediatrico && (
+        <span className="flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">
+          <MdChildCare className="h-4 w-4" /> Paciente Pediátrico
+        </span>
+      )}
+    </div>
+
+    <div className="mt-3 grid h-full w-full grid-cols-1 gap-5 lg:grid-cols-3">
+      <div className="lg:col-span-2">
           <Card extra="w-full h-full p-4">
             <div className="mb-6 flex items-center gap-2">
               <MdAccessibility className="h-8 w-8 text-brand-500" />
@@ -931,7 +960,7 @@ const Antropometria = () => {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Circunferencia Braquial (CB)
+                    Circunferencia Braquial (CB) *
                   </label>
                   <input
                     type="number"
@@ -939,13 +968,13 @@ const Antropometria = () => {
                     value={datos.circunferenciaBraquial}
                     onChange={handleChange}
                     className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 28"
+                    placeholder="Ej: 32"
                     step="0.1"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Máx. Protuberancia del Bíceps
+                    Máx. Protuberancia del Bíceps *
                   </label>
                   <input
                     type="number"
@@ -953,7 +982,7 @@ const Antropometria = () => {
                     value={datos.maximaProtuberanciaBiceps}
                     onChange={handleChange}
                     className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 30"
+                    placeholder="Ej: 28"
                     step="0.1"
                   />
                 </div>
@@ -987,6 +1016,20 @@ const Antropometria = () => {
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                    Muslo
+                  </label>
+                  <input
+                    type="number"
+                    name="muslo"
+                    value={datos.muslo}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                    placeholder="Ej: 55"
+                    step="0.1"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
                     Muñeca
                   </label>
                   <input
@@ -1001,7 +1044,7 @@ const Antropometria = () => {
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Pantorrilla
+                    Pantorrilla *
                   </label>
                   <input
                     type="number"
@@ -1092,6 +1135,19 @@ const Antropometria = () => {
                 className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-navy-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white resize-none"
               />
             </div>
+
+            {validacionError && (
+              <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-900/10">
+                <MdWarning className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-500" />
+                <div className="flex-1">
+                  <p className="text-sm font-bold text-amber-800 dark:text-amber-200">Campos obligatorios</p>
+                  <p className="text-xs text-amber-700 dark:text-amber-300">{validacionError}</p>
+                </div>
+                <button onClick={() => setValidacionError("")} className="text-amber-400 hover:text-amber-600">
+                  <MdWarning className="h-4 w-4" />
+                </button>
+              </div>
+            )}
 
             <button
               onClick={guardarDatos}
@@ -1204,7 +1260,69 @@ const Antropometria = () => {
               <div className={`text-sm font-medium ${resultados.colorCC}`}>
                 {resultados.clasificacionCC || "Ingrese cintura y cadera"}
               </div>
+              {parseFloat(datos.cintura) > 0 && (
+                <div className="mt-2 rounded-lg bg-white px-3 py-2 text-xs dark:bg-navy-900">
+                  <span className="text-gray-500">Riesgo CV (cintura): </span>
+                  {(() => {
+                    const c = parseFloat(datos.cintura);
+                    const muyAlto = (datos.sexo === "masculino" && c >= 102) || (datos.sexo === "femenino" && c >= 88);
+                    const alto = (datos.sexo === "masculino" && c >= 94) || (datos.sexo === "femenino" && c >= 80);
+                    if (muyAlto) {
+                      return <span className="font-bold text-red-600">Muy alto (IDF)</span>;
+                    }
+                    if (alto) {
+                      return <span className="font-bold text-amber-600">Alto (ATP III)</span>;
+                    }
+                    return <span className="font-bold text-green-600">Bajo</span>;
+                  })()}
+                  <span className="ml-1 text-gray-400">
+                    (H: &lt;94 bajo, 94-102 alto, ≥102 muy alto | M: &lt;80 bajo, 80-88 alto, ≥88 muy alto)
+                  </span>
+                </div>
+              )}
             </div>
+
+            {resultados.indiceContextura > 0 && (
+              <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
+                    Índice de Contextura
+                  </span>
+                  <MdPerson className="h-5 w-5 text-brand-500" />
+                </div>
+                <div className="mb-1 text-3xl font-bold text-navy-700 dark:text-white">
+                  {resultados.indiceContextura}
+                </div>
+                <div className="text-sm font-medium">
+                  Contextura:{" "}
+                  <span className={
+                    resultados.clasificacionContextura === "Pequeña"
+                      ? "text-blue-500"
+                      : resultados.clasificacionContextura === "Mediana"
+                        ? "text-green-500"
+                        : "text-purple-500"
+                  }>
+                    {resultados.clasificacionContextura}
+                  </span>
+                </div>
+                <div className="mt-2 rounded-lg bg-white px-3 py-2 text-xs dark:bg-navy-900">
+                  <span className="text-gray-500">
+                    Talla ÷ Muñeca · {datos.sexo === "masculino" ? "H: >10.4 Pequeña, 9.6-10.4 Mediana, <9.6 Grande" : "M: >11.0 Pequeña, 10.1-11.0 Mediana, <10.1 Grande"}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {resultados.alertaBicepsVsCB && (
+              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 dark:border-red-700 dark:bg-red-900/10">
+                <div className="flex items-center gap-2">
+                  <MdWarning className="h-4 w-4 flex-shrink-0 text-red-500" />
+                  <p className="text-[11px] leading-tight text-red-600 dark:text-red-400">
+                    {resultados.alertaBicepsVsCB}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {!resultados.esPediatrico && (
               <>
@@ -1410,6 +1528,13 @@ const Antropometria = () => {
           </Card>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirm.showConfirm}
+        title={confirm.confirmTitle}
+        message={confirm.confirmMessage}
+        onConfirm={confirm.handleConfirm}
+        onCancel={confirm.handleCancel}
+      />
     </div>
   );
 };

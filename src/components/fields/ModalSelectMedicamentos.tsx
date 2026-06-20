@@ -27,6 +27,7 @@ function ModalSelectMedicamentos({ id, label, extra, value = "", onChange, multi
     { value: "Insulina", label: "Insulina" },
     { value: "Enalapril", label: "Enalapril" },
     { value: "Losartán", label: "Losartán" },
+    { value: "Candesartán", label: "Candesartán" },
     { value: "Amlodipino", label: "Amlodipino" },
     { value: "Atorvastatina", label: "Atorvastatina" },
     { value: "Simvastatina", label: "Simvastatina" },

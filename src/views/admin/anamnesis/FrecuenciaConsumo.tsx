@@ -17,7 +17,6 @@ const GRUPOS_ORDEN: GrupoAlimento[] = [
   "lacteos",
   "proteinas_animales",
   "proteinas_vegetales",
-  "verduras",
   "cereales",
   "azucares",
   "grasas",

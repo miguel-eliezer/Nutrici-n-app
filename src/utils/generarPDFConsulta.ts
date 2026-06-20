@@ -348,6 +348,46 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     y += 4;
   }
 
+  // Sección 4e: Síntomas y Estilo de Vida
+  const tieneSintomas = (paciente as any).sintomas?.reflujo || (paciente as any).sintomas?.cefalea ||
+    (paciente as any).colorOrina || (paciente as any).ansiedadAlimentaria || (paciente as any).calidadSueno;
+  if (tieneSintomas) {
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("4e. Síntomas y Estilo de Vida", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+
+    const sint = (paciente as any).sintomas || {};
+    if (sint.reflujo || sint.cefalea) {
+      const activos = [];
+      if (sint.reflujo) activos.push("Reflujo");
+      if (sint.cefalea) activos.push("Cefalea");
+      y = lineaConSalto(doc, margin, y, `Síntomas: ${activos.join(", ")}`, contentW, pageW);
+    }
+
+    const labels: Record<string, string> = {
+      transparente: "Transparente", amarillo_claro: "Amarillo claro", amarillo_oscuro: "Amarillo oscuro", marron: "Marrón", rojo: "Rojo",
+      nunca: "Nunca", a_veces: "A veces", frecuente: "Frecuente", siempre: "Siempre",
+      buena: "Buena", regular: "Regular", mala: "Mala",
+    };
+
+    if ((paciente as any).colorOrina) {
+      y = lineaConSalto(doc, margin, y, `Color de orina: ${labels[(paciente as any).colorOrina] || (paciente as any).colorOrina}`, contentW, pageW);
+    }
+    if ((paciente as any).ansiedadAlimentaria) {
+      y = lineaConSalto(doc, margin, y, `Ansiedad alimentaria: ${labels[(paciente as any).ansiedadAlimentaria] || (paciente as any).ansiedadAlimentaria}`, contentW, pageW);
+    }
+    if ((paciente as any).calidadSueno) {
+      y = lineaConSalto(doc, margin, y, `Calidad de sueño: ${labels[(paciente as any).calidadSueno] || (paciente as any).calidadSueno}`, contentW, pageW);
+    }
+    y += 4;
+  }
+
   // Sección 5: Anamnesis alimentaria
   y = verificarSalto(doc, y, pageW);
   doc.setFont("helvetica", "bold");
@@ -448,6 +488,61 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     y += 4;
   }
 
+  // Sección 7b: Detalle de frutas y verduras
+  if (anamnesisData?.frutasDetalle?.vecesSemana > 0 || anamnesisData?.frutasDetalle?.cuales ||
+      anamnesisData?.verdurasDetalle?.vecesSemana > 0 || anamnesisData?.verdurasDetalle?.cuales) {
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("7b. Detalle de Frutas y Verduras", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+
+    if (anamnesisData.frutasDetalle?.vecesSemana > 0) {
+      y = lineaConSalto(doc, margin, y, `Frutas: ${anamnesisData.frutasDetalle.vecesSemana} veces por semana`, contentW, pageW);
+    }
+    if (anamnesisData.frutasDetalle?.cuales) {
+      const cuales = anamnesisData.frutasDetalle.cuales.length > 200
+        ? anamnesisData.frutasDetalle.cuales.substring(0, 200) + "..."
+        : anamnesisData.frutasDetalle.cuales;
+      y = lineaConSalto(doc, margin, y, `Frutas consumidas: ${cuales}`, contentW, pageW);
+    }
+    if (anamnesisData.verdurasDetalle?.vecesSemana > 0) {
+      y = lineaConSalto(doc, margin, y, `Verduras: ${anamnesisData.verdurasDetalle.vecesSemana} veces por semana`, contentW, pageW);
+    }
+    if (anamnesisData.verdurasDetalle?.cuales) {
+      y = lineaConSalto(doc, margin, y, `Verduras consumidas: ${anamnesisData.verdurasDetalle.cuales}`, contentW, pageW);
+    }
+    y += 4;
+  }
+
+  // Sección 7c: Entorno del paciente
+  if (anamnesisData?.entorno?.quienCocina || anamnesisData?.entorno?.mayorApetito || anamnesisData?.entorno?.mayorEnergia) {
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("7c. Entorno del Paciente", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+
+    if (anamnesisData.entorno.quienCocina) {
+      y = lineaConSalto(doc, margin, y, `Quién cocina: ${anamnesisData.entorno.quienCocina}`, contentW, pageW);
+    }
+    if (anamnesisData.entorno.mayorApetito) {
+      y = lineaConSalto(doc, margin, y, `Mayor apetito: ${anamnesisData.entorno.mayorApetito}`, contentW, pageW);
+    }
+    if (anamnesisData.entorno.mayorEnergia) {
+      y = lineaConSalto(doc, margin, y, `Mayor energía: ${anamnesisData.entorno.mayorEnergia}`, contentW, pageW);
+    }
+    y += 4;
+  }
+
   // Sección 8: Datos antropométricos
   if (registro) {
     y = verificarSalto(doc, y, pageW);
@@ -467,6 +562,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
       `IMC: ${registro.imc} — ${registro.clasificacionIMC}`,
       `Circunferencia Braquial (CB): ${registro.circunferenciaBraquial || registro.brazo || "—"} cm`,
       `Pantorrilla: ${registro.pantorrilla || "—"} cm`,
+      `Muslo: ${registro.muslo || "—"} cm`,
       `Cintura: ${registro.cintura || "—"} cm`,
       `Cadera: ${registro.cadera || "—"} cm`,
       `% Grasa corporal: ${registro.grasaCorporal || "—"}%`,
@@ -476,6 +572,9 @@ export async function generarPDFConsulta(pacienteId: string | number) {
       `Masa muscular (pantorrilla): ${registro.masaMuscularPantorrilla || "—"}`,
       `Diagnóstico antropométrico: ${registro.diagnosticoAntropometrico || "—"}`,
     ];
+    if (registro.resumenConsulta) {
+      antro.push(`Cierre de consulta: ${registro.resumenConsulta}`);
+    }
     for (const a of antro) {
       y = lineaConSalto(doc, margin, y, a, contentW, pageW);
     }

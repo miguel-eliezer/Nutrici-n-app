@@ -20,6 +20,11 @@ export default function Admin(props: { [x: string]: any }) {
     getActiveRoute(routes);
   }, [location.pathname]);
 
+  // Scroll al principio de la página al cambiar de ruta
+  React.useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [location.pathname]);
+
   const getActiveRoute = (routes: RoutesType[]): string | boolean => {
     let activeRoute = "Historias Clínicas";
     for (let i = 0; i < routes.length; i++) {
@@ -74,7 +79,7 @@ export default function Admin(props: { [x: string]: any }) {
               secondary={getActiveNavbar(routes)}
               {...rest}
             />
-            <div className="pt-5s mx-auto mb-auto h-full min-h-[84vh] p-2 md:pr-2">
+            <div className="pt-5s mx-auto mb-auto h-full min-h-[84vh] p-2 md:pr-2 page-transition" key={location.pathname}>
               <Routes>
                 {getRoutes(routes)}
 

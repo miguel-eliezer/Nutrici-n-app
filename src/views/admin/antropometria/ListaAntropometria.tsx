@@ -61,6 +61,7 @@ interface RegistroAntropometrico {
   maximaProtuberanciaBiceps?: number | string;
   muneca: number | string;
   pantorrilla: number | string;
+  muslo?: number | string;
   reservaProteica: string;
   reservaProteicaFuente?: string;
   riesgoNutricionalMayor?: string;
@@ -454,161 +455,62 @@ const ListaAntropometria = () => {
                     </div>
 
                     <div className="space-y-3">
-                      {[
-                        { label: "Cintura", value: registro.cintura },
-                        { label: "Cadera", value: registro.cadera },
-                        { label: "Circunferencia Braquial (CB)", value: cb(registro) },
-                        { label: "Máx. Protuberancia Bíceps", value: biceps(registro) },
-                        { label: "Muñeca", value: registro.muneca },
-                        { label: "Pantorrilla", value: registro.pantorrilla },
-                      ].map((item, i) => (
-                        <div
-                          key={i}
-                          className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-600 dark:bg-navy-800"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm text-gray-600 dark:text-gray-400">
-                              {item.label}
-                            </span>
-                            <span className="text-lg font-bold text-navy-700 dark:text-white">
-                              {item.value} cm
-                            </span>
+                        {[
+                          { label: "Cintura", value: registro.cintura },
+                          { label: "Cadera", value: registro.cadera },
+                          { label: "Circunferencia Braquial (CB)", value: cb(registro) },
+                          { label: "Máx. Protuberancia Bíceps", value: biceps(registro) },
+                          { label: "Muñeca", value: registro.muneca },
+                          { label: "Pantorrilla", value: registro.pantorrilla },
+                          { label: "Muslo", value: registro.muslo || "--" },
+                        ].map((item, i) => (
+                          <div key={i} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-gray-600 dark:text-gray-400">{item.label}</span>
+                              <span className="text-xl font-bold text-navy-700 dark:text-white">{item.value} cm</span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
 
-                      <div
-                        className={`rounded-xl border p-4 ${
-                          esDiagnosticoPositivo(registro)
-                            ? "border-green-200 bg-green-50 dark:border-green-700 dark:bg-green-900/20"
-                            : "border-red-200 bg-red-50 dark:border-red-700 dark:bg-red-900/20"
-                        }`}
-                      >
-                        <div className="mb-2 flex items-center gap-2">
-                          <div
-                            className={`h-2 w-2 rounded-full ${
-                              esDiagnosticoPositivo(registro)
-                                ? "bg-green-500"
-                                : "bg-red-500"
-                            } animate-pulse`}
-                          ></div>
-                          <span
-                            className={`text-sm font-bold ${
-                              esDiagnosticoPositivo(registro)
-                                ? "text-green-700 dark:text-green-300"
-                                : "text-red-700 dark:text-red-300"
-                            }`}
-                          >
-                            Diagnóstico Antropométrico
-                          </span>
-                        </div>
-                        <p
-                          className={`text-sm font-medium ${
+                        <div
+                          className={`rounded-xl border p-4 ${
                             esDiagnosticoPositivo(registro)
-                              ? "text-green-900 dark:text-green-200"
-                              : "text-red-900 dark:text-red-200"
+                              ? "border-green-200 bg-green-50 dark:border-green-700 dark:bg-green-900/20"
+                              : "border-red-200 bg-red-50 dark:border-red-700 dark:bg-red-900/20"
                           }`}
                         >
-                          {registro.diagnosticoAntropometrico || registro.riesgoNutricional || "Sin diagnóstico"}
-                        </p>
-                        {registro.reservaProteica && (
-                          <div className="mt-2 space-y-1 text-xs text-gray-600 dark:text-gray-400">
-                            <p>
-                              <span className="font-medium text-gray-700 dark:text-gray-300">
-                                Reserva proteica (CB):
-                              </span>{" "}
-                              <span
-                                className={
-                                  registro.reservaProteica === "Adecuada"
-                                    ? "font-semibold text-green-700"
-                                    : registro.reservaProteica === "Límite"
-                                      ? "font-semibold text-yellow-700"
-                                      : "font-semibold text-red-700"
-                                }
-                              >
-                                {registro.reservaProteica}
-                              </span>
-                              {registro.reservaProteicaFuente && (
-                                <span className="ml-1 italic text-gray-500">
-                                  ({registro.reservaProteicaFuente}
-                                  {registro.esAdultoMayorFlag && " · Adulto mayor"})
-                                </span>
-                              )}
-                            </p>
-                            {registro.riesgoNutricionalMayor && (
-                              <p>
-                                <span className="font-medium text-gray-700 dark:text-gray-300">
-                                  Riesgo nutricional (ESPEN):
-                                </span>{" "}
-                                <span
-                                  className={
-                                    registro.riesgoNutricionalMayor ===
-                                    "Sin riesgo nutricional"
-                                      ? "font-semibold text-green-700"
-                                      : "font-semibold text-red-700"
-                                  }
-                                >
-                                  {registro.riesgoNutricionalMayor}
-                                </span>
-                              </p>
-                            )}
-                            {registro.masaMuscularPantorrilla && (
-                              <p>
-                                <span className="font-medium text-gray-700 dark:text-gray-300">
-                                  Masa muscular (pantorrilla):
-                                </span>{" "}
-                                <span
-                                  className={
-                                    registro.masaMuscularPantorrilla === "Adecuada"
-                                      ? "font-semibold text-green-700"
-                                      : "font-semibold text-red-700"
-                                  }
-                                >
-                                  {registro.masaMuscularPantorrilla}
-                                </span>
-                              </p>
-                            )}
+                          <div className="mb-2 flex items-center gap-2">
+                            <div className={`h-2 w-2 rounded-full ${esDiagnosticoPositivo(registro) ? "bg-green-500" : "bg-red-500"} animate-pulse`}></div>
+                            <span className={`text-sm font-bold ${esDiagnosticoPositivo(registro) ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}>Diagnóstico Antropométrico</span>
                           </div>
-                        )}
+                          <p className={`text-sm font-medium ${esDiagnosticoPositivo(registro) ? "text-green-900 dark:text-green-200" : "text-red-900 dark:text-red-200"}`}>{registro.diagnosticoAntropometrico || registro.riesgoNutricional || "Sin diagnóstico"}</p>
+                          {registro.reservaProteica && (
+                            <div className="mt-2 space-y-1 text-xs text-gray-600 dark:text-gray-400">
+                              <p><span className="font-medium text-gray-700 dark:text-gray-300">Reserva proteica (CB):</span> <span className={registro.reservaProteica === "Adecuada" ? "font-semibold text-green-700" : registro.reservaProteica === "Límite" ? "font-semibold text-yellow-700" : "font-semibold text-red-700"}>{registro.reservaProteica}</span>{registro.reservaProteicaFuente && <span className="ml-1 italic text-gray-500">({registro.reservaProteicaFuente}{registro.esAdultoMayorFlag && " · Adulto mayor"})</span>}</p>
+                              {registro.riesgoNutricionalMayor && <p><span className="font-medium text-gray-700 dark:text-gray-300">Riesgo nutricional (ESPEN):</span> <span className={registro.riesgoNutricionalMayor === "Sin riesgo nutricional" ? "font-semibold text-green-700" : "font-semibold text-red-700"}>{registro.riesgoNutricionalMayor}</span></p>}
+                              {registro.masaMuscularPantorrilla && <p><span className="font-medium text-gray-700 dark:text-gray-300">Masa muscular (pantorrilla):</span> <span className={registro.masaMuscularPantorrilla === "Adecuada" ? "font-semibold text-green-700" : "font-semibold text-red-700"}>{registro.masaMuscularPantorrilla}</span></p>}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
 
                 {registro.resumenConsulta && (
-                  <div className="border-t border-gray-100 p-6 dark:border-gray-700">
-                    <div className="mb-3 flex items-center gap-2">
-                      <MdAssignment className="h-5 w-5 text-brand-500" />
-                      <h5 className="text-base font-bold text-navy-700 dark:text-white">
-                        Cierre de Consulta
-                      </h5>
-                    </div>
-                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
-                      <p className="mb-1 text-xs font-bold uppercase text-gray-500">
-                        Resumen y material entregado
-                      </p>
-                      <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
-                        {registro.resumenConsulta || "No registrado"}
-                      </p>
-                    </div>
+                  <div className="rounded-xl bg-blue-50 p-4 dark:bg-blue-900/10">
+                    <p className="text-sm text-navy-700 dark:text-white">
+                      <span className="font-bold">Resumen:</span> {registro.resumenConsulta}
+                    </p>
                   </div>
                 )}
                 {registro.metas && (
-                  <div className="border-t border-gray-100 p-6 dark:border-gray-700">
-                    <div className="mb-3 flex items-center gap-2">
-                      <MdAssignment className="h-5 w-5 text-green-500" />
-                      <h5 className="text-base font-bold text-navy-700 dark:text-white">
-                        Metas 
-                      </h5>
-                    </div>
-                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-navy-700">
-                      <p className="whitespace-pre-line text-sm text-navy-700 dark:text-white">
-                        {registro.metas}
-                      </p>
-                    </div>
+                  <div className="mt-2 rounded-xl bg-green-50 p-4 dark:bg-green-900/10">
+                    <p className="text-sm text-navy-700 dark:text-white">
+                      <span className="font-bold">Metas:</span> {registro.metas}
+                    </p>
                   </div>
                 )}
-              </div>
             </div>
           ))}
         </div>

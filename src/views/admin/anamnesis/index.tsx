@@ -14,6 +14,7 @@ import {
 import Recordatorio24h from "./Recordatorio24h";
 import FrecuenciaConsumo, { FrecuenciaConsumoData } from "./FrecuenciaConsumo";
 import { TiempoComidaData } from "./components/TiempoComida";
+import ModalVerduras from "./components/ModalVerduras";
 
 type Tab = "recordatorio" | "frecuencia";
 
@@ -22,6 +23,20 @@ export interface AnamnesisData {
   fecha: string;
   recordatorio24h: TiempoComidaData[];
   frecuenciaConsumo: FrecuenciaConsumoData;
+  entorno?: {
+    quienCocina: string;
+    mayorApetito: string;
+    mayorEnergia: string;
+  };
+  frutasDetalle?: {
+    vecesSemana: number;
+    cuales: string;
+    temporada: { nombre: string; frutas: string }[];
+  };
+  verdurasDetalle?: {
+    vecesSemana: number;
+    cuales: string;
+  };
 }
 
 const STORAGE_KEY_PREFIX = "anamnesisAlimentariaHistorial_";
@@ -34,6 +49,25 @@ const estadoInicial = (pacienteId: string): AnamnesisData => ({
   frecuenciaConsumo: {
     diasPorSemana: {},
     frutas: { tipos: [], presupuesto: "", comentario: "" },
+  },
+  entorno: {
+    quienCocina: "",
+    mayorApetito: "",
+    mayorEnergia: "",
+  },
+  frutasDetalle: {
+    vecesSemana: 0,
+    cuales: "",
+    temporada: [
+      { nombre: "Verano", frutas: "" },
+      { nombre: "Invierno", frutas: "" },
+      { nombre: "Primavera", frutas: "" },
+      { nombre: "Otoño", frutas: "" },
+    ],
+  },
+  verdurasDetalle: {
+    vecesSemana: 0,
+    cuales: "",
   },
 });
 
@@ -329,6 +363,106 @@ const AnamnesisAlimentaria = () => {
               setData({ ...data, frecuenciaConsumo })
             }
           />
+
+          {/* Entorno del paciente */}
+          <div className="mt-6">
+            <h4 className="mb-3 text-base font-bold text-navy-700 dark:text-white">
+              Entorno del Paciente
+            </h4>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  ¿Quién cocina en casa?
+                </label>
+                <input
+                  type="text"
+                  value={data.entorno?.quienCocina || ""}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      entorno: { ...(data.entorno || { quienCocina: "", mayorApetito: "", mayorEnergia: "" }), quienCocina: e.target.value },
+                    })
+                  }
+                  placeholder="Ej: Mamá, Pareja, Yo mismo/a..."
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  Mayor apetito (hora)
+                </label>
+                <input
+                  type="time"
+                  value={data.entorno?.mayorApetito || ""}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      entorno: { ...(data.entorno || { quienCocina: "", mayorApetito: "", mayorEnergia: "" }), mayorApetito: e.target.value },
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  Mayor energía (hora)
+                </label>
+                <input
+                  type="time"
+                  value={data.entorno?.mayorEnergia || ""}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      entorno: { ...(data.entorno || { quienCocina: "", mayorApetito: "", mayorEnergia: "" }), mayorEnergia: e.target.value },
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Verduras detalle */}
+          <div className="mt-4">
+            <h4 className="mb-3 text-base font-bold text-navy-700 dark:text-white">
+              Verduras — Detalle de Consumo
+            </h4>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  Días por semana (0-7)
+                </label>
+                <select
+                  value={data.verdurasDetalle?.vecesSemana || 0}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      verdurasDetalle: { ...(data.verdurasDetalle || { vecesSemana: 0, cuales: "" }), vecesSemana: parseInt(e.target.value) },
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                >
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  ¿Cuáles?
+                </label>
+                <ModalVerduras
+                  seleccionadas={data.verdurasDetalle?.cuales || ""}
+                  onChange={(value) =>
+                    setData({
+                      ...data,
+                      verdurasDetalle: { ...(data.verdurasDetalle || { vecesSemana: 0, cuales: "" }), cuales: value },
+                    })
+                  }
+                />
+              </div>
+            </div>
+          </div>
         </Card>
       )}
 

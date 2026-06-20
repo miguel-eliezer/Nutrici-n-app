@@ -71,22 +71,22 @@ export const reglasFFMI: { femenino: ReglasFFMI; masculino: ReglasFFMI } = {
   },
 };
 
-// Reserva proteica (Frisancho - adultos) - Circunferencia Braquial
-// Hombres: Disminuida <29, Límite 29-31, Adecuada >31
-// Mujeres: Disminuida <27, Límite 27-29, Adecuada >29
+// Reserva proteica (Frisancho) - Circunferencia Braquial
+// Hombres: Disminuida <26 (p10), Límite 26-27 (p10-p25), Adecuada >27 (p25+)
+// Mujeres: Disminuida <24 (p10), Límite 24-25 (p10-p25), Adecuada >25 (p25+)
 export const reglasReservaProteica: {
   masculino: ReglasReservaProteica;
   femenino: ReglasReservaProteica;
 } = {
   masculino: {
-    limiteDisminuidaMaxCm: 29,
-    limiteLimiteMaxCm: 31,
-    limiteAdecuadaMinCm: 31,
+    limiteDisminuidaMaxCm: 26,
+    limiteLimiteMaxCm: 27,
+    limiteAdecuadaMinCm: 27,
   },
   femenino: {
-    limiteDisminuidaMaxCm: 27,
-    limiteLimiteMaxCm: 29,
-    limiteAdecuadaMinCm: 29,
+    limiteDisminuidaMaxCm: 24,
+    limiteLimiteMaxCm: 25,
+    limiteAdecuadaMinCm: 25,
   },
 };
 
@@ -101,13 +101,14 @@ export const reglasReservaProteicaMayor: {
 };
 
 // Circunferencia de pantorrilla (masa muscular)
-// Hombres: reducida <34 | Mujeres: reducida <33
+// General: reducida <31 cm (criterio clínico estándar)
+// Adultos mayores (≥65): mismo criterio MNA <31 cm
 export const reglasPantorrilla: {
   masculino: ReglasPantorrilla;
   femenino: ReglasPantorrilla;
 } = {
-  masculino: { reducidaMaxCm: 34 },
-  femenino: { reducidaMaxCm: 33 },
+  masculino: { reducidaMaxCm: 31 },
+  femenino: { reducidaMaxCm: 31 },
 };
 
 export const UMBRAL_ADULTO_MAYOR = 65;
@@ -162,13 +163,18 @@ export const calcularMasaIdealFFMI = (
   return calcularComposicionIdealFFMI(tallaCm, sexo);
 };
 
-// Clasificación de reserva proteica (CB) - Frisancho
+// Clasificación de reserva proteica (CB) - Frisancho (o ESPEN si adulto mayor)
 export const clasificarReservaProteica = (
   cb: number,
   sexo: "masculino" | "femenino",
   edad?: number,
 ): string => {
   if (!cb || cb <= 0) return "";
+  // Para adultos mayores, usar criterio ESPEN (más conservador)
+  if (edad !== undefined && esAdultoMayor(edad)) {
+    const r = reglasReservaProteicaMayor[sexo];
+    return cb < r.riesgoMaxCm ? "Disminuida" : "Adecuada";
+  }
   const r = reglasReservaProteica[sexo];
   if (cb < r.limiteDisminuidaMaxCm) return "Disminuida";
   if (cb <= r.limiteLimiteMaxCm) return "Límite";
@@ -186,10 +192,11 @@ export const clasificarRiesgoNutricionalMayor = (
   return cb < r.riesgoMaxCm ? "Con riesgo nutricional" : "Sin riesgo nutricional";
 };
 
-// Clasificación de masa muscular (pantorrilla)
+// Clasificación de masa muscular (pantorrilla) — <31 cm para ambos sexos
 export const clasificarMasaMuscularPantorrilla = (
   pantorrilla: number,
   sexo: "masculino" | "femenino",
+  edad?: number,
 ): string => {
   if (!pantorrilla || pantorrilla <= 0) return "";
   const r = reglasPantorrilla[sexo];

@@ -5,6 +5,8 @@ import InputField from "components/fields/InputField";
 import ModalSelect from "components/fields/ModalSelect";
 import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import Checkbox from "components/checkbox";
+import ConfirmDialog from "components/ConfirmDialog";
+import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { MdAdd, MdDelete, MdLocalHospital } from "react-icons/md";
 
 interface Objetivo {
@@ -89,6 +91,7 @@ const NFTMarketplace = () => {
       colitisUlceroas: false,
       enfermedadRenal: false,
       tca: false,
+      sop: false,
     },
     apf: {
       diabetes: false,
@@ -103,6 +106,7 @@ const NFTMarketplace = () => {
       colitisUlceroas: false,
       enfermedadRenal: false,
       tca: false,
+      sop: false,
     },
     medicamentos: "",
     alergias: "",
@@ -117,7 +121,17 @@ const NFTMarketplace = () => {
     },
     objetivos: [] as Objetivo[],
     proximaConsulta: "",
+    sintomas: {
+      reflujo: false,
+      cefalea: false,
+    },
+    colorOrina: "",
+    ansiedadAlimentaria: "",
+    calidadSueno: "",
   });
+
+  const isDirty = paciente.nombre !== "" || paciente.cedula !== "";
+  const confirm = useUnsavedChanges(isDirty, "Cambios sin guardar", "Tienes datos sin guardar en la historia clínica. Si sales ahora, perderás los cambios.");
 
   useEffect(() => {
     if (editandoId) {
@@ -177,6 +191,7 @@ const NFTMarketplace = () => {
         };
         localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
         alert("Historia clínica actualizada!");
+        confirm.skipOnce();
         navigate(`/admin/paciente/${editandoId}`);
         return;
       }
@@ -194,6 +209,9 @@ const NFTMarketplace = () => {
     localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
 
     alert("Historia clínica guardada exitosamente!");
+    confirm.skipOnce();
+    navigate(`/admin/paciente/antropometria/nuevo/${nuevaHistoria.id}`);
+    return;
 
     // Limpiar formulario después de guardar
     setPaciente({
@@ -233,6 +251,7 @@ const NFTMarketplace = () => {
         colitisUlceroas: false,
         enfermedadRenal: false,
         tca: false,
+        sop: false,
       },
       apf: {
         diabetes: false,
@@ -247,6 +266,7 @@ const NFTMarketplace = () => {
         colitisUlceroas: false,
         enfermedadRenal: false,
         tca: false,
+        sop: false,
       },
       medicamentos: "",
       alergias: "",
@@ -261,6 +281,13 @@ const NFTMarketplace = () => {
       },
       objetivos: [],
       proximaConsulta: "",
+      sintomas: {
+        reflujo: false,
+        cefalea: false,
+      },
+      colorOrina: "",
+      ansiedadAlimentaria: "",
+      calidadSueno: "",
     });
   };
 
@@ -344,6 +371,7 @@ const NFTMarketplace = () => {
     { key: "colitisUlceroas", label: "Colitis ulcerosa" },
     { key: "enfermedadRenal", label: "Enfermedad renal" },
     { key: "tca", label: "TCA" },
+    { key: "sop", label: "Síndrome de Ovario Poliquístico (SOP)" },
   ];
 
   return (
@@ -826,6 +854,10 @@ const NFTMarketplace = () => {
                   { value: "4 veces/semana", label: "4 veces por semana" },
                   { value: "5 veces/semana", label: "5 veces por semana" },
                   { value: "6 veces/semana", label: "6 veces por semana" },
+                  { value: "1 vez/mes", label: "1 vez al mes" },
+                  { value: "2 veces/mes", label: "2 veces al mes" },
+                  { value: "3 veces/mes", label: "3 veces al mes" },
+                  { value: "4+ veces/mes", label: "4 o más veces al mes" },
                   { value: "1 vez/día", label: "1 vez al día" },
                   { value: "2 veces/día", label: "2 veces al día" },
                   { value: "3 veces/día", label: "3 veces al día" },
@@ -834,6 +866,84 @@ const NFTMarketplace = () => {
               />
             </div>
           ))}
+        </div>
+      </Card>
+
+      <Card extra="w-full p-4">
+        <h3 className="mb-4 text-xl font-bold text-brand-700">Síntomas y Estilo de Vida</h3>
+
+        <div className="mb-4">
+          <p className="mb-2 text-sm font-semibold text-navy-700">Síntomas recurrentes</p>
+          <div className="flex flex-wrap gap-3">
+            {[
+              { key: "reflujo", label: "Reflujo" },
+              { key: "cefalea", label: "Cefalea" },
+            ].map((s) => (
+              <label key={s.key} className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={(paciente.sintomas as any)[s.key]}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    setPaciente((prev) => ({
+                      ...prev,
+                      sintomas: { ...prev.sintomas, [s.key]: e.target.checked },
+                    }))
+                  }
+                />
+                <span className="text-sm text-navy-700">{s.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
+              Color de orina
+            </label>
+            <select
+              value={paciente.colorOrina}
+              onChange={(e) => handleInputChange("colorOrina", e.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              <option value="">Seleccionar</option>
+              <option value="transparente">Transparente</option>
+              <option value="amarillo_claro">Amarillo claro</option>
+              <option value="amarillo_oscuro">Amarillo oscuro</option>
+              <option value="marron">Marrón</option>
+              <option value="rojo">Rojo</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
+              Ansiedad alimentaria
+            </label>
+            <select
+              value={paciente.ansiedadAlimentaria}
+              onChange={(e) => handleInputChange("ansiedadAlimentaria", e.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              <option value="">Seleccionar</option>
+              <option value="nunca">Nunca</option>
+              <option value="a_veces">A veces</option>
+              <option value="frecuente">Frecuente</option>
+              <option value="siempre">Siempre</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
+              Calidad de sueño
+            </label>
+            <select
+              value={paciente.calidadSueno}
+              onChange={(e) => handleInputChange("calidadSueno", e.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              <option value="">Seleccionar</option>
+              <option value="buena">Buena</option>
+              <option value="regular">Regular</option>
+              <option value="mala">Mala</option>
+            </select>
+          </div>
         </div>
       </Card>
 
@@ -917,6 +1027,13 @@ const NFTMarketplace = () => {
           {editandoId ? "Actualizar Historia" : "Guardar Historia Clínica"}
         </button>
       </div>
+      <ConfirmDialog
+        open={confirm.showConfirm}
+        title={confirm.confirmTitle}
+        message={confirm.confirmMessage}
+        onConfirm={confirm.handleConfirm}
+        onCancel={confirm.handleCancel}
+      />
     </div>
   );
 };

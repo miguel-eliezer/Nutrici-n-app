@@ -54,6 +54,10 @@ interface HistoriaClinica {
   proximaConsulta?: string;
   rutinaDiaria?: { horaDespertar: string; horaDesayuno: string; horaAlmuerzo: string; horaMerienda: string; horaCena: string; horaDormir: string; actividades: string };
   entrenamientos?: { id: string; tipo: string; duracionMin: string; diasSemana: string }[];
+  sintomas?: { reflujo: boolean; cefalea: boolean };
+  colorOrina?: string;
+  ansiedadAlimentaria?: string;
+  calidadSueno?: string;
 }
 
 interface Objetivo {
@@ -650,6 +654,41 @@ const HistoriaNutricional = () => {
                   weekday: "long", year: "numeric", month: "long", day: "numeric",
                 })}
               </p>
+            </Card>
+          )}
+
+          {(paciente.sintomas?.reflujo || paciente.sintomas?.cefalea || paciente.colorOrina || paciente.ansiedadAlimentaria || paciente.calidadSueno) && (
+            <Card extra="p-6">
+              <h4 className="mb-3 text-lg font-bold text-navy-700">Síntomas y Estilo de Vida</h4>
+              <div className="space-y-2 text-sm">
+                {(paciente.sintomas?.reflujo || paciente.sintomas?.cefalea) && (
+                  <div>
+                    <p className="text-xs font-bold uppercase text-gray-500">Síntomas recurrentes</p>
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      {paciente.sintomas?.reflujo && <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-600">Reflujo</span>}
+                      {paciente.sintomas?.cefalea && <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-600">Cefalea</span>}
+                    </div>
+                  </div>
+                )}
+                {paciente.colorOrina && (
+                  <div className="flex justify-between border-b border-gray-100 pb-1">
+                    <span className="text-gray-500">Color de orina</span>
+                    <span className="font-bold text-navy-700">{paciente.colorOrina === "transparente" ? "Transparente" : paciente.colorOrina === "amarillo_claro" ? "Amarillo claro" : paciente.colorOrina === "amarillo_oscuro" ? "Amarillo oscuro" : paciente.colorOrina === "marron" ? "Marrón" : paciente.colorOrina === "rojo" ? "Rojo" : ""}</span>
+                  </div>
+                )}
+                {paciente.ansiedadAlimentaria && (
+                  <div className="flex justify-between border-b border-gray-100 pb-1">
+                    <span className="text-gray-500">Ansiedad alimentaria</span>
+                    <span className="font-bold text-navy-700">{paciente.ansiedadAlimentaria === "nunca" ? "Nunca" : paciente.ansiedadAlimentaria === "a_veces" ? "A veces" : paciente.ansiedadAlimentaria === "frecuente" ? "Frecuente" : paciente.ansiedadAlimentaria === "siempre" ? "Siempre" : ""}</span>
+                  </div>
+                )}
+                {paciente.calidadSueno && (
+                  <div className="flex justify-between border-b border-gray-100 pb-1">
+                    <span className="text-gray-500">Calidad de sueño</span>
+                    <span className="font-bold text-navy-700">{paciente.calidadSueno === "buena" ? "Buena" : paciente.calidadSueno === "regular" ? "Regular" : paciente.calidadSueno === "mala" ? "Mala" : ""}</span>
+                  </div>
+                )}
+              </div>
             </Card>
           )}
         </div>

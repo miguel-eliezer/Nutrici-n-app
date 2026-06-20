@@ -116,102 +116,22 @@ export async function generarPDFProgresoAntropometrico(
 
   y = (doc as any).lastAutoTable.finalY + 6;
 
-  // Capturar SOLO la última evaluación como imagen
-  if (evaluacionesElemento) {
-    const cards = evaluacionesElemento.querySelectorAll('[data-eval-card="true"]');
-    if (cards.length > 0) {
-      // Solo la última evaluación (más reciente)
-      const card = cards[cards.length - 1] as HTMLElement;
-
-      try {
-        const canvas = await html2canvas(card, {
-          scale: 3,
-          useCORS: true,
-          backgroundColor: "#ffffff",
-          logging: false,
-          onclone: (clonedDoc) => {
-            // Procesar TODOS los cards en el clon
-            const allCloneCards = clonedDoc.querySelectorAll('[data-eval-card="true"]');
-            allCloneCards.forEach((cloneCard: any) => {
-              // Ocultar TODOS los botones
-              cloneCard.querySelectorAll("button").forEach((btn: any) => {
-                btn.style.display = "none";
-              });
-              // Ocultar el badge pediátrico si existe
-              cloneCard.querySelectorAll('[class*="rounded-full"]').forEach((el: any) => {
-                const t = (el.textContent || "").toLowerCase();
-                if (t.includes("pediátrico")) el.style.display = "none";
-              });
-              // Ocultar sección de Cierre de Consulta: buscar el div con border-t que contiene "Cierre de Consulta"
-              cloneCard.querySelectorAll("h5").forEach((h5: any) => {
-                if ((h5.textContent || "").toLowerCase().includes("cierre de consulta")) {
-                  let el: any = h5;
-                  for (let j = 0; j < 8; j++) {
-                    el = el.parentElement;
-                    if (!el) break;
-                    if ((el.className || "").includes("border-t")) {
-                      el.style.display = "none";
-                      break;
-                    }
-                  }
-                }
-              });
-              // También buscar en p, h4, div con el texto
-              cloneCard.querySelectorAll("p, h4, h5, div").forEach((el: any) => {
-                if (el.children.length > 0) return; // solo hojas, no contenedores
-                const t = (el.textContent || "").toLowerCase();
-                if (t.includes("resumen y material") || t.includes("resumen de la consulta")) {
-                  let container: any = el.parentElement;
-                  for (let j = 0; j < 6; j++) {
-                    if (!container) break;
-                    if ((container.className || "").includes("border-t")) {
-                      container.style.display = "none";
-                      break;
-                    }
-                    container = container.parentElement;
-                  }
-                }
-              });
-            });
-          },
-        });
-
-        const imgData = canvas.toDataURL("image/png");
-        const imgW = pageW - 10;
-        const imgH = (canvas.height * imgW) / canvas.width;
-
-        if (y + imgH > 260) {
-          doc.addPage();
-          y = 10;
-        }
-
-        doc.addImage(imgData, "PNG", 5, y, imgW, imgH);
-        y += imgH + 6;
-      } catch (err) {
-        console.error("Error al capturar evaluación:", err);
-      }
-    }
-  }
-
-  // Capturar gráficas del DOM
+  // Capturar gráficas del DOM (página 1)
   const chartsEl = graficoElemento ? graficoElemento.querySelector('[data-pdf-charts="true"]') as HTMLElement : null;
   if (chartsEl) {
     try {
       const canvas = await html2canvas(chartsEl, {
-        scale: 4,
+        scale: 1.5,
         useCORS: true,
         backgroundColor: "#ffffff",
         logging: false,
       });
 
-      const imgData = canvas.toDataURL("image/png");
-      const imgW = pageW - 10;
+      const imgData = canvas.toDataURL("image/jpeg", 0.8);
+      const imgW = contentW;
       const imgH = (canvas.height * imgW) / canvas.width;
 
-      if (y + imgH > 260) {
-        doc.addPage();
-        y = 15;
-      }
+      if (y + imgH > 260 && y > 20) { doc.addPage(); y = 15; }
 
       doc.setFont("helvetica", "bold");
       doc.setFontSize(12);
@@ -219,10 +139,50 @@ export async function generarPDFProgresoAntropometrico(
       doc.text("Gráficas de evolución", margin, y);
       y += 4;
 
-      doc.addImage(imgData, "PNG", 5, y, imgW, imgH);
+      doc.addImage(imgData, "JPEG", margin, y, imgW, imgH);
       y += imgH + 6;
     } catch (err) {
       console.error("Error al capturar gráficas:", err);
+    }
+  }
+
+  // Evaluaciones antropométricas (cada una en su propia página a partir de la 2)
+  if (evaluacionesElemento) {
+    const cards = evaluacionesElemento.querySelectorAll('[data-eval-card="true"]');
+    for (let i = 0; i < cards.length; i++) {
+      doc.addPage();
+      y = 15;
+      const card = cards[i] as HTMLElement;
+
+      try {
+        const canvas = await html2canvas(card, {
+          scale: 1.5,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+          logging: false,
+          onclone: (clonedDoc) => {
+            const allCloneCards = clonedDoc.querySelectorAll('[data-eval-card="true"]');
+            allCloneCards.forEach((cloneCard: any) => {
+              cloneCard.querySelectorAll("button").forEach((btn: any) => {
+                btn.style.display = "none";
+              });
+              cloneCard.querySelectorAll('[class*="rounded-full"]').forEach((el: any) => {
+                const t = (el.textContent || "").toLowerCase();
+                if (t.includes("pediátrico")) el.style.display = "none";
+              });
+            });
+          },
+        });
+
+        const imgData = canvas.toDataURL("image/jpeg", 0.8);
+        const imgW = contentW;
+        const imgH = (canvas.height * imgW) / canvas.width;
+
+        doc.addImage(imgData, "JPEG", margin, y, imgW, imgH);
+        y += imgH + 6;
+      } catch (err) {
+        console.error("Error al capturar evaluación:", err);
+      }
     }
   }
 
