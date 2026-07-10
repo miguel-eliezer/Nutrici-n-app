@@ -8,6 +8,10 @@ import Checkbox from "components/checkbox";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { MdAdd, MdDelete, MdLocalHospital } from "react-icons/md";
+import ModalAlimentosGrupo from "views/admin/anamnesis/components/ModalAlimentosGrupo";
+import FrutasPresupuesto, { FrutasPresupuestoData } from "views/admin/anamnesis/components/FrutasPresupuesto";
+import ModalVerduras from "views/admin/anamnesis/components/ModalVerduras";
+import { GrupoAlimento, GRUPOS, alimentosPorGrupo } from "data/alimentos";
 
 interface Objetivo {
   id: string;
@@ -91,7 +95,7 @@ const NFTMarketplace = () => {
       colitisUlceroas: false,
       enfermedadRenal: false,
       tca: false,
-      sop: false,
+      somp: false,
     },
     apf: {
       diabetes: false,
@@ -106,7 +110,7 @@ const NFTMarketplace = () => {
       colitisUlceroas: false,
       enfermedadRenal: false,
       tca: false,
-      sop: false,
+      somp: false,
     },
     medicamentos: "",
     alergias: "",
@@ -126,8 +130,16 @@ const NFTMarketplace = () => {
       cefalea: false,
     },
     colorOrina: "",
-    ansiedadAlimentaria: "",
-    calidadSueno: "",
+      ansiedadAlimentaria: { activo: false, momentos: [], vecesSemana: 0 },
+    calidadSueno: { horas: "", calidad: "" },
+    detallesSintomas: "",
+    escalaBristol: "",
+    frecuenciaAlimentos: {
+      diasPorSemana: {} as Record<string, number>,
+      cualesPorGrupo: {} as Record<string, string>,
+    },
+    frutasFrecuentes: [] as string[],
+    verdurasFrecuentes: { vecesSemana: 0, cuales: "" },
   });
 
   const isDirty = paciente.nombre !== "" || paciente.cedula !== "";
@@ -251,7 +263,7 @@ const NFTMarketplace = () => {
         colitisUlceroas: false,
         enfermedadRenal: false,
         tca: false,
-        sop: false,
+        somp: false,
       },
       apf: {
         diabetes: false,
@@ -266,7 +278,7 @@ const NFTMarketplace = () => {
         colitisUlceroas: false,
         enfermedadRenal: false,
         tca: false,
-        sop: false,
+        somp: false,
       },
       medicamentos: "",
       alergias: "",
@@ -286,8 +298,16 @@ const NFTMarketplace = () => {
         cefalea: false,
       },
       colorOrina: "",
-      ansiedadAlimentaria: "",
-      calidadSueno: "",
+    ansiedadAlimentaria: { activo: false, momentos: [] as string[], vecesSemana: 0 },
+      calidadSueno: { horas: "", calidad: "" },
+      detallesSintomas: "",
+      escalaBristol: "",
+      frecuenciaAlimentos: {
+        diasPorSemana: {},
+        cualesPorGrupo: {},
+      },
+      frutasFrecuentes: [],
+      verdurasFrecuentes: { vecesSemana: 0, cuales: "" },
     });
   };
 
@@ -371,8 +391,63 @@ const NFTMarketplace = () => {
     { key: "colitisUlceroas", label: "Colitis ulcerosa" },
     { key: "enfermedadRenal", label: "Enfermedad renal" },
     { key: "tca", label: "TCA" },
-    { key: "sop", label: "Síndrome de Ovario Poliquístico (SOP)" },
+    { key: "somp", label: "Síndrome Ovárico Metabólico Poliendocrino (SOMP)" },
   ];
+
+  const GRUPOS_FRECUENCIA: GrupoAlimento[] = [
+    "lacteos", "proteinas_animales", "proteinas_vegetales",
+    "cereales", "azucares", "grasas", "bebidas",
+  ];
+
+  const handleFrecuenciaGrupo = (grupo: GrupoAlimento, dias: number, cuales: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      frecuenciaAlimentos: {
+        diasPorSemana: { ...prev.frecuenciaAlimentos.diasPorSemana, [grupo]: dias },
+        cualesPorGrupo: { ...prev.frecuenciaAlimentos.cualesPorGrupo, [grupo]: cuales },
+      },
+    }));
+  };
+
+  const handleFrutasFrecuentes = (data: FrutasPresupuestoData) => {
+    setPaciente((prev) => ({ ...prev, frutasFrecuentes: data.tipos }));
+  };
+
+  const handleAnsiedadChange = (field: string, value: any) => {
+    setPaciente((prev) => ({
+      ...prev,
+      ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, [field]: value },
+    }));
+  };
+
+  const agregarMomentoAnsiedad = () => {
+    setPaciente((prev) => ({
+      ...prev,
+      ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, momentos: [...prev.ansiedadAlimentaria.momentos, ""] },
+    }));
+  };
+
+  const actualizarMomentoAnsiedad = (index: number, valor: string) => {
+    setPaciente((prev) => {
+      const momentos = [...prev.ansiedadAlimentaria.momentos];
+      momentos[index] = valor;
+      return { ...prev, ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, momentos } };
+    });
+  };
+
+  const eliminarMomentoAnsiedad = (index: number) => {
+    setPaciente((prev) => ({
+      ...prev,
+      ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, momentos: prev.ansiedadAlimentaria.momentos.filter((_, i) => i !== index) },
+    }));
+  };
+
+  const handleSuenoChange = (field: string, value: any) => {
+    setPaciente((prev) => ({
+      ...prev,
+      calidadSueno: { ...prev.calidadSueno, [field]: value },
+    }));
+  };
 
   return (
     <div className="flex w-full flex-col gap-5 px-2 md:px-4 lg:px-6">
@@ -900,42 +975,106 @@ const NFTMarketplace = () => {
             <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
               Color de orina
             </label>
-            <select
-              value={paciente.colorOrina}
-              onChange={(e) => handleInputChange("colorOrina", e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            >
-              <option value="">Seleccionar</option>
-              <option value="transparente">Transparente</option>
-              <option value="amarillo_claro">Amarillo claro</option>
-              <option value="amarillo_oscuro">Amarillo oscuro</option>
-              <option value="marron">Marrón</option>
-              <option value="rojo">Rojo</option>
-            </select>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { v: "transparente", l: "Transparente", c: "bg-blue-200" },
+                { v: "amarillo_claro", l: "Amarillo claro", c: "bg-yellow-200" },
+                { v: "amarillo_oscuro", l: "Amarillo oscuro", c: "bg-yellow-500" },
+                { v: "marron", l: "Marrón", c: "bg-amber-700" },
+                { v: "rojo", l: "Rojo", c: "bg-red-500" },
+              ].map((op) => (
+                <button
+                  key={op.v}
+                  type="button"
+                  onClick={() => handleInputChange("colorOrina", paciente.colorOrina === op.v ? "" : op.v)}
+                  className={`flex items-center gap-2 rounded-full border-2 px-3 py-1.5 text-xs font-semibold transition ${
+                    paciente.colorOrina === op.v
+                      ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20"
+                      : "border-gray-200 hover:border-gray-300 dark:border-white/10"
+                  }`}
+                >
+                  <div className={`h-4 w-4 rounded-full ${op.c} border border-gray-300`} />
+                  {op.l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="md:col-span-3">
+            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
+              ¿Tiene ansiedad alimentaria?
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              {[
+                { v: false, l: "No" },
+                { v: true, l: "Sí" },
+              ].map((op) => (
+                <button
+                  key={String(op.v)}
+                  type="button"
+                  onClick={() => handleAnsiedadChange("activo", op.v)}
+                  className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+                    paciente.ansiedadAlimentaria.activo === op.v
+                      ? op.v ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300" : "border-green-500 bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  }`}
+                >
+                  {op.l}
+                </button>
+              ))}
+            </div>
+            {paciente.ansiedadAlimentaria.activo && (
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Horas:</span>
+                  {paciente.ansiedadAlimentaria.momentos.map((m, i) => (
+                    <div key={i} className="flex items-center gap-1">
+                      <input
+                        type="time"
+                        value={m}
+                        onChange={(e) => actualizarMomentoAnsiedad(i, e.target.value)}
+                        className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                      />
+                      <button type="button" onClick={() => eliminarMomentoAnsiedad(i)} className="text-red-400 hover:text-red-600 text-xs">✕</button>
+                    </div>
+                  ))}
+                  <button type="button" onClick={agregarMomentoAnsiedad} className="rounded-lg border border-dashed border-gray-300 px-2 py-1 text-xs text-gray-500 hover:border-brand-400 hover:text-brand-500 dark:border-white/10">
+                    + Hora
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Veces/semana:</span>
+                  <select
+                    value={paciente.ansiedadAlimentaria.vecesSemana}
+                    onChange={(e) => handleAnsiedadChange("vecesSemana", parseInt(e.target.value))}
+                    className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  >
+                    {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+                      <option key={n} value={n}>{n} vez/veces</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
-              Ansiedad alimentaria
+              Horas de sueño
             </label>
-            <select
-              value={paciente.ansiedadAlimentaria}
-              onChange={(e) => handleInputChange("ansiedadAlimentaria", e.target.value)}
+            <input
+              type="number"
+              value={paciente.calidadSueno.horas}
+              onChange={(e) => handleSuenoChange("horas", e.target.value)}
+              placeholder="Ej: 7"
               className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            >
-              <option value="">Seleccionar</option>
-              <option value="nunca">Nunca</option>
-              <option value="a_veces">A veces</option>
-              <option value="frecuente">Frecuente</option>
-              <option value="siempre">Siempre</option>
-            </select>
+            />
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
               Calidad de sueño
             </label>
             <select
-              value={paciente.calidadSueno}
-              onChange={(e) => handleInputChange("calidadSueno", e.target.value)}
+              value={paciente.calidadSueno.calidad}
+              onChange={(e) => handleSuenoChange("calidad", e.target.value)}
               className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
             >
               <option value="">Seleccionar</option>
@@ -943,6 +1082,119 @@ const NFTMarketplace = () => {
               <option value="regular">Regular</option>
               <option value="mala">Mala</option>
             </select>
+          </div>
+          <div className="md:col-span-3">
+            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
+              Detalles adicionales (ansiedad / sueño)
+            </label>
+            <textarea
+              value={paciente.detallesSintomas}
+              onChange={(e) => handleInputChange("detallesSintomas", e.target.value)}
+              rows={2}
+              placeholder="Detalles sobre la ansiedad alimentaria o calidad de sueño..."
+              className="w-full resize-none rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 border-t border-gray-100 pt-4 dark:border-gray-700">
+          <p className="mb-3 text-sm font-semibold text-navy-700 dark:text-white">
+            Escala de Bristol (tipo de heces)
+          </p>
+          <img
+            src="/escala de bristol.jpeg"
+            alt="Escala de Bristol"
+            className="mb-3 w-full rounded-lg border border-gray-200 max-w-md dark:border-white/10"
+          />
+          <div className="flex flex-wrap gap-2">
+            {[
+              { t: 1, d: "Bolas duras separadas" },
+              { t: 2, d: "Salchicha con grumos" },
+              { t: 3, d: "Salchicha con grietas" },
+              { t: 4, d: "Salchicha lisa y suave" },
+              { t: 5, d: "Trozos blandos definidos" },
+              { t: 6, d: "Trozos blandos/pastosos" },
+              { t: 7, d: "Líquido sin trozos sólidos" },
+            ].map((item) => (
+              <button
+                key={item.t}
+                type="button"
+                onClick={() => handleInputChange("escalaBristol", paciente.escalaBristol === String(item.t) ? "" : String(item.t))}
+                className={`rounded-lg border-2 px-3 py-1.5 text-xs font-semibold transition ${
+                  paciente.escalaBristol === String(item.t)
+                    ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20"
+                    : "border-gray-200 hover:border-gray-300 dark:border-white/10"
+                }`}
+              >
+                Tipo {item.t}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      <Card extra="w-full p-4">
+        <h3 className="mb-4 text-xl font-bold text-brand-700">Frecuencia de Consumo</h3>
+        <p className="mb-3 text-sm text-gray-500">
+          Indique cuántos días de la semana consume cada grupo de alimentos y seleccione cuáles.
+        </p>
+        <div className="space-y-3">
+          {GRUPOS_FRECUENCIA.map((grupo) => {
+            const alimentos = alimentosPorGrupo(grupo);
+            const dias = paciente.frecuenciaAlimentos.diasPorSemana[grupo] ?? 0;
+            const cuales = paciente.frecuenciaAlimentos.cualesPorGrupo[grupo] ?? "";
+            return (
+              <div key={grupo} className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 md:grid-cols-2 dark:border-white/10 dark:bg-navy-700">
+                <div>
+                  <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">{GRUPOS[grupo]}</label>
+                  <select
+                    value={dias}
+                    onChange={(e) => handleFrecuenciaGrupo(grupo, parseInt(e.target.value), cuales)}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  >
+                    {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+                      <option key={n} value={n}>{n} día{n !== 1 ? "s" : ""} por semana</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">¿Cuáles?</label>
+                  <ModalAlimentosGrupo
+                    grupo={GRUPOS[grupo]}
+                    alimentos={alimentos.map((a) => ({ id: a.id, nombre: a.nombre }))}
+                    seleccionados={cuales}
+                    onChange={(value) => handleFrecuenciaGrupo(grupo, dias, value)}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-4">
+          <FrutasPresupuesto
+            data={{ tipos: paciente.frutasFrecuentes, presupuesto: "", comentario: "" }}
+            onChange={handleFrutasFrecuentes}
+          />
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 md:grid-cols-2 dark:border-white/10 dark:bg-navy-700">
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">Verduras</label>
+            <select
+              value={paciente.verdurasFrecuentes.vecesSemana}
+              onChange={(e) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...prev.verdurasFrecuentes, vecesSemana: parseInt(e.target.value) } }))}
+              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (<option key={n} value={n}>{n} día{n !== 1 ? "s" : ""} por semana</option>))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">¿Cuáles?</label>
+            <ModalVerduras
+              seleccionadas={paciente.verdurasFrecuentes.cuales}
+              onChange={(value) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...prev.verdurasFrecuentes, cuales: value } }))}
+            />
           </div>
         </div>
       </Card>

@@ -12,6 +12,7 @@ import {
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
 import { generarPDFConsulta } from "utils/generarPDFConsulta";
+import { generarPlanNutricional } from "utils/generarPlanNutricional";
 
 const PacientePerfil = () => {
   const { id } = useParams();
@@ -29,6 +30,7 @@ const PacientePerfil = () => {
     nTiemposComida: number;
     nAlimentosFrecuentes: number;
   } | null>(null);
+  const [generandoPlan, setGenerandoPlan] = useState(false);
 
   useEffect(() => {
     const dataRaw = localStorage.getItem("historiasClinicas");
@@ -169,6 +171,23 @@ const PacientePerfil = () => {
               className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-red-600"
             >
               <MdPictureAsPdf className="h-4 w-4" /> Descargar PDF
+            </button>
+            <button
+              onClick={async () => {
+                setGenerandoPlan(true);
+                try {
+                  await generarPlanNutricional(id!);
+                } finally {
+                  setGenerandoPlan(false);
+                }
+              }}
+              disabled={generandoPlan}
+              className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-brand-600 disabled:opacity-70"
+            >
+              <MdPictureAsPdf className="h-4 w-4" /> Plan Nutricional
+              {generandoPlan && (
+                <span className="ml-1 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+              )}
             </button>
             <h2 className="text-2xl font-bold text-navy-700 dark:text-white uppercase">
               {nombrePaciente}

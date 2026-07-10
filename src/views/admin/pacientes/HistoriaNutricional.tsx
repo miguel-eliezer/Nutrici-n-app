@@ -58,6 +58,7 @@ interface HistoriaClinica {
   colorOrina?: string;
   ansiedadAlimentaria?: string;
   calidadSueno?: string;
+  escalaBristol?: string;
 }
 
 interface Objetivo {
