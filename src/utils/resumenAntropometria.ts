@@ -1,0 +1,178 @@
+function formatearFecha(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString("es-ES", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function fmtEs(valor: string | number | undefined, decimales = 1): string {
+  if (valor === undefined || valor === null || valor === "") return "—";
+  const num =
+    typeof valor === "string"
+      ? parseFloat(valor.replace(/,/g, "."))
+      : Number(valor);
+  if (Number.isNaN(num)) return String(valor);
+  return num.toLocaleString("es-ES", {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  });
+}
+
+function num(valor: string | number | undefined): number | null {
+  if (valor === undefined || valor === null || valor === "") return null;
+  const n =
+    typeof valor === "string"
+      ? parseFloat(valor.replace(/,/g, "."))
+      : Number(valor);
+  return Number.isNaN(n) ? null : n;
+}
+
+export interface ContextoReemplazo {
+  nombre: string;
+  fechaConsulta: string;
+  fechaProxima: string;
+  sexo: string;
+  edad: string | number;
+  clasifIMC: string;
+  imcFmt: string;
+  cinturaFmt: string;
+  grasaFmt2: string;
+  grasaFmt1: string;
+  subescFmt: string;
+  supraFmt: string;
+  bicipFmt: string;
+  braquialFmt: string;
+  magraFmt: string;
+  ffmiFmt: string;
+  cinturaObj: string;
+  subescObj: string;
+  supraObj: string;
+  grasaObj: string;
+}
+
+export function buildContexto(
+  paciente: any,
+  registroAntropometria: any,
+  proximaConsulta?: string
+): ContextoReemplazo {
+  const nombre = (paciente?.nombre || "PACIENTE").toUpperCase();
+  const fechaConsulta = registroAntropometria?.fecha
+    ? formatearFecha(registroAntropometria.fecha)
+    : "—/—/—";
+  const fechaProxima = proximaConsulta
+    ? formatearFecha(proximaConsulta)
+    : paciente?.proximaConsulta
+    ? formatearFecha(paciente.proximaConsulta)
+    : "—/—/—";
+
+  const sexo = paciente?.sexo === "femenino" ? "femenino" : "masculino";
+  const edad = paciente?.edad ?? "—";
+  const imc = registroAntropometria?.imc;
+  const clasifIMC = (registroAntropometria?.clasificacionIMC || "sobrepeso").toLowerCase();
+  const cintura = registroAntropometria?.cintura;
+  const grasa = registroAntropometria?.grasaCorporal;
+  const subescapular = registroAntropometria?.subescapular;
+  const suprailiaco = registroAntropometria?.suprailiaco;
+  const bicipital = registroAntropometria?.bicipital;
+  const braquial =
+    registroAntropometria?.circunferenciaBraquial ?? registroAntropometria?.brazo;
+  const magra = registroAntropometria?.masaMagra;
+  const ffmi = registroAntropometria?.ffmi;
+
+  const grasaN = num(grasa);
+  const grasaObj =
+    grasaN !== null ? Math.max(15, +(grasaN - 4).toFixed(1)) : 28;
+  const cinturaN = num(cintura);
+  const cinturaObj =
+    cinturaN !== null ? Math.max(60, Math.round(cinturaN - 5)) : 94;
+  const subescN = num(subescapular);
+  const subescObj =
+    subescN !== null ? Math.max(5, Math.round(subescN - 3)) : 17;
+  const supraN = num(suprailiaco);
+  const supraObj =
+    supraN !== null ? Math.max(5, Math.round(supraN - 4)) : 18;
+
+  return {
+    nombre,
+    fechaConsulta,
+    fechaProxima,
+    sexo,
+    edad,
+    clasifIMC,
+    imcFmt: fmtEs(imc, 1),
+    cinturaFmt: fmtEs(cintura, 1),
+    grasaFmt2: fmtEs(grasa, 2),
+    grasaFmt1: fmtEs(grasa, 1),
+    subescFmt: fmtEs(subescapular, 1),
+    supraFmt: fmtEs(suprailiaco, 1),
+    bicipFmt: fmtEs(bicipital, 1),
+    braquialFmt: fmtEs(braquial, 1),
+    magraFmt: fmtEs(magra, 1),
+    ffmiFmt: fmtEs(ffmi, 2),
+    cinturaObj: fmtEs(cinturaObj, 0),
+    subescObj: fmtEs(subescObj, 0),
+    supraObj: fmtEs(supraObj, 0),
+    grasaObj: fmtEs(grasaObj, 0),
+  };
+}
+
+export function aplicarReemplazosPagina3(
+  texto: string,
+  ctx: ContextoReemplazo
+): string {
+  let t = texto;
+  t = t.replace(
+    "Paciente adulto masculino de 60 años que presenta estado nutricional de",
+    `Paciente adulto ${ctx.sexo} de ${ctx.edad} años que presenta estado nutricional de`
+  );
+  t = t.replace("sobrepeso", ctx.clasifIMC);
+  t = t.replace("28,5", ctx.imcFmt);
+  t = t.replace(/99,1/g, ctx.cinturaFmt);
+  t = t.replace("32,83", ctx.grasaFmt2);
+  t = t.replace("32,8", ctx.grasaFmt1);
+  t = t.replace(/20 mm/g, `${ctx.subescFmt} mm`);
+  t = t.replace(/22 mm/g, `${ctx.supraFmt} mm`);
+  t = t.replace("9,5 mm", `${ctx.bicipFmt} mm`);
+  t = t.replace("37,3 cm", `${ctx.braquialFmt} cm`);
+  t = t.replace("57,3 kg", `${ctx.magraFmt} kg`);
+  t = t.replace("19,14", ctx.ffmiFmt);
+  t = t.replace("38,3 cm", `${ctx.braquialFmt} cm`);
+  t = t.replace("94 cm", `${ctx.cinturaObj} cm`);
+  t = t.replace("17 mm", `${ctx.subescObj} mm`);
+  t = t.replace("18 mm", `${ctx.supraObj} mm`);
+  t = t.replace("28%", `${ctx.grasaObj}%`);
+  return t;
+}
+
+export const lineasResumenPagina3PorDefecto = [
+  "Paciente adulto masculino de 60 años que presenta estado nutricional de ",
+  "sobrepeso según índice de masa corporal (IMC: 28,5 kg/m²), con riesgo ",
+  "cardiovascular y metabólico aumentado según circunferencia de cintura ",
+  "(99,1 cm). Presenta un porcentaje de masa grasa elevado (32,83%), ",
+  "compatible con exceso de adiposidad corporal, con predominio de ",
+  "acumulación grasa a nivel abdominal y troncal, evidenciado por los ",
+  "pliegues subescapular (20 mm) y suprailíaco (22 mm) en comparación ",
+  "con el pliegue bicipital (9,5 mm), según referencias de Frisancho. ",
+  "Asimismo, presenta una adecuada reserva de masa muscular según ",
+  "circunferencia braquial (37,3 cm), masa magra total (57,3 kg) e índice de ",
+  "masa libre de grasa (FFMI: 19,14 kg/m²), lo que sugiere una buena ",
+  "conservación de tejido muscular asociada a la práctica regular de ",
+  "actividad física. ",
+  "Meta antropométrica: disminución del porcentaje de masa grasa de ",
+  "32,8% a 28%, manteniendo la masa muscular actual; aumento de la ",
+  "máxima protuberancia del bíceps de 38,3 cm a 39 cm; disminución de la ",
+  "circunferencia de cintura de 99,1 cm a 94 cm; disminución del pliegue ",
+  "subescapular de 20 mm a 17 mm y disminución del pliegue suprailíaco ",
+  "de 22 mm a 18 mm. ",
+];
+
+export function generarResumenPagina3(ctx: ContextoReemplazo): string[] {
+  return lineasResumenPagina3PorDefecto.map((linea) =>
+    aplicarReemplazosPagina3(linea, ctx)
+  );
+}

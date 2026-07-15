@@ -138,7 +138,9 @@ const AnamnesisCard: React.FC<AnamnesisCardProps> = ({
   const actual = historial[seleccionada];
   if (!actual) return null;
 
-  const frecuenciasActivas = Object.entries(actual.frecuenciaConsumo.diasPorSemana)
+  const frecuenciasActivas = Object.entries(
+    actual.frecuenciaConsumo?.diasPorSemana ?? {}
+  )
     .filter(([_, v]) => v > 0)
     .map(([id, v]) => {
       const alimento = ALIMENTOS.find((a) => a.id === id);
@@ -152,7 +154,7 @@ const AnamnesisCard: React.FC<AnamnesisCardProps> = ({
     alimentosPorGrupo[g].push(f);
   });
 
-  const frutasActivas = actual.frecuenciaConsumo.frutas.tipos
+  const frutasActivas = (actual.frecuenciaConsumo?.frutas?.tipos ?? [])
     .map((id) => ALIMENTOS.find((a) => a.id === id)?.nombre ?? id);
 
   return (
@@ -297,7 +299,7 @@ const AnamnesisCard: React.FC<AnamnesisCardProps> = ({
                   {frutasActivas.join(", ")}
                 </span>
               </p>
-              {actual.frecuenciaConsumo.frutas.presupuesto && (
+              {actual.frecuenciaConsumo?.frutas?.presupuesto && (
                 <p className="mb-1">
                   <span className="text-xs font-bold text-gray-500">
                     Presupuesto:{" "}
@@ -307,7 +309,7 @@ const AnamnesisCard: React.FC<AnamnesisCardProps> = ({
                   </span>
                 </p>
               )}
-              {actual.frecuenciaConsumo.frutas.comentario && (
+              {actual.frecuenciaConsumo?.frutas?.comentario && (
                 <p className="mt-2 text-sm italic text-gray-600">
                   &ldquo;{actual.frecuenciaConsumo.frutas.comentario}&rdquo;
                 </p>

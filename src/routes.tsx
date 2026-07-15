@@ -12,6 +12,7 @@ import HistoriaNutricional from "views/admin/pacientes/HistoriaNutricional";
 import Antropometria from "views/admin/antropometria";
 import ListaAntropometria from "views/admin/antropometria/ListaAntropometria";
 import AnamnesisAlimentaria from "views/admin/anamnesis";
+import PlanNutricional from "views/admin/plan";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -150,6 +151,14 @@ const routes = [
     icon: <MdAssignment className="h-6 w-6" />,
     component: <NFTMarketplace />,
     display: false, // Oculto - editar historia existente
+  },
+  {
+    name: "Plan Nutricional",
+    layout: "/admin",
+    path: "paciente/plan/:id",
+    icon: <MdRestaurantMenu className="h-6 w-6" />,
+    component: <PlanNutricional />,
+    display: false, // Oculto - accesible desde perfil de paciente
   },
 
 ];

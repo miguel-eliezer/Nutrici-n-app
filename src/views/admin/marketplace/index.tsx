@@ -22,6 +22,28 @@ interface Objetivo {
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
+const deepMerge = (base: any, incoming: any): any => {
+  if (!incoming || typeof incoming !== "object") return base;
+  const out: any = { ...base };
+  Object.keys(incoming).forEach((key) => {
+    const baseVal = base?.[key];
+    const incomingVal = incoming[key];
+    if (
+      incomingVal &&
+      typeof incomingVal === "object" &&
+      !Array.isArray(incomingVal) &&
+      baseVal &&
+      typeof baseVal === "object" &&
+      !Array.isArray(baseVal)
+    ) {
+      out[key] = deepMerge(baseVal, incomingVal);
+    } else {
+      out[key] = incomingVal;
+    }
+  });
+  return out;
+};
+
 function getEditId(): string | null {
   return new URLSearchParams(window.location.search).get("editar");
 }
@@ -152,7 +174,7 @@ const NFTMarketplace = () => {
         const list = JSON.parse(raw);
         const found = list.find((h: any) => String(h.id) === String(editandoId));
         if (found) {
-          setPaciente(found);
+          setPaciente((prev) => deepMerge(prev, found));
         } else {
           alert("No se encontró la historia para editar.");
           navigate("/admin/historias");
@@ -403,8 +425,8 @@ const NFTMarketplace = () => {
     setPaciente((prev) => ({
       ...prev,
       frecuenciaAlimentos: {
-        diasPorSemana: { ...prev.frecuenciaAlimentos.diasPorSemana, [grupo]: dias },
-        cualesPorGrupo: { ...prev.frecuenciaAlimentos.cualesPorGrupo, [grupo]: cuales },
+        diasPorSemana: { ...(prev.frecuenciaAlimentos?.diasPorSemana ?? {}), [grupo]: dias },
+        cualesPorGrupo: { ...(prev.frecuenciaAlimentos?.cualesPorGrupo ?? {}), [grupo]: cuales },
       },
     }));
   };
@@ -416,36 +438,36 @@ const NFTMarketplace = () => {
   const handleAnsiedadChange = (field: string, value: any) => {
     setPaciente((prev) => ({
       ...prev,
-      ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, [field]: value },
+      ansiedadAlimentaria: { ...(prev.ansiedadAlimentaria ?? { activo: false, momentos: [], vecesSemana: 0 }), [field]: value },
     }));
   };
 
   const agregarMomentoAnsiedad = () => {
     setPaciente((prev) => ({
       ...prev,
-      ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, momentos: [...prev.ansiedadAlimentaria.momentos, ""] },
+      ansiedadAlimentaria: { ...(prev.ansiedadAlimentaria ?? { activo: false, momentos: [], vecesSemana: 0 }), momentos: [...(prev.ansiedadAlimentaria?.momentos ?? []), ""] },
     }));
   };
 
   const actualizarMomentoAnsiedad = (index: number, valor: string) => {
     setPaciente((prev) => {
-      const momentos = [...prev.ansiedadAlimentaria.momentos];
+      const momentos = [...(prev.ansiedadAlimentaria?.momentos ?? [])];
       momentos[index] = valor;
-      return { ...prev, ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, momentos } };
+      return { ...prev, ansiedadAlimentaria: { ...(prev.ansiedadAlimentaria ?? { activo: false, momentos: [], vecesSemana: 0 }), momentos } };
     });
   };
 
   const eliminarMomentoAnsiedad = (index: number) => {
     setPaciente((prev) => ({
       ...prev,
-      ansiedadAlimentaria: { ...prev.ansiedadAlimentaria, momentos: prev.ansiedadAlimentaria.momentos.filter((_, i) => i !== index) },
+      ansiedadAlimentaria: { ...(prev.ansiedadAlimentaria ?? { activo: false, momentos: [], vecesSemana: 0 }), momentos: (prev.ansiedadAlimentaria?.momentos ?? []).filter((_, i) => i !== index) },
     }));
   };
 
   const handleSuenoChange = (field: string, value: any) => {
     setPaciente((prev) => ({
       ...prev,
-      calidadSueno: { ...prev.calidadSueno, [field]: value },
+      calidadSueno: { ...(prev.calidadSueno ?? { horas: "", calidad: "" }), [field]: value },
     }));
   };
 
@@ -1013,7 +1035,7 @@ const NFTMarketplace = () => {
                   type="button"
                   onClick={() => handleAnsiedadChange("activo", op.v)}
                   className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
-                    paciente.ansiedadAlimentaria.activo === op.v
+                    (paciente.ansiedadAlimentaria?.activo ?? false) === op.v
                       ? op.v ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300" : "border-green-500 bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300"
                       : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
                   }`}
@@ -1022,11 +1044,11 @@ const NFTMarketplace = () => {
                 </button>
               ))}
             </div>
-            {paciente.ansiedadAlimentaria.activo && (
+            {(paciente.ansiedadAlimentaria?.activo ?? false) && (
               <div className="mt-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Horas:</span>
-                  {paciente.ansiedadAlimentaria.momentos.map((m, i) => (
+                  {(paciente.ansiedadAlimentaria?.momentos ?? []).map((m, i) => (
                     <div key={i} className="flex items-center gap-1">
                       <input
                         type="time"
@@ -1044,7 +1066,7 @@ const NFTMarketplace = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Veces/semana:</span>
                   <select
-                    value={paciente.ansiedadAlimentaria.vecesSemana}
+                    value={paciente.ansiedadAlimentaria?.vecesSemana ?? 0}
                     onChange={(e) => handleAnsiedadChange("vecesSemana", parseInt(e.target.value))}
                     className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
                   >
@@ -1062,7 +1084,7 @@ const NFTMarketplace = () => {
             </label>
             <input
               type="number"
-              value={paciente.calidadSueno.horas}
+              value={paciente.calidadSueno?.horas ?? ""}
               onChange={(e) => handleSuenoChange("horas", e.target.value)}
               placeholder="Ej: 7"
               className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
@@ -1073,7 +1095,7 @@ const NFTMarketplace = () => {
               Calidad de sueño
             </label>
             <select
-              value={paciente.calidadSueno.calidad}
+              value={paciente.calidadSueno?.calidad ?? ""}
               onChange={(e) => handleSuenoChange("calidad", e.target.value)}
               className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
             >
@@ -1141,8 +1163,8 @@ const NFTMarketplace = () => {
         <div className="space-y-3">
           {GRUPOS_FRECUENCIA.map((grupo) => {
             const alimentos = alimentosPorGrupo(grupo);
-            const dias = paciente.frecuenciaAlimentos.diasPorSemana[grupo] ?? 0;
-            const cuales = paciente.frecuenciaAlimentos.cualesPorGrupo[grupo] ?? "";
+            const dias = paciente.frecuenciaAlimentos?.diasPorSemana?.[grupo] ?? 0;
+            const cuales = paciente.frecuenciaAlimentos?.cualesPorGrupo?.[grupo] ?? "";
             return (
               <div key={grupo} className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 md:grid-cols-2 dark:border-white/10 dark:bg-navy-700">
                 <div>
@@ -1182,8 +1204,8 @@ const NFTMarketplace = () => {
           <div>
             <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">Verduras</label>
             <select
-              value={paciente.verdurasFrecuentes.vecesSemana}
-              onChange={(e) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...prev.verdurasFrecuentes, vecesSemana: parseInt(e.target.value) } }))}
+              value={paciente.verdurasFrecuentes?.vecesSemana ?? 0}
+              onChange={(e) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...(prev.verdurasFrecuentes ?? { vecesSemana: 0, cuales: "" }), vecesSemana: parseInt(e.target.value) } }))}
               className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
             >
               {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (<option key={n} value={n}>{n} día{n !== 1 ? "s" : ""} por semana</option>))}
@@ -1192,8 +1214,8 @@ const NFTMarketplace = () => {
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">¿Cuáles?</label>
             <ModalVerduras
-              seleccionadas={paciente.verdurasFrecuentes.cuales}
-              onChange={(value) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...prev.verdurasFrecuentes, cuales: value } }))}
+              seleccionadas={paciente.verdurasFrecuentes?.cuales ?? ""}
+              onChange={(value) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...(prev.verdurasFrecuentes ?? { vecesSemana: 0, cuales: "" }), cuales: value } }))}
             />
           </div>
         </div>

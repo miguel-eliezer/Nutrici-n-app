@@ -1,0 +1,380 @@
+import {
+  PlanNutricionalData,
+  PorcionGrupo,
+  Comida,
+  GrupoDistribucion,
+  Pagina2Plan,
+  Pagina4Plan,
+  ObjetivoPlan,
+} from "../types";
+import {
+  buildContexto,
+  generarResumenPagina3,
+  lineasResumenPagina3PorDefecto,
+} from "utils/resumenAntropometria";
+
+export const pagina4PorDefecto = (): Pagina4Plan => ({
+  puntos: [{ titulo: "", descripcion: "" }],
+  variabilidad: "",
+});
+
+export const comidasOrden: Comida[] = [
+  "desayuno",
+  "meriendaAM",
+  "almuerzo",
+  "meriendaPM",
+  "cena",
+];
+
+export const nombresComida: Record<Comida, string> = {
+  desayuno: "Desayuno",
+  meriendaAM: "Merienda AM",
+  almuerzo: "Almuerzo",
+  meriendaPM: "Merienda PM",
+  cena: "Cena",
+};
+
+export const gruposDistribucion: GrupoDistribucion[] = [
+  "cereales",
+  "verdurasColor",
+  "verdurasHoja",
+  "frutas",
+  "carnes",
+  "lacteos",
+  "aceites",
+  "lipidos",
+];
+
+export const nombresGrupoDistribucion: Record<GrupoDistribucion, string> = {
+  cereales: "Cereales",
+  verdurasColor: "Verduras de color",
+  verdurasHoja: "Verduras de hoja",
+  frutas: "Frutas",
+  carnes: "Carnes",
+  lacteos: "Leche y derivados",
+  aceites: "Aceites",
+  lipidos: "Alimentos ricos en lípidos",
+};
+
+export const porcionesPorDefecto: PorcionGrupo[] = [
+  { id: "cereales", nombre: "Cereales", cantidad: 6 },
+  { id: "verduras_color", nombre: "Verduras de color", cantidad: 3 },
+  { id: "verduras_hoja", nombre: "Verduras de hoja verde", cantidad: 3 },
+  { id: "frutas", nombre: "Frutas", cantidad: 4 },
+  { id: "carnes_ag", nombre: "Carnes, pescados o mariscos ALTO en grasa", cantidad: 2 },
+  { id: "carnes_bg", nombre: "Carnes, pescados o mariscos BAJO en grasa", cantidad: 4 },
+  { id: "legumbres", nombre: "Legumbres", cantidad: 2 },
+  { id: "lacteos_ag", nombre: "Leche y derivados ALTO en grasa", cantidad: 0 },
+  { id: "lacteos_mg", nombre: "Leche y derivados MEDIO en grasa", cantidad: 0 },
+  { id: "lacteos_bg", nombre: "Leche y derivados BAJO en grasa", cantidad: 2 },
+  { id: "lipidos", nombre: "Alimentos ricos en lípidos", cantidad: 1 },
+  { id: "aceites", nombre: "Aceites", cantidad: 0.5 },
+  { id: "azucar", nombre: "Azúcar", cantidad: 0 },
+];
+
+// ── Clasificación y requerimientos ──────────────────────────────────────────
+
+export function clasificarIMC(imc: number): string {
+  if (imc < 18.5) return "Bajo peso";
+  if (imc < 25) return "Normopeso";
+  if (imc < 30) return "Sobrepeso";
+  if (imc < 35) return "ObT1";
+  if (imc < 40) return "ObT2";
+  return "ObT3";
+}
+
+function formatearNumero(valor: number, decimales = 1): string {
+  return valor.toLocaleString("es-ES", {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  });
+}
+
+export function riesgoCintura(cintura: number, sexo: string): string {
+  const esFemenino = (sexo || "").toLowerCase() === "femenino";
+  const umbralAlto = esFemenino ? 88 : 102;
+  const umbralModerado = esFemenino ? 80 : 94;
+  if (cintura >= umbralAlto) return "alto riesgo cardiovascular";
+  if (cintura >= umbralModerado) return "riesgo cardiovascular moderado";
+  return "bajo riesgo cardiovascular";
+}
+
+function textoSexo(sexo: string, edad: string): string {
+  const s = (sexo || "").toLowerCase();
+  const edadNum = parseInt(edad || "0", 10);
+  const esMayor = !isNaN(edadNum) && edadNum >= 18;
+  const etapa = esMayor || isNaN(edadNum) ? "adulto" : "paciente";
+  if (s === "femenino") return `${etapa} sexo femenino`;
+  if (s === "masculino") return `${etapa} sexo masculino`;
+  return `${etapa}`;
+}
+
+export function generarDiagnosticoIntegrado(
+  paciente: { nombre: string; edad: string; sexo: string },
+  antropometria: {
+    peso?: number | string;
+    talla?: number | string;
+    imc?: number | string;
+    cintura?: number | string;
+  }
+): string {
+  const imc = Number(antropometria?.imc) || 0;
+  const cintura = Number(antropometria?.cintura) || 0;
+  if (!imc || !cintura) return "";
+  const clasificacion = clasificarIMC(imc);
+  const riesgo = riesgoCintura(cintura, paciente.sexo);
+  const sexoTexto = textoSexo(paciente.sexo, paciente.edad);
+  return `Paciente ${sexoTexto} de ${paciente.edad} años de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
+}
+
+const ABBREV_APP: Record<string, string> = {
+  hipertension: "HTA",
+  diabetes: "DM",
+  resistenciaInsulina: "Resistencia a la insulina",
+  dislipidemia: "Dislipidemia",
+  artrosis: "Artrosis",
+  hipoHipertiroidismo: "Hipo/hipertiroidismo",
+  gastritis: "Gastritis",
+  sindromeMetabolico: "SÃ­ndrome metabÃ³lico",
+  reflujo: "Reflujo",
+  colitisUlceroas: "Colitis ulcerosa",
+  enfermedadRenal: "ERC",
+  tca: "TCA",
+  somp: "SOPQ",
+};
+
+function textoODIN(key: string): string {
+  return ABBREV_APP[key] || key.replace(/([A-Z])/g, " $1").trim();
+}
+
+export function generarODIN(paciente: any): string {
+  const partes: string[] = [];
+
+  const app = paciente?.app || {};
+  Object.entries(app)
+    .filter(([_, v]) => v === true)
+    .forEach(([k]) => partes.push(textoODIN(k)));
+
+  const apf = paciente?.apf || {};
+  Object.entries(apf)
+    .filter(([_, v]) => v === true)
+    .forEach(([k]) => partes.push(textoODIN(k)));
+
+  if (paciente?.antecedentesQuirurgicos) {
+    partes.push(paciente.antecedentesQuirurgicos);
+  }
+  if (paciente?.medicamentos) {
+    partes.push(paciente.medicamentos);
+  }
+
+  return partes.length > 0 ? partes.join(", ") : "—";
+}
+
+export function generarMetaProximaSesion(
+  paciente: { edad: string; sexo: string },
+  antropometria: { peso?: number | string; talla?: number | string; imc?: number | string }
+): string {
+  const imc = Number(antropometria?.imc) || 0;
+  const talla = Number(antropometria?.talla) || 0;
+  if (!imc || !talla) return "";
+
+  let delta = 0;
+  if (imc >= 35) delta = 3;
+  else if (imc >= 30) delta = 2.5;
+  else if (imc >= 25) delta = 2;
+
+  const targetIMC = Math.max(18.5, imc - delta);
+  const tallaM = talla / 100;
+  const targetPeso = targetIMC * tallaM * tallaM;
+  const targetClasificacion = clasificarIMC(targetIMC);
+
+  return `${formatearNumero(targetIMC, 1)} kg/mt2 (IMC)\n${formatearNumero(targetPeso, 2)} kg (Peso) -> ${targetClasificacion}`;
+}
+
+export function calcularMacronutrientes(
+  paciente: { edad: string; sexo: string },
+  antropometria: { peso?: number | string; talla?: number | string }
+): { energia: number; proteinas: number; carbohidratos: number; lipidos: number } {
+  const peso = Number(antropometria?.peso) || 0;
+  const talla = Number(antropometria?.talla) || 0;
+  const edad = parseInt(paciente?.edad || "0", 10);
+  const sexo = (paciente?.sexo || "").toLowerCase();
+
+  if (!peso || !talla || !edad) {
+    return { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 };
+  }
+
+  // Mifflin-St Jeor
+  let bmr = 10 * peso + 6.25 * talla - 5 * edad;
+  bmr += sexo === "masculino" ? 5 : -161;
+
+  const tdee = bmr * 1.375;
+  const imc = peso / ((talla / 100) * (talla / 100));
+  const deficit = imc >= 25 ? 500 : 0;
+  const energia = Math.round(tdee - deficit);
+
+  // Distribución porcentual: 25% proteína, 50% carbohidratos, 25% lípidos
+  const proteinas = Math.round(((energia * 0.25) / 4) * 10) / 10;
+  const carbohidratos = Math.round(((energia * 0.5) / 4) * 10) / 10;
+  const lipidos = Math.round(((energia * 0.25) / 9) * 10) / 10;
+
+  return {
+    energia: Math.max(0, energia),
+    proteinas: Math.max(0, proteinas),
+    carbohidratos: Math.max(0, carbohidratos),
+    lipidos: Math.max(0, lipidos),
+  };
+}
+
+export function pagina2PorDefecto(
+  paciente?: { nombre: string; edad: string; sexo: string },
+  antropometria?: {
+    peso?: number;
+    talla?: number;
+    imc?: number;
+    cintura?: number;
+  },
+  objetivos?: ObjetivoPlan[]
+): Pagina2Plan {
+  const macros =
+    paciente && antropometria
+      ? calcularMacronutrientes(paciente, antropometria)
+      : { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 };
+
+  return {
+    diagnosticoIntegrado:
+      paciente && antropometria
+        ? generarDiagnosticoIntegrado(paciente, antropometria)
+        : "",
+    odin: paciente ? generarODIN(paciente) : "",
+    metaProximaSesion:
+      paciente && antropometria
+        ? generarMetaProximaSesion(paciente, antropometria)
+        : "",
+    objetivos: objetivos && objetivos.length > 0 ? objetivos : [{ titulo: "", ejemplo: "" }],
+    macronutrientes: macros,
+  };
+}
+
+export function migrarPagina2(
+  plan: PlanNutricionalData,
+  paciente: { nombre: string; edad: string; sexo: string },
+  antropometria: { peso?: number; talla?: number; imc?: number; cintura?: number }
+): PlanNutricionalData {
+  const pag2 = plan.pagina2 as any;
+  const esViejaEstructura =
+    pag2 && ("introPlan" in pag2 || "objetivoGeneral" in pag2);
+
+  if (esViejaEstructura) {
+    const objetivosViejos: ObjetivoPlan[] = Array.isArray(pag2.objetivos)
+      ? pag2.objetivos
+      : [];
+    return {
+      ...plan,
+      pagina2: pagina2PorDefecto(paciente, antropometria, objetivosViejos),
+    };
+  }
+
+  return plan;
+}
+
+export function completarPagina2SiVacio(
+  plan: PlanNutricionalData,
+  paciente: { nombre: string; edad: string; sexo: string },
+  antropometria: { peso?: number; talla?: number; imc?: number; cintura?: number }
+): PlanNutricionalData {
+  const defaults = pagina2PorDefecto(paciente, antropometria, plan.pagina2.objetivos);
+  return {
+    ...plan,
+    pagina2: {
+      ...plan.pagina2,
+      diagnosticoIntegrado:
+        plan.pagina2.diagnosticoIntegrado || defaults.diagnosticoIntegrado,
+      odin: plan.pagina2.odin || defaults.odin,
+      metaProximaSesion:
+        plan.pagina2.metaProximaSesion || defaults.metaProximaSesion,
+      macronutrientes: plan.pagina2.macronutrientes.energia
+        ? plan.pagina2.macronutrientes
+        : defaults.macronutrientes,
+    },
+  };
+}
+
+export function crearPlanVacio(
+  pacienteId: string,
+  nombre: string,
+  edad: string,
+  sexo: string
+): PlanNutricionalData {
+  return {
+    id: Date.now().toString(),
+    pacienteId,
+    fecha: new Date().toISOString(),
+    datosPaciente: {
+      nombre,
+      edad,
+      sexo,
+    },
+    datosAntropometricos: {
+      peso: 0,
+      talla: 0,
+      imc: 0,
+      clasificacionIMC: "",
+      cintura: 0,
+      grasaCorporal: 0,
+      masaMagra: 0,
+      ffmi: 0,
+    },
+    resumenPagina3: lineasResumenPagina3PorDefecto,
+    pagina2: pagina2PorDefecto({ nombre, edad, sexo }, { peso: 0, talla: 0, imc: 0, cintura: 0 }),
+    pagina4: pagina4PorDefecto(),
+    porciones: porcionesPorDefecto.map((p) => ({ ...p })),
+    distribucion: comidasOrden.reduce((acc, comida) => {
+      acc[comida] = {};
+      return acc;
+    }, {} as Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>),
+    ejemplosMenu: comidasOrden.reduce((acc, comida) => {
+      acc[comida] = { composicion: "", ejemplo: "" };
+      return acc;
+    }, {} as Record<Comida, { composicion: string; ejemplo: string }>),
+    hidratacion: "",
+  };
+}
+
+export function crearPlanDesdeDatos(
+  pacienteId: string,
+  nombre: string,
+  edad: string,
+  sexo: string,
+  antropometria: {
+    peso: number;
+    talla: number;
+    imc: number;
+    clasificacionIMC: string;
+    cintura: number;
+    grasaCorporal: number;
+    masaMagra: number;
+    ffmi: number;
+    subescapular?: number;
+    suprailiaco?: number;
+    bicipital?: number;
+    braquial?: number;
+  }
+): PlanNutricionalData {
+  const plan = crearPlanVacio(pacienteId, nombre, edad, sexo);
+  const ctx = buildContexto({ nombre, edad, sexo }, antropometria);
+  return {
+    ...plan,
+    datosAntropometricos: { ...antropometria },
+    resumenPagina3: generarResumenPagina3(ctx),
+    pagina2: pagina2PorDefecto(
+      { nombre, edad, sexo },
+      {
+        peso: antropometria.peso,
+        talla: antropometria.talla,
+        imc: antropometria.imc,
+        cintura: antropometria.cintura,
+      }
+    ),
+  };
+}

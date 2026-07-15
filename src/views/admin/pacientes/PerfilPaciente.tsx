@@ -12,7 +12,6 @@ import {
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
 import { generarPDFConsulta } from "utils/generarPDFConsulta";
-import { generarPlanNutricional } from "utils/generarPlanNutricional";
 
 const PacientePerfil = () => {
   const { id } = useParams();
@@ -30,7 +29,6 @@ const PacientePerfil = () => {
     nTiemposComida: number;
     nAlimentosFrecuentes: number;
   } | null>(null);
-  const [generandoPlan, setGenerandoPlan] = useState(false);
 
   useEffect(() => {
     const dataRaw = localStorage.getItem("historiasClinicas");
@@ -147,11 +145,10 @@ const PacientePerfil = () => {
     {
       id: "plan",
       titulo: "PLAN NUTRICIONAL",
-      descripcion: "Próximamente",
+      descripcion: "Crear o editar plan nutricional",
       icon: <MdRestaurantMenu className="h-12 w-12 text-orange-500" />,
       color: "bg-orange-50",
       ruta: `/admin/paciente/plan/${id}`,
-      deshabilitado: true,
     },
   ];
 
@@ -171,23 +168,6 @@ const PacientePerfil = () => {
               className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-red-600"
             >
               <MdPictureAsPdf className="h-4 w-4" /> Descargar PDF
-            </button>
-            <button
-              onClick={async () => {
-                setGenerandoPlan(true);
-                try {
-                  await generarPlanNutricional(id!);
-                } finally {
-                  setGenerandoPlan(false);
-                }
-              }}
-              disabled={generandoPlan}
-              className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-brand-600 disabled:opacity-70"
-            >
-              <MdPictureAsPdf className="h-4 w-4" /> Plan Nutricional
-              {generandoPlan && (
-                <span className="ml-1 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              )}
             </button>
             <h2 className="text-2xl font-bold text-navy-700 dark:text-white uppercase">
               {nombrePaciente}
@@ -218,18 +198,11 @@ const PacientePerfil = () => {
         {secciones.map((seccion) => (
           <button
             key={seccion.id}
-            onClick={() => !seccion.deshabilitado && navigate(seccion.ruta)}
-            disabled={seccion.deshabilitado}
-            className={`text-left transition-transform ${
-              seccion.deshabilitado
-                ? "cursor-not-allowed opacity-50"
-                : "hover:scale-105 active:scale-95"
-            }`}
+            onClick={() => navigate(seccion.ruta)}
+            className="text-left transition-transform hover:scale-105 active:scale-95"
           >
             <Card
-              extra={`p-6 h-full flex flex-col items-center text-center justify-center border-2 border-transparent ${
-                seccion.deshabilitado ? "" : "hover:border-brand-500"
-              } transition-all`}
+              extra="p-6 h-full flex flex-col items-center text-center justify-center border-2 border-transparent hover:border-brand-500 transition-all"
             >
               <div
                 className={`mb-4 flex h-20 w-20 items-center justify-center rounded-full ${seccion.color}`}
