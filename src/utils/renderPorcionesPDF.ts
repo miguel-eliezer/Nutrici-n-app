@@ -311,10 +311,10 @@ const BLOQUES_COMIDA: {
   { comida: "cena", label: "CENA" },
 ];
 
-const FONT_SIZE = 28;
+const FONT_SIZE = 23;
 const LEFT_COL_LEFT = 27;
-const LINE_HEIGHT = 42;
-const MAX_CHARS_LINEA_P15 = 160;
+const LINE_HEIGHT = 27;
+const MAX_CHARS_LINEA_P15 = 210;
 
 function dividirEnLineas(texto: string, maxChars: number): string[] {
   if (texto.length <= maxChars) return [texto];
@@ -353,6 +353,40 @@ function crearSpan(
     `position:absolute;left:${left}px;bottom:${bottom}px;letter-spacing:-0.24px;font-size:${FONT_SIZE}px;${boldStyle}max-width:2100px;white-space:pre-wrap;word-wrap:break-word;`
   );
   span.textContent = texto;
+  container.appendChild(span);
+}
+
+function colorGrupo(texto: string): string {
+  const t = texto.toUpperCase();
+  if (t.includes("CEREAL") || t.includes("ARROZ") || t.includes("PASTA") || t.includes("PAN") || t.includes("HARINA") || t.includes("MAIZ") || t.includes("AVENA") || t.includes("GALLETA")) return "#2E7D32";
+  if (t.includes("HOJA VERDE")) return "#388E3C";
+  if (t.includes("VERDURA")) return "#E65100";
+  if (t.includes("PROTEINA") || t.includes("PROTEÍNA")) return "#C62828";
+  if (t.includes("CARNE")) return "#C62828";
+  if (t.includes("ACEITE") || t.includes("LIPIDO") || t.includes("LÍPIDO") || t.includes("GRASA")) return "#F57F17";
+  if (t.includes("LACTEO") || t.includes("LÁCTEO") || t.includes("YOGURT") || t.includes("QUESO") || t.includes("LECHE")) return "#6A1B9A";
+  if (t.includes("FRUTA")) return "#D84315";
+  return "#3A6265";
+}
+
+function crearComposicionColoreada(
+  container: HTMLElement,
+  texto: string,
+  left: number,
+  bottom: number
+) {
+  const span = document.createElement("span");
+  span.className = "t s3g";
+  span.setAttribute("style", `position:absolute;left:${left}px;bottom:${bottom}px;font-size:${FONT_SIZE}px;max-width:2100px;white-space:pre-wrap;word-wrap:break-word;letter-spacing:-0.24px;`);
+
+  const partes = texto.split(" + ");
+  const htmlPartes = partes.map((parte, i) => {
+    const color = colorGrupo(parte);
+    const prefix = i > 0 ? " + " : "";
+    return `${prefix}<span style="color:${color}">${parte}</span>`;
+  });
+
+  span.innerHTML = htmlPartes.join("");
   container.appendChild(span);
 }
 
@@ -409,27 +443,38 @@ export function renderizarPagina15(
     "HORA: 9:00 PM",
   ];
 
-  let cursor = 1000;
+  let cursor = 920;
 
   BLOQUES_COMIDA.forEach((bloque, idx) => {
     const datos = plan.ejemplosMenu[bloque.comida];
 
-    crearSpan(container, horaTexts[idx], LEFT_COL_LEFT, cursor, "t s3g");
-    cursor -= LINE_HEIGHT + 10;
+    crearSpan(container, horaTexts[idx], LEFT_COL_LEFT, cursor, "t s3g", true);
+    cursor -= LINE_HEIGHT + 30;
 
     if (datos?.composicion) {
       const textoComp = `${bloque.label}: ${datos.composicion}`;
       const lineas = dividirEnLineas(textoComp, MAX_CHARS_LINEA_P15);
-      cursor = crearLineas(container, lineas, LEFT_COL_LEFT, cursor, "t s3g");
-      cursor -= 8;
+      lineas.forEach((linea, li) => {
+        const b = cursor - li * LINE_HEIGHT;
+        crearComposicionColoreada(container, linea, LEFT_COL_LEFT, b);
+      });
+      cursor -= lineas.length * LINE_HEIGHT + 8;
     }
 
     if (datos?.ejemplo) {
       const lineas = dividirEnLineas(`EJEMPLO: ${datos.ejemplo}`, MAX_CHARS_LINEA_P15);
-      cursor = crearLineas(container, lineas, LEFT_COL_LEFT, cursor, "t s3k");
+      lineas.forEach((linea, li) => {
+        const b = cursor - li * LINE_HEIGHT;
+        if (li === 0) {
+          crearSpan(container, linea, LEFT_COL_LEFT, b, "t s3k", true);
+        } else {
+          crearSpan(container, linea, LEFT_COL_LEFT, b, "t s3k");
+        }
+      });
+      cursor -= lineas.length * LINE_HEIGHT;
     }
 
-    cursor -= 30;
+    cursor -= 35;
   });
 
   filtrarSpansPorAversiones(page, aversiones);
