@@ -966,13 +966,21 @@ const PlanNutricional = () => {
             Variabilidad y calidad de la alimentación
           </h4>
           {modoEdicion ? (
-            <textarea
-              value={plan.pagina4.variabilidad}
-              onChange={(e) => actualizarVariabilidad(e.target.value)}
-              rows={4}
-              placeholder="Texto opcional para la sección inferior de la página 4"
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-            />
+            <>
+              <textarea
+                value={plan.pagina4.variabilidad}
+                onChange={(e) => {
+                  if (e.target.value.length <= 350) actualizarVariabilidad(e.target.value);
+                }}
+                rows={4}
+                maxLength={350}
+                placeholder="Texto opcional para la sección inferior de la página 4 (máx. 350 caracteres)"
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+              />
+              <p className="mt-1 text-right text-xs text-gray-400">
+                {plan.pagina4.variabilidad.length}/350
+              </p>
+            </>
           ) : (
             <div className="rounded-xl border border-gray-200 p-4">
               <p className="whitespace-pre-line text-sm text-navy-700 leading-relaxed">

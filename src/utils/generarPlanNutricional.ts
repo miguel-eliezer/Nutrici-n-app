@@ -264,7 +264,7 @@ function aplicarTextoAClave(
 
 
 function ajustarPosicionYOcultarVacios(
-  allPages: NodeListOf<HTMLElement>,
+  allPages: NodeListOf<HTMLElement> | HTMLElement[],
   keyedSpans: KeyedSpanInfo[],
   textos: PlanTextos
 ) {
@@ -663,19 +663,22 @@ function crearLogoCamila(): HTMLElement {
   return wrap;
 }
 
+const PUNTOS_POR_PAGINA = 10;
+
 function reemplazarPagina4ConBloqueLimpio(
   page: HTMLElement,
-  pagina4: Pagina4Plan
+  pagina4: Pagina4Plan,
+  sliceInicio?: number,
+  sliceFin?: number,
+  mostrarVariabilidad?: boolean
 ) {
   const container = page.querySelector(".text-container");
   if (!container) return;
 
-  // Limpiar el contenido original de la página 4
   while (container.firstChild) {
     container.removeChild(container.firstChild);
   }
 
-  // Tapar el área de contenido para ocultar el texto de fondo del SVG
   const cover = document.createElement("div");
   cover.style.position = "absolute";
   cover.style.left = "0";
@@ -686,10 +689,13 @@ function reemplazarPagina4ConBloqueLimpio(
   cover.style.zIndex = "2";
   container.appendChild(cover);
 
-  const puntos = (pagina4?.puntos || []).filter(
+  let puntos = (pagina4?.puntos || []).filter(
     (p) => (p.titulo || "").trim() !== ""
   );
-  const variabilidad = (pagina4?.variabilidad || "").trim();
+  if (sliceInicio !== undefined && sliceFin !== undefined) {
+    puntos = puntos.slice(sliceInicio, sliceFin);
+  }
+  const variabilidad = mostrarVariabilidad === false ? "" : (pagina4?.variabilidad || "").trim();
 
   const wrapper = document.createElement("div");
   wrapper.style.position = "absolute";
@@ -700,20 +706,29 @@ function reemplazarPagina4ConBloqueLimpio(
   wrapper.style.zIndex = "3";
   wrapper.style.whiteSpace = "normal";
 
+  // Título principal
   const titulo = document.createElement("h2");
-  titulo.style.fontSize = "49px";
-  titulo.style.fontFamily = "Lora-Regular_1hp, serif";
-  titulo.style.color = "#661393";
-  titulo.style.margin = "0 0 4px 0";
-  titulo.style.fontWeight = "normal";
+  titulo.style.fontSize = "46px";
+  titulo.style.fontFamily = "Lora-Bold_1hq, serif";
+  titulo.style.color = "#275D61";
+  titulo.style.margin = "0 0 2px 0";
   titulo.textContent = "Puntos a mejorar";
   wrapper.appendChild(titulo);
 
+  // Línea decorativa bajo el título
+  const linea = document.createElement("div");
+  linea.style.width = "80px";
+  linea.style.height = "4px";
+  linea.style.backgroundColor = "#275D61";
+  linea.style.borderRadius = "2px";
+  linea.style.margin = "0 0 6px 0";
+  wrapper.appendChild(linea);
+
   const subtitulo = document.createElement("p");
-  subtitulo.style.fontSize = "20px";
+  subtitulo.style.fontSize = "19px";
   subtitulo.style.fontFamily = "Lora-Italic_1hr, serif";
   subtitulo.style.color = "#7B7B7B";
-  subtitulo.style.margin = "0 0 24px 0";
+  subtitulo.style.margin = "0 0 22px 0";
   subtitulo.textContent = "Basado en hábitos actuales";
   wrapper.appendChild(subtitulo);
 
@@ -721,39 +736,55 @@ function reemplazarPagina4ConBloqueLimpio(
     const vacio = document.createElement("p");
     vacio.style.fontSize = "17px";
     vacio.style.fontFamily = "Lora-Regular_1hp, serif";
-    vacio.style.color = "#111";
+    vacio.style.color = "#555";
     vacio.textContent = "No se definieron puntos a mejorar.";
     wrapper.appendChild(vacio);
   } else {
-    puntos.forEach((p) => {
+    puntos.forEach((p, i) => {
       const row = document.createElement("div");
-      row.style.marginBottom = "12px";
+      row.style.display = "flex";
+      row.style.alignItems = "flex-start";
+      row.style.gap = "14px";
+      row.style.marginBottom = "18px";
       row.style.whiteSpace = "normal";
 
-      const bullet = document.createElement("span");
-      bullet.textContent = "• ";
-      bullet.style.fontSize = "16px";
-      bullet.style.fontFamily = "Lora-Bold_1hq, serif";
-      bullet.style.color = "#111";
+      const num = document.createElement("div");
+      num.style.minWidth = "28px";
+      num.style.height = "28px";
+      num.style.borderRadius = "50%";
+      num.style.backgroundColor = "#275D61";
+      num.style.display = "flex";
+      num.style.alignItems = "center";
+      num.style.justifyContent = "center";
+      num.style.color = "#fff";
+      num.style.fontSize = "14px";
+      num.style.fontFamily = "Lora-Bold_1hq, serif";
+      num.style.marginTop = "2px";
+      num.textContent = String(i + 1);
+
+      const textoCol = document.createElement("div");
+      textoCol.style.flex = "1";
 
       const titPunto = document.createElement("span");
-      titPunto.style.fontSize = "16px";
+      titPunto.style.fontSize = "18px";
       titPunto.style.fontFamily = "Lora-Bold_1hq, serif";
-      titPunto.style.color = "#111";
+      titPunto.style.color = "#1A3C3F";
       titPunto.textContent = p.titulo;
-
-      row.appendChild(bullet);
-      row.appendChild(titPunto);
+      textoCol.appendChild(titPunto);
 
       if (p.descripcion && p.descripcion.trim()) {
-        const desc = document.createElement("span");
+        const desc = document.createElement("div");
         desc.style.fontSize = "16px";
         desc.style.fontFamily = "Lora-Regular_1hp, serif";
-        desc.style.color = "#111";
-        desc.textContent = " " + p.descripcion;
-        row.appendChild(desc);
+        desc.style.color = "#444";
+        desc.style.marginTop = "3px";
+        desc.style.lineHeight = "1.45";
+        desc.textContent = p.descripcion;
+        textoCol.appendChild(desc);
       }
 
+      row.appendChild(num);
+      row.appendChild(textoCol);
       wrapper.appendChild(row);
     });
   }
@@ -763,26 +794,29 @@ function reemplazarPagina4ConBloqueLimpio(
   if (variabilidad) {
     const bottomWrapper = document.createElement("div");
     bottomWrapper.style.position = "absolute";
-    bottomWrapper.style.left = "40px";
-    bottomWrapper.style.top = "1070px";
-    bottomWrapper.style.width = "830px";
+    bottomWrapper.style.left = "45px";
+    bottomWrapper.style.top = "1050px";
+    bottomWrapper.style.width = "820px";
     bottomWrapper.style.zIndex = "3";
     bottomWrapper.style.whiteSpace = "normal";
+    bottomWrapper.style.textAlign = "center";
 
     const titBottom = document.createElement("h4");
-    titBottom.style.fontSize = "20px";
+    titBottom.style.fontSize = "22px";
     titBottom.style.fontFamily = "Lora-Bold_1hq, serif";
     titBottom.style.color = "#EDEEEE";
-    titBottom.style.margin = "0 0 8px 0";
+    titBottom.style.margin = "0 0 10px 0";
     titBottom.textContent = "Variabilidad y calidad de la alimentación";
     bottomWrapper.appendChild(titBottom);
 
     const txtBottom = document.createElement("p");
-    txtBottom.style.fontSize = "17px";
+    txtBottom.style.fontSize = "18px";
     txtBottom.style.fontFamily = "Lora-Regular_1hp, serif";
     txtBottom.style.color = "#EDEEEE";
-    txtBottom.style.lineHeight = "1.45";
-    txtBottom.style.margin = "0";
+    txtBottom.style.lineHeight = "1.5";
+    txtBottom.style.margin = "0 auto";
+    txtBottom.style.maxWidth = "760px";
+    txtBottom.style.textAlign = "center";
     txtBottom.textContent = variabilidad;
     bottomWrapper.appendChild(txtBottom);
 
@@ -833,6 +867,8 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   const parser = new DOMParser();
   const parsed = parser.parseFromString(htmlText, "text/html");
   const allPages = parsed.querySelectorAll<HTMLElement>(".page");
+  const pageTemplateHtml = allPages[3]?.outerHTML || "";
+  const pagesList: HTMLElement[] = Array.from(allPages);
 
   const containerId = "plan-nutricional-render-stage";
   let container = document.getElementById(containerId);
@@ -898,7 +934,29 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     puntos: [],
     variabilidad: "",
   };
-  if (allPages[3]) reemplazarPagina4ConBloqueLimpio(allPages[3], pagina4Data);
+  if (allPages[3]) {
+    const puntosFiltrados = (pagina4Data?.puntos || []).filter(
+      (p) => (p.titulo || "").trim() !== ""
+    );
+    reemplazarPagina4ConBloqueLimpio(allPages[3], pagina4Data, 0, Math.min(PUNTOS_POR_PAGINA, puntosFiltrados.length));
+    const paginasExtra: HTMLElement[] = [];
+    const totalPaginas = Math.ceil(puntosFiltrados.length / PUNTOS_POR_PAGINA);
+    if (totalPaginas > 1) {
+      const extraPagesContainer = document.createElement("div");
+      extraPagesContainer.innerHTML = new Array(totalPaginas - 1).fill(pageTemplateHtml).join("");
+      const extraPages = Array.from(extraPagesContainer.children) as HTMLElement[];
+      extraPages.forEach((ep, i) => {
+        const paginaIdx = i + 1;
+        const inicio = paginaIdx * PUNTOS_POR_PAGINA;
+        const fin = Math.min(inicio + PUNTOS_POR_PAGINA, puntosFiltrados.length);
+        const esUltima = paginaIdx === totalPaginas - 1;
+        reemplazarPagina4ConBloqueLimpio(ep, pagina4Data, inicio, fin, esUltima);
+        paginasExtra.push(ep);
+      });
+    }
+    const idx3 = pagesList.indexOf(allPages[3]);
+    pagesList.splice(idx3 + 1, 0, ...paginasExtra);
+  }
 
   // ── Renderizar páginas de porciones (11-15) con datos del plan y aversiones
   const planData: PlanNutricionalData = ultimoPlan || crearPlanVacio(
@@ -915,7 +973,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   // Recolectar spans con data-plan-key (con posición y capacidad original)
   const keyedSpans: KeyedSpanInfo[] = [];
 
-  allPages.forEach((page, pageIndex) => {
+  pagesList.forEach((page, pageIndex) => {
     const spans = page.querySelectorAll<HTMLSpanElement>(".text-container .t");
     spans.forEach((span) => {
       const key = span.dataset.planKey;
@@ -947,7 +1005,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   });
 
   // Ajustes visuales: bajar intro y ocultar objetivos vacíos
-  ajustarPosicionYOcultarVacios(allPages, keyedSpans, textos);
+  ajustarPosicionYOcultarVacios(pagesList, keyedSpans, textos);
 
   if (allPages[10]) renderizarPagina15(allPages[10], planData, aversiones);
 
@@ -962,7 +1020,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   const pageInfos: PageInfo[] = [];
   const batches: { el: HTMLElement; pages: PageInfo[] }[] = [];
 
-  allPages.forEach((page, pageIndex) => {
+  pagesList.forEach((page, pageIndex) => {
     const dims = getPageDims(page);
     if (!dims) return;
 

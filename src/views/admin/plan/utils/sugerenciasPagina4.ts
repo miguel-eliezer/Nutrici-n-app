@@ -406,8 +406,38 @@ export function sugerirPuntosMejorar(
     );
   }
 
+  // 26. Comer consciente
+  agregarPunto(
+    "Practicar alimentación consciente",
+    "comer sin distracciones (pantallas, trabajo), masticar lentamente y reconocer las señales de hambre y saciedad para mejorar la digestión y la relación con la comida."
+  );
+
+  // 27. Higiene de sueño
+  agregarPunto(
+    "Establecer una rutina de sueño regular",
+    "dormir al menos 7-8 horas diarias y mantener horarios consistentes, ya que el sueño insuficiente afecta el hambre, el metabolismo y la recuperación."
+  );
+
+  // 28. Supervisión médica
+  agregarPunto(
+    "Mantener controles médicos periódicos",
+    "realizar chequeos regulares de perfil lipídico, glicemia, presión arterial y función tiroidea para monitorear el impacto de los cambios en la alimentación."
+  );
+
+  // 29. Apoyo nutricional
+  agregarPunto(
+    "Seguir las indicaciones del plan nutricional",
+    "respetar las porciones sugeridas, los horarios de comida y las frecuencias recomendadas para asegurar el logro de los objetivos establecidos."
+  );
+
+  // 30. Hidratación general
+  agregarPunto(
+    "Mantener una hidratación adecuada",
+    "consumir al menos 1.5-2 litros de agua al día, aumentando en días calurosos o con actividad física, para apoyar el metabolismo y la función celular."
+  );
+
   const variabilidad =
-    "Aumentar la diversidad de alimentos dentro del plan, incorporando distintas fuentes de proteínas, carbohidratos y micronutrientes, con el objetivo de mejorar la calidad nutricional global y favorecer la adherencia a largo plazo, evitando patrones repetitivos o restrictivos. Aumentar cantidad de fibra proveniente de frutas o verduras para evitar intolerancias futuras y fortalecer microbiota intestinal.";
+    "Aumentar la diversidad de alimentos dentro del plan, incorporando distintas fuentes de proteínas, carbohidratos y micronutrientes para mejorar la calidad nutricional global y favorecer la adherencia, evitando patrones repetitivos.";
 
   return {
     puntos: puntos.length > 0 ? puntos : [{ titulo: "", descripcion: "" }],
