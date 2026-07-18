@@ -282,6 +282,31 @@ const PlanNutricional = () => {
     });
   };
 
+  const actualizarPorcentajeMacro = (
+    campo: "pctProteinas" | "pctCarbohidratos" | "pctLipidos",
+    valor: number
+  ) => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const energia = prev.pagina2.macronutrientes.energia;
+      if (!energia) return prev;
+      const calPorGram = campo === "pctLipidos" ? 9 : 4;
+      const gramos = Math.round(((energia * (valor / 100)) / calPorGram) * 10) / 10;
+      const macroCampo = campo === "pctProteinas" ? "proteinas" : campo === "pctCarbohidratos" ? "carbohidratos" : "lipidos";
+      return {
+        ...prev,
+        pagina2: {
+          ...prev.pagina2,
+          macronutrientes: {
+            ...prev.pagina2.macronutrientes,
+            [campo]: valor,
+            [macroCampo]: gramos,
+          },
+        },
+      };
+    });
+  };
+
   const actualizarDistribucion = (
     comida: Comida,
     grupo: GrupoDistribucion,
@@ -582,7 +607,7 @@ const PlanNutricional = () => {
           {/* ODIN */}
           <div>
             <label className="mb-1 block text-xs font-bold uppercase text-gray-500 dark:text-gray-400">
-              ODIN (Otros datos de interés nutricional)
+              Datos de interés nutricional
             </label>
             {modoEdicion ? (
               <textarea
@@ -628,34 +653,75 @@ const PlanNutricional = () => {
             </label>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {[
-                { label: "Energía (Kcal)", campo: "energia" as const },
-                { label: "Proteínas (g)", campo: "proteinas" as const },
-                { label: "Carbohidratos (g)", campo: "carbohidratos" as const },
-                { label: "Lípidos (g)", campo: "lipidos" as const },
+                { label: "Energía (Kcal)", campo: "energia" as const, pct: undefined },
+                { label: "Proteínas (g)", campo: "proteinas" as const, pct: "pctProteinas" as const },
+                { label: "Carbohidratos (g)", campo: "carbohidratos" as const, pct: "pctCarbohidratos" as const },
+                { label: "Lípidos (g)", campo: "lipidos" as const, pct: "pctLipidos" as const },
               ].map((m) => (
                 <div key={m.campo}>
                   <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">
                     {m.label}
                   </p>
                   {modoEdicion ? (
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      value={plan.pagina2.macronutrientes[m.campo]}
-                      onChange={(e) =>
-                        actualizarMacro(m.campo, parseFloat(e.target.value) || 0)
-                      }
-                      className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
-                    />
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={plan.pagina2.macronutrientes[m.campo]}
+                        onChange={(e) =>
+                          actualizarMacro(m.campo, parseFloat(e.target.value) || 0)
+                        }
+                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                      />
+                      {m.pct && (
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={(plan.pagina2.macronutrientes as any)[m.pct] ?? ""}
+                          onChange={(e) =>
+                            actualizarPorcentajeMacro(m.pct!, parseFloat(e.target.value) || 0)
+                          }
+                          className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                          title="Porcentaje"
+                        />
+                      )}
+                    </div>
                   ) : (
                     <p className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-semibold text-navy-700 dark:border-navy-700 dark:bg-navy-900 dark:text-white">
                       {plan.pagina2.macronutrientes[m.campo] || "—"}
+                      {m.pct && (plan.pagina2.macronutrientes as any)[m.pct] != null
+                        ? ` (${(plan.pagina2.macronutrientes as any)[m.pct]}%)`
+                        : ""}
                     </p>
                   )}
                 </div>
               ))}
             </div>
+            <p className="mt-2 text-[11px] italic text-gray-400 leading-relaxed">
+              Fórmula Mifflin-St Jeor: TMB (Tasa Metabólica Basal) = 10 × peso(kg) + 6.25 × talla(cm) − 5 × edad(años)
+              {plan.datosPaciente?.sexo?.toLowerCase() === "masculino" ? " + 5" : " − 161"}.
+              GET (Gasto Energético Total) = TMB × 1.375.{" "}
+              {(() => {
+                const p = plan.datosPaciente;
+                const a = plan.datosAntropometricos;
+                if (p && a) {
+                  const peso = Number(a.peso) || 0;
+                  const talla = Number(a.talla) || 0;
+                  const edad = parseInt(p.edad || "0", 10);
+                  if (peso && talla && edad) {
+                    const ajuste = p.sexo?.toLowerCase() === "masculino" ? 5 : -161;
+                    const bmr = 10 * peso + 6.25 * talla - 5 * edad + ajuste;
+                    const tdee = Math.round(bmr * 1.375);
+                    const imc = peso / ((talla / 100) * (talla / 100));
+                    const deficit = imc >= 25 ? 500 : 0;
+                    return `Datos: peso ${peso}kg, talla ${talla}cm, edad ${edad} años, sexo ${p.sexo?.toLowerCase() === "masculino" ? "masculino" : "femenino"}. → TMB = ${Math.round(bmr)} Kcal → GET = ${tdee} Kcal${deficit ? ` − déficit ${deficit} Kcal` : ""} = ${tdee - deficit} Kcal.`;
+                  }
+                }
+                return "";
+              })()}
+            </p>
           </div>
 
           {/* Objetivos */}

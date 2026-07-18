@@ -62,6 +62,9 @@ export interface Pagina2Plan {
     proteinas: number;
     carbohidratos: number;
     lipidos: number;
+    pctProteinas?: number;
+    pctCarbohidratos?: number;
+    pctLipidos?: number;
   };
 }
 

@@ -316,7 +316,6 @@ function reemplazarPagina2ConBloqueLimpio(
   const TEXT = "#111";
   const BORDER = "#333";
 
-  // Fondo blanco que tapa el SVG anterior
   const cover = document.createElement("div");
   cover.style.position = "absolute";
   cover.style.left = "0";
@@ -327,7 +326,6 @@ function reemplazarPagina2ConBloqueLimpio(
   cover.style.zIndex = "2";
   container.appendChild(cover);
 
-  // Wrapper del nuevo diseño
   const wrapper = document.createElement("div");
   wrapper.style.position = "absolute";
   wrapper.style.left = "0";
@@ -335,56 +333,61 @@ function reemplazarPagina2ConBloqueLimpio(
   wrapper.style.width = `${PAGE_W}px`;
   wrapper.style.height = `${PAGE_H}px`;
   wrapper.style.zIndex = "3";
-  wrapper.style.padding = "35px 70px 90px 70px";
+  wrapper.style.padding = "0 70px 0 70px";
   wrapper.style.boxSizing = "border-box";
   wrapper.style.whiteSpace = "normal";
   wrapper.style.fontFamily = "Lora-Regular_1hl, serif";
   wrapper.style.color = TEXT;
   container.appendChild(wrapper);
 
-  // Logo superior izquierdo
-  const logoTop = crearLogoCamila();
-  logoTop.style.position = "absolute";
-  logoTop.style.left = "45px";
-  logoTop.style.top = "30px";
-  wrapper.appendChild(logoTop);
+  const topLine = document.createElement("div");
+  topLine.style.width = "100%";
+  topLine.style.height = "4px";
+  topLine.style.backgroundColor = TEAL;
+  wrapper.appendChild(topLine);
 
-  // Título principal
   const titulo = document.createElement("h1");
-  titulo.style.margin = "95px 0 28px 0";
+  titulo.style.margin = "50px 0 28px 0";
   titulo.style.textAlign = "center";
-  titulo.style.fontSize = "44px";
+  titulo.style.fontSize = "38px";
   titulo.style.fontFamily = "Lora-Regular_1hg, serif";
   titulo.style.color = TEAL;
   titulo.style.fontWeight = "normal";
-  titulo.style.lineHeight = "1.12";
+  titulo.style.lineHeight = "1.15";
   titulo.style.whiteSpace = "pre-line";
+  titulo.style.letterSpacing = "1px";
   titulo.textContent = "DIAGNÓSTICO Y\nREQUERIMIENTO\nNUTRICIONAL";
   wrapper.appendChild(titulo);
 
-  // Recuadro de diagnóstico
+  const titleLine = document.createElement("div");
+  titleLine.style.width = "80px";
+  titleLine.style.height = "2px";
+  titleLine.style.backgroundColor = TEAL;
+  titleLine.style.margin = "0 auto 28px auto";
+  wrapper.appendChild(titleLine);
+
   const box = document.createElement("div");
-  box.style.border = `2px solid ${BORDER}`;
-  box.style.borderRadius = "2px";
-  box.style.padding = "18px 24px";
-  box.style.marginBottom = "32px";
+  box.style.borderLeft = `4px solid ${TEAL}`;
+  box.style.padding = "16px 20px";
+  box.style.marginBottom = "28px";
+  box.style.backgroundColor = "#f8fafb";
   box.style.fontFamily = "Lora-Regular_1hl, serif";
   box.style.color = TEXT;
 
   function boxLabel(texto: string) {
     const p = document.createElement("p");
-    p.style.margin = "0 0 5px 0";
-    p.style.fontSize = "16px";
-    p.style.fontFamily = "Lora-Regular_1hg, serif";
-    p.style.color = TEXT;
+    p.style.margin = "0 0 4px 0";
+    p.style.fontSize = "15px";
+    p.style.fontFamily = "Lora-Bold_1hm, serif";
+    p.style.color = TEAL;
     p.textContent = texto;
     return p;
   }
 
-  function boxTexto(texto: string, marginBottom = 12) {
+  function boxTexto(texto: string, marginBottom = 10) {
     const p = document.createElement("p");
     p.style.margin = `0 0 ${marginBottom}px 0`;
-    p.style.fontSize = "16px";
+    p.style.fontSize = "15px";
     p.style.lineHeight = "1.5";
     p.style.fontFamily = "Lora-Regular_1hl, serif";
     p.style.color = TEXT;
@@ -393,15 +396,15 @@ function reemplazarPagina2ConBloqueLimpio(
     return p;
   }
 
-  box.appendChild(boxLabel("Diagnóstico nutricional integrado:"));
+  box.appendChild(boxLabel("Diagnóstico nutricional integrado"));
   box.appendChild(boxTexto(pagina2.diagnosticoIntegrado || ""));
 
   if (pagina2.odin && pagina2.odin.trim() && pagina2.odin !== "—") {
-    box.appendChild(boxLabel("ODIN:"));
+    box.appendChild(boxLabel("Datos de interés nutricional"));
     box.appendChild(boxTexto(pagina2.odin));
   }
 
-  box.appendChild(boxLabel("Meta prox sesión;"));
+  box.appendChild(boxLabel("Meta próxima sesión"));
   const metaLineas = (pagina2.metaProximaSesion || "")
     .split("\n")
     .filter((l) => l.trim());
@@ -413,89 +416,113 @@ function reemplazarPagina2ConBloqueLimpio(
 
   wrapper.appendChild(box);
 
-  // Objetivos
-  const objTitulo = document.createElement("h2");
-  objTitulo.style.margin = "0 0 16px 0";
-  objTitulo.style.fontSize = "28px";
-  objTitulo.style.fontFamily = "Lora-Bold_1hm, serif";
-  objTitulo.style.color = TEAL;
-  objTitulo.style.fontWeight = "normal";
-  objTitulo.textContent = "OBJETIVOS:";
-  wrapper.appendChild(objTitulo);
+  const sep1 = document.createElement("div");
+  sep1.style.width = "100%";
+  sep1.style.height = "1px";
+  sep1.style.backgroundColor = "#e0e0e0";
+  sep1.style.marginBottom = "24px";
+  wrapper.appendChild(sep1);
 
   const objetivos = (pagina2.objetivos || []).filter(
     (o) => (o.titulo || "").trim() !== ""
   );
 
-  objetivos.forEach((obj, idx) => {
-    const titRow = document.createElement("div");
-    titRow.style.display = "flex";
-    titRow.style.margin = "0 0 4px 0";
-    titRow.style.lineHeight = "1.4";
-    const bullet = document.createElement("span");
-    bullet.style.marginRight = "6px";
-    bullet.style.fontSize = "15px";
-    bullet.style.fontFamily = "Lora-Regular_1hl, serif";
-    bullet.style.color = TEXT;
-    bullet.textContent = "•";
-    const tit = document.createElement("span");
-    tit.style.fontSize = "15px";
-    tit.style.fontFamily = "Lora-Bold_1hm, serif";
-    tit.style.color = TEXT;
-    tit.textContent = `${idx + 1}. ${obj.titulo}`;
-    titRow.appendChild(bullet);
-    titRow.appendChild(tit);
-    wrapper.appendChild(titRow);
+  if (objetivos.length > 0) {
+    const objTitulo = document.createElement("h2");
+    objTitulo.style.margin = "0 0 14px 0";
+    objTitulo.style.fontSize = "22px";
+    objTitulo.style.fontFamily = "Lora-Bold_1hm, serif";
+    objTitulo.style.color = TEAL;
+    objTitulo.style.fontWeight = "normal";
+    objTitulo.textContent = "Objetivos";
+    wrapper.appendChild(objTitulo);
 
-    const ej = (obj.ejemplo || "").trim();
-    if (ej) {
-      ej.split("\n").forEach((linea) => {
-        const limpia = linea.trim();
-        if (!limpia) return;
-        const esBullet = /^[\u2022\u2023\u25E6\u2043\-•]/.test(limpia);
-        if (esBullet) {
-          const textoBullet = limpia.replace(/^[\u2022\u2023\u25E6\u2043\-•]\s*/, "");
-          const row = document.createElement("div");
-          row.style.display = "flex";
-          row.style.margin = "0 0 3px 18px";
-          row.style.lineHeight = "1.4";
-          const b = document.createElement("span");
-          b.style.marginRight = "8px";
-          b.style.fontSize = "14px";
-          b.style.fontFamily = "Lora-Regular_1hl, serif";
-          b.textContent = "•";
-          const txt = document.createElement("span");
-          txt.style.fontSize = "14px";
-          txt.style.fontFamily = "Lora-Regular_1hl, serif";
-          txt.style.color = TEXT;
-          txt.textContent = textoBullet;
-          row.appendChild(b);
-          row.appendChild(txt);
-          wrapper.appendChild(row);
-        } else {
-          const p = document.createElement("p");
-          p.style.margin = "0 0 6px 14px";
-          p.style.fontSize = "14px";
-          p.style.fontFamily = "Lora-Regular_1hl, serif";
-          p.style.color = TEXT;
-          p.style.lineHeight = "1.4";
-          p.style.textAlign = "justify";
-          p.textContent = limpia;
-          wrapper.appendChild(p);
-        }
-      });
-    }
+    objetivos.forEach((obj, idx) => {
+      const titRow = document.createElement("div");
+      titRow.style.display = "flex";
+      titRow.style.margin = "0 0 3px 0";
+      titRow.style.lineHeight = "1.4";
 
-    // Espacio entre objetivos
-    const spacer = document.createElement("div");
-    spacer.style.height = "10px";
-    wrapper.appendChild(spacer);
-  });
+      const num = document.createElement("span");
+      num.style.display = "inline-flex";
+      num.style.alignItems = "center";
+      num.style.justifyContent = "center";
+      num.style.width = "18px";
+      num.style.height = "18px";
+      num.style.borderRadius = "50%";
+      num.style.backgroundColor = TEAL;
+      num.style.color = "#fff";
+      num.style.fontSize = "11px";
+      num.style.fontFamily = "Lora-Bold_1hm, serif";
+      num.style.marginRight = "8px";
+      num.style.flexShrink = "0";
+      num.textContent = String(idx + 1);
 
-  // Macronutrientes
+      const tit = document.createElement("span");
+      tit.style.fontSize = "15px";
+      tit.style.fontFamily = "Lora-Bold_1hm, serif";
+      tit.style.color = TEXT;
+      tit.style.paddingTop = "1px";
+      tit.textContent = obj.titulo;
+      titRow.appendChild(num);
+      titRow.appendChild(tit);
+      wrapper.appendChild(titRow);
+
+      const ej = (obj.ejemplo || "").trim();
+      if (ej) {
+        ej.split("\n").forEach((linea) => {
+          const limpia = linea.trim();
+          if (!limpia) return;
+          const esBullet = /^[\u2022\u2023\u25E6\u2043\-•]/.test(limpia);
+          if (esBullet) {
+            const textoBullet = limpia.replace(/^[\u2022\u2023\u25E6\u2043\-•]\s*/, "");
+            const row = document.createElement("div");
+            row.style.display = "flex";
+            row.style.margin = "0 0 2px 26px";
+            row.style.lineHeight = "1.4";
+            const dot = document.createElement("span");
+            dot.style.marginRight = "6px";
+            dot.style.fontSize = "12px";
+            dot.style.color = TEAL;
+            dot.textContent = "▸";
+            const txt = document.createElement("span");
+            txt.style.fontSize = "14px";
+            txt.style.fontFamily = "Lora-Regular_1hl, serif";
+            txt.style.color = "#444";
+            txt.textContent = textoBullet;
+            row.appendChild(dot);
+            row.appendChild(txt);
+            wrapper.appendChild(row);
+          } else {
+            const p = document.createElement("p");
+            p.style.margin = "0 0 4px 26px";
+            p.style.fontSize = "14px";
+            p.style.fontFamily = "Lora-Regular_1hl, serif";
+            p.style.color = "#444";
+            p.style.lineHeight = "1.4";
+            p.style.textAlign = "justify";
+            p.textContent = limpia;
+            wrapper.appendChild(p);
+          }
+        });
+      }
+
+      const spacer = document.createElement("div");
+      spacer.style.height = "8px";
+      wrapper.appendChild(spacer);
+    });
+
+    const sep2 = document.createElement("div");
+    sep2.style.width = "100%";
+    sep2.style.height = "1px";
+    sep2.style.backgroundColor = "#e0e0e0";
+    sep2.style.marginBottom = "24px";
+    wrapper.appendChild(sep2);
+  }
+
   const macroTitulo = document.createElement("h2");
-  macroTitulo.style.margin = "24px 0 16px 0";
-  macroTitulo.style.fontSize = "28px";
+  macroTitulo.style.margin = "0 0 16px 0";
+  macroTitulo.style.fontSize = "22px";
   macroTitulo.style.fontFamily = "Lora-Bold_1hm, serif";
   macroTitulo.style.color = TEAL;
   macroTitulo.style.fontWeight = "normal";
@@ -510,99 +537,84 @@ function reemplazarPagina2ConBloqueLimpio(
   };
   const macroItems = [
     { valor: macros.energia, unidad: "Kcal", label: "Energía" },
-    { valor: macros.proteinas, unidad: "gr", label: "Proteínas" },
-    { valor: macros.carbohidratos, unidad: "gr", label: "Carbohidratos" },
-    { valor: macros.lipidos, unidad: "gr", label: "Lípidos" },
+    { valor: macros.proteinas, unidad: "g", label: "Proteínas" },
+    { valor: macros.carbohidratos, unidad: "g", label: "Carbohidratos" },
+    { valor: macros.lipidos, unidad: "g", label: "Lípidos" },
   ];
 
-  const macroRow = document.createElement("div");
-  macroRow.style.display = "flex";
-  macroRow.style.justifyContent = "center";
-  macroRow.style.gap = "24px";
-  macroRow.style.marginBottom = "20px";
-
+  const macroTable = document.createElement("table");
+  macroTable.style.width = "100%";
+  macroTable.style.borderCollapse = "collapse";
+  macroTable.style.marginBottom = "18px";
+  const macroHead = document.createElement("thead");
+  const headRow = document.createElement("tr");
   macroItems.forEach((m) => {
-    const col = document.createElement("div");
-    col.style.display = "flex";
-    col.style.flexDirection = "column";
-    col.style.alignItems = "center";
+    const th = document.createElement("th");
+    th.style.padding = "8px 12px";
+    th.style.textAlign = "center";
+    th.style.fontSize = "12px";
+    th.style.fontFamily = "Lora-Bold_1hm, serif";
+    th.style.color = "#fff";
+    th.style.backgroundColor = TEAL;
+    th.style.border = `1px solid ${TEAL}`;
+    th.textContent = m.label;
+    headRow.appendChild(th);
+  });
+  macroHead.appendChild(headRow);
+  macroTable.appendChild(macroHead);
 
-    const circulo = document.createElement("div");
-    Object.assign(circulo.style, {
-      width: "85px",
-      height: "85px",
-      borderRadius: "50%",
-      backgroundColor: PURPLE,
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-      color: "#fff",
-      textAlign: "center",
-      fontFamily: "Lora-Bold_1hm, serif",
-    });
-
-    const valEl = document.createElement("span");
-    valEl.style.fontSize = "19px";
-    valEl.style.fontWeight = "bold";
-    valEl.textContent = Number(m.valor).toLocaleString("es-ES", {
+  const macroBody = document.createElement("tbody");
+  const bodyRow = document.createElement("tr");
+  macroItems.forEach((m) => {
+    const td = document.createElement("td");
+    td.style.padding = "10px 12px";
+    td.style.textAlign = "center";
+    td.style.fontSize = "20px";
+    td.style.fontFamily = "Lora-Bold_1hm, serif";
+    td.style.color = TEXT;
+    td.style.border = `1px solid #e0e0e0`;
+    td.textContent = Number(m.valor).toLocaleString("es-ES", {
       minimumFractionDigits: m.unidad === "Kcal" ? 0 : 2,
       maximumFractionDigits: m.unidad === "Kcal" ? 0 : 2,
     });
-    circulo.appendChild(valEl);
-
-    const unidEl = document.createElement("span");
-    unidEl.style.fontSize = "10px";
-    unidEl.textContent = m.unidad;
-    circulo.appendChild(unidEl);
-    col.appendChild(circulo);
-
-    const lbl = document.createElement("span");
-    lbl.style.marginTop = "6px";
-    lbl.style.fontSize = "11px";
-    lbl.style.color = TEXT;
-    lbl.style.fontFamily = "Lora-Regular_1hl, serif";
-    lbl.textContent = m.label;
-    col.appendChild(lbl);
-
-    macroRow.appendChild(col);
+    bodyRow.appendChild(td);
   });
-  wrapper.appendChild(macroRow);
+  macroBody.appendChild(bodyRow);
 
-  // Nota explicativa de la fórmula
+  const unitRow = document.createElement("tr");
+  macroItems.forEach((m) => {
+    const td = document.createElement("td");
+    td.style.padding = "4px 12px 8px 12px";
+    td.style.textAlign = "center";
+    td.style.fontSize = "11px";
+    td.style.fontFamily = "Lora-Regular_1hl, serif";
+    td.style.color = "#666";
+    td.style.border = `1px solid #e0e0e0`;
+    td.textContent = m.unidad;
+    unitRow.appendChild(td);
+  });
+  macroBody.appendChild(unitRow);
+
+  macroTable.appendChild(macroBody);
+  wrapper.appendChild(macroTable);
+
+  const pctP = pagina2.macronutrientes.pctProteinas ?? 25;
+  const pctC = pagina2.macronutrientes.pctCarbohidratos ?? 50;
+  const pctL = pagina2.macronutrientes.pctLipidos ?? 25;
   const notaFormula = document.createElement("p");
-  notaFormula.style.margin = "8px 0 0 0";
+  notaFormula.style.margin = "0";
+  notaFormula.style.padding = "10px 14px";
   notaFormula.style.fontSize = "11px";
   notaFormula.style.fontFamily = "Lora-Italic_1hh, serif";
-  notaFormula.style.color = "#666";
+  notaFormula.style.color = "#777";
   notaFormula.style.textAlign = "center";
   notaFormula.style.lineHeight = "1.4";
+  notaFormula.style.borderTop = "1px solid #e8e8e8";
   notaFormula.textContent =
-    "Valores calculados automáticamente mediante la ecuación de Mifflin-St Jeor " +
-    "(factor de actividad 1.375) y distribución del 25% proteínas, 50% carbohidratos y 25% lípidos.";
+    `Energía calculada según peso, talla, edad y sexo del paciente (fórmula de Mifflin-St Jeor ` +
+    `con factor de actividad 1.375). Si hay sobrepeso, se resta un déficit de 500 Kcal. ` +
+    `La distribución es ${pctP}% proteínas, ${pctC}% carbohidratos y ${pctL}% lípidos.`;
   wrapper.appendChild(notaFormula);
-
-  // Logo inferior derecho
-  const logoBottom = crearLogoCamila();
-  logoBottom.style.position = "absolute";
-  logoBottom.style.right = "45px";
-  logoBottom.style.bottom = "75px";
-  wrapper.appendChild(logoBottom);
-
-  // Onda inferior
-  const wave = document.createElement("div");
-  wave.style.position = "absolute";
-  wave.style.left = "0";
-  wave.style.bottom = "0";
-  wave.style.width = `${PAGE_W}px`;
-  wave.style.height = "75px";
-  wave.style.overflow = "hidden";
-  wave.innerHTML =
-    '<svg viewBox="0 0 909 75" width="909" height="75" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
-    `<path d="M0,75 C200,25 450,65 909,35 L909,75 Z" fill="${TEAL}" opacity="0.2"/>` +
-    `<path d="M0,75 C280,45 600,60 909,50 L909,75 Z" fill="${TEAL}"/>` +
-    "</svg>";
-  wrapper.appendChild(wave);
 }
 
 function crearLogoCamila(): HTMLElement {
@@ -871,9 +883,9 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   const defaultPagina2 = pagina2PorDefecto(pacBase, antBase);
   const existingPagina2 = ultimoPlan?.pagina2;
   const pagina2Data: Pagina2Plan = {
-    diagnosticoIntegrado: defaultPagina2.diagnosticoIntegrado,
-    odin: defaultPagina2.odin,
-    metaProximaSesion: defaultPagina2.metaProximaSesion,
+    diagnosticoIntegrado: existingPagina2?.diagnosticoIntegrado || defaultPagina2.diagnosticoIntegrado,
+    odin: existingPagina2?.odin && existingPagina2.odin !== "—" ? existingPagina2.odin : defaultPagina2.odin,
+    metaProximaSesion: existingPagina2?.metaProximaSesion || defaultPagina2.metaProximaSesion,
     objetivos:
       existingPagina2?.objetivos?.length
         ? existingPagina2.objetivos

@@ -195,7 +195,7 @@ export function generarMetaProximaSesion(
 export function calcularMacronutrientes(
   paciente: { edad: string; sexo: string },
   antropometria: { peso?: number | string; talla?: number | string }
-): { energia: number; proteinas: number; carbohidratos: number; lipidos: number } {
+): { energia: number; proteinas: number; carbohidratos: number; lipidos: number; pctProteinas?: number; pctCarbohidratos?: number; pctLipidos?: number } {
   const peso = Number(antropometria?.peso) || 0;
   const talla = Number(antropometria?.talla) || 0;
   const edad = parseInt(paciente?.edad || "0", 10);
@@ -214,16 +214,21 @@ export function calcularMacronutrientes(
   const deficit = imc >= 25 ? 500 : 0;
   const energia = Math.round(tdee - deficit);
 
-  // Distribución porcentual: 25% proteína, 50% carbohidratos, 25% lípidos
-  const proteinas = Math.round(((energia * 0.25) / 4) * 10) / 10;
-  const carbohidratos = Math.round(((energia * 0.5) / 4) * 10) / 10;
-  const lipidos = Math.round(((energia * 0.25) / 9) * 10) / 10;
+  const pctP = 25;
+  const pctC = 50;
+  const pctL = 25;
+  const proteinas = Math.round(((energia * (pctP / 100)) / 4) * 10) / 10;
+  const carbohidratos = Math.round(((energia * (pctC / 100)) / 4) * 10) / 10;
+  const lipidos = Math.round(((energia * (pctL / 100)) / 9) * 10) / 10;
 
   return {
     energia: Math.max(0, energia),
     proteinas: Math.max(0, proteinas),
     carbohidratos: Math.max(0, carbohidratos),
     lipidos: Math.max(0, lipidos),
+    pctProteinas: pctP,
+    pctCarbohidratos: pctC,
+    pctLipidos: pctL,
   };
 }
 
