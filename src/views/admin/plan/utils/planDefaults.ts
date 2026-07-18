@@ -723,3 +723,68 @@ export function sugerirEjemplosMenu(
 
   return resultado;
 }
+
+export function sugerirObjetivos(
+  paciente: { nombre: string; edad: string; sexo: string },
+  antropometria: { peso?: number | string; talla?: number | string; imc?: number | string; cintura?: number | string },
+  count: number
+): ObjetivoPlan[] {
+  const imc = Number(antropometria?.imc) || 0;
+  const cintura = Number(antropometria?.cintura) || 0;
+  const clasificacion = clasificarIMC(imc);
+  const riesgo = cintura ? riesgoCintura(cintura, paciente.sexo) : "";
+  const sexoTexto = textoSexo(paciente.sexo, paciente.edad);
+  const esFemenino = paciente.sexo?.toLowerCase() === "femenino";
+
+  const banco: ObjetivoPlan[] = [];
+
+  if (imc >= 25) {
+    banco.push({
+      titulo: "Reducción de peso corporal",
+      ejemplo: "Disminuir el peso corporal de forma gradual y saludable, priorizando la pérdida de grasa visceral y la preservación de masa magra mediante un plan de alimentación hipocalórico personalizado y actividad física regular.",
+    });
+  } else {
+    banco.push({
+      titulo: "Mantenimiento del peso saludable",
+      ejemplo: "Preservar el estado nutricional dentro del rango de normopeso, fomentando hábitos alimentarios equilibrados y la práctica regular de actividad física.",
+    });
+  }
+
+  banco.push({
+    titulo: "Mejorar composición corporal",
+    ejemplo: "Aumentar masa muscular y reducir porcentaje de grasa corporal mediante ajustes en la distribución de macronutrientes y ejercicio de fuerza progresivo.",
+  });
+
+  if (cintura > 0) {
+    banco.push({
+      titulo: "Reducción del perímetro de cintura",
+      ejemplo: `Disminuir el perímetro de cintura (actual: ${Math.round(cintura)} cm, ${riesgo}) a través de alimentación antiinflamatoria y control de porciones.`,
+    });
+  }
+
+  banco.push({
+    titulo: "Educación alimentaria",
+    ejemplo: `Fortalecer conocimientos sobre distribución de porciones, lectura de etiquetado nutricional y selección de alimentos saludables para fomentar la autonomía del ${sexoTexto}.`,
+  });
+
+  banco.push({
+    titulo: "Normalizar hábitos de alimentación",
+    ejemplo: "Establecer horarios de comida regulares, evitar períodos prolongados de ayuno y reducir el consumo de alimentos ultraprocesados y azúcares añadidos.",
+  });
+
+  banco.push({
+    titulo: "Mejorar calidad del sueño y manejo del estrés",
+    ejemplo: "Implementar estrategias de higiene del sueño y técnicas de manejo del estrés, ya que ambos factores impactan directamente en la regulación del apetito y el peso corporal.",
+  });
+
+  banco.push({
+    titulo: "Seguimiento de indicadores bioquímicos",
+    ejemplo: "Monitorear periódicamente perfil lipídico, glicemia, presión arterial y otros marcadores relevantes para evaluar el impacto de la intervención nutricional.",
+  });
+
+  const seleccionados: ObjetivoPlan[] = [];
+  for (let i = 0; i < count; i++) {
+    seleccionados.push(banco[i % banco.length]);
+  }
+  return seleccionados;
+}

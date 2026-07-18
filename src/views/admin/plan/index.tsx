@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
@@ -23,15 +23,17 @@ import {
   sugerirDistribucion,
   sugerirEjemplosMenu,
   formatearCantidadDistribucion,
+  sugerirObjetivos,
+  calcularMacronutrientes,
 } from "./utils/planDefaults";
 import { sugerirPuntosMejorar } from "./utils/sugerenciasPagina4";
 import { generarPlanNutricional } from "utils/generarPlanNutricional";
 import {
   MdArrowBack,
   MdSave,
-  MdPerson,
   MdWarning,
   MdRestaurantMenu,
+  MdAssignment,
   MdAdd,
   MdDelete,
   MdEdit,
@@ -80,6 +82,7 @@ const PlanNutricional = () => {
   const [modoEdicion, setModoEdicion] = useState(false);
   const [guardadoExito, setGuardadoExito] = useState(false);
   const [generandoPDF, setGenerandoPDF] = useState(false);
+  const esPrimeraCreacion = useRef(false);
 
   const isDirty = modoEdicion && !!plan;
   const confirm = useUnsavedChanges(
@@ -111,7 +114,9 @@ const PlanNutricional = () => {
       planCargado = completarPagina2SiVacio(planCargado, paciente, antBase);
       setPlan(planCargado);
       setModoEdicion(false);
+      esPrimeraCreacion.current = false;
     } else {
+      esPrimeraCreacion.current = true;
       const planNuevo = crearPlanDesdeDatos(
         paciente.id,
         paciente.nombre,
@@ -192,29 +197,6 @@ const PlanNutricional = () => {
     });
   };
 
-  const agregarPorcion = () => {
-    setPlan((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        porciones: [
-          ...prev.porciones,
-          { id: Date.now().toString(), nombre: "Nuevo grupo", cantidad: 0 },
-        ],
-      };
-    });
-  };
-
-  const eliminarPorcion = (index: number) => {
-    setPlan((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        porciones: prev.porciones.filter((_, i) => i !== index),
-      };
-    });
-  };
-
   const actualizarObjetivo = (index: number, campo: "titulo" | "ejemplo", valor: string) => {
     setPlan((prev) => {
       if (!prev) return prev;
@@ -248,6 +230,24 @@ const PlanNutricional = () => {
         },
       };
     });
+  };
+
+  const aplicarSugerenciaObjetivos = () => {
+    if (!plan) return;
+    const sugeridos = sugerirObjetivos(paciente, plan.datosAntropometricos, plan.pagina2.objetivos.length);
+    const merged = plan.pagina2.objetivos.map((obj, i) =>
+      obj.titulo ? obj : sugeridos[i] || { titulo: "", ejemplo: "" }
+    );
+    setPlan({ ...plan, pagina2: { ...plan.pagina2, objetivos: merged } });
+  };
+
+  const aplicarSugerenciaRequerimientos = () => {
+    if (!plan) return;
+    const a = plan.datosAntropometricos;
+    if (a.peso && a.talla) {
+      const macros = calcularMacronutrientes(paciente, a);
+      setPlan({ ...plan, pagina2: { ...plan.pagina2, macronutrientes: macros } });
+    }
   };
 
   const actualizarPagina2Campo = (
@@ -391,11 +391,14 @@ const PlanNutricional = () => {
     setPlan((prev) => {
       if (!prev || !paciente) return prev;
       const sugerencias = sugerirPuntosMejorar(paciente, anamnesis);
+      const merged = prev.pagina4.puntos.map((punto, i) =>
+        punto.titulo ? punto : sugerencias.puntos[i] || { titulo: "", descripcion: "" }
+      );
       return {
         ...prev,
         pagina4: {
-          puntos: sugerencias.puntos,
-          variabilidad: sugerencias.variabilidad,
+          puntos: merged,
+          variabilidad: sugerencias.variabilidad || prev.pagina4.variabilidad,
         },
       };
     });
@@ -404,20 +407,61 @@ const PlanNutricional = () => {
   const aplicarSugerenciaDistribucion = () => {
     setPlan((prev) => {
       if (!prev) return prev;
-      return {
-        ...prev,
-        distribucion: sugerirDistribucion(prev.porciones),
-      };
+      const sugerida = sugerirDistribucion(prev.porciones);
+      const distribucion = { ...prev.distribucion };
+      comidasOrden.forEach((comida) => {
+        gruposDistribucion.forEach((grupo) => {
+          const actual = distribucion[comida]?.[grupo];
+          if (!actual || actual === "") {
+            const sugerido = sugerida[comida]?.[grupo];
+            if (sugerido !== undefined && sugerido !== "") {
+              if (!distribucion[comida]) distribucion[comida] = {};
+              (distribucion[comida] as any)[grupo] = sugerido;
+            }
+          }
+        });
+      });
+      return { ...prev, distribucion };
     });
   };
 
   const aplicarSugerenciaEjemplosMenu = () => {
     setPlan((prev) => {
       if (!prev) return prev;
-      return {
-        ...prev,
-        ejemplosMenu: sugerirEjemplosMenu(prev.distribucion, anamnesis?.aversiones),
-      };
+      const sugeridos = sugerirEjemplosMenu(prev.distribucion, anamnesis?.aversiones);
+
+      const horasAnamnesis: Record<string, string> = {};
+      if (anamnesis?.recordatorio24h) {
+        const mapa: Record<string, string> = {
+          desayuno: "desayuno",
+          "merienda am": "meriendaAM",
+          "merienda de la mañana": "meriendaAM",
+          almuerzo: "almuerzo",
+          lunch: "almuerzo",
+          "merienda pm": "meriendaPM",
+          "merienda de la tarde": "meriendaPM",
+          cena: "cena",
+        };
+        anamnesis.recordatorio24h.forEach((t: any) => {
+          const key = mapa[(t.nombre || "").toLowerCase().trim()];
+          if (key && t.hora) {
+            horasAnamnesis[key] = inputToHora(t.hora);
+          }
+        });
+      }
+
+      const ejemplosMenu = { ...prev.ejemplosMenu };
+      comidasOrden.forEach((comida) => {
+        if (!ejemplosMenu[comida]) ejemplosMenu[comida] = { composicion: "", ejemplo: "", hora: "" };
+        const actual = ejemplosMenu[comida];
+        const sugerido = sugeridos[comida];
+        if (sugerido) {
+          if (!actual.composicion) actual.composicion = sugerido.composicion || "";
+          if (!actual.ejemplo) actual.ejemplo = sugerido.ejemplo || "";
+        }
+        if (horasAnamnesis[comida]) actual.hora = horasAnamnesis[comida];
+      });
+      return { ...prev, ejemplosMenu };
     });
   };
 
@@ -441,21 +485,34 @@ const PlanNutricional = () => {
   }
 
   return (
-    <div className="flex w-full flex-col gap-5 p-5">
-      <div className="flex items-center gap-4">
-        <button
-          onClick={() => navigate(`/admin/paciente/${id}`)}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
-        >
-          <MdArrowBack className="h-6 w-6" />
-        </button>
-        <div className="flex-1">
-          <h2 className="text-2xl font-bold text-navy-700 dark:text-white uppercase">
-            Plan Nutricional
-          </h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {paciente.nombre} · {paciente.edad} años · {paciente.sexo}
-          </p>
+    <div className="flex w-full flex-col gap-5 pl-2 md:pl-4 lg:pl-6 pr-4 md:pr-6 py-5">
+      {/* Título Principal */}
+      <div className="text-center mb-4">
+        <h1 className="text-2xl md:text-3xl font-bold text-brand-700 uppercase tracking-wide">
+          Plan Nutricional
+        </h1>
+        <p className="text-sm text-gray-500 mt-1">Camila Espinoza - Nutrición y Dietética</p>
+        <div className="w-24 h-1 bg-brand-500 mx-auto mt-3 rounded-full"></div>
+      </div>
+
+      <div className="mb-4 flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => navigate(`/admin/paciente/${id}`)}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
+          >
+            <MdArrowBack className="h-6 w-6" />
+          </button>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-bold text-navy-700">
+                {paciente.nombre}
+              </h2>
+            </div>
+            <p className="text-sm text-gray-500">
+              {paciente.edad} años · {paciente.sexo}
+            </p>
+          </div>
         </div>
         {!modoEdicion && (
           <div className="flex items-center gap-2">
@@ -480,7 +537,7 @@ const PlanNutricional = () => {
       </div>
 
       {!antropometria && (
-        <div className="flex items-start gap-3 rounded-xl bg-orange-50 p-4 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">
+        <div className="flex items-start gap-3 rounded-xl bg-orange-50 p-4 text-orange-700">
           <MdWarning className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
             <p className="font-semibold">No hay registro antropométrico</p>
@@ -497,97 +554,118 @@ const PlanNutricional = () => {
         </div>
       )}
 
-      {/* Resumen automático */}
-      <div className="grid gap-5 md:grid-cols-2">
-        <Card extra="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <MdPerson className="h-5 w-5 text-brand-500" />
-            <h3 className="text-lg font-bold text-navy-700 dark:text-white">
-              Datos del paciente
-            </h3>
-          </div>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <p className="text-gray-500">Nombre</p>
-              <p className="font-semibold">{plan.datosPaciente.nombre}</p>
+      {/* Main grid layout */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Left column */}
+        <div className="lg:col-span-1 space-y-6">
+          {/* Última antropometría */}
+          <Card extra="p-6">
+            <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
+              <MdRestaurantMenu className="text-green-500" /> Última antropometría
+            </h4>
+            <div className="space-y-3">
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">Peso</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.peso || "--"} kg</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">Talla</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.talla || "--"} cm</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">IMC</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.imc || "--"}</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">Clasificación IMC</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.clasificacionIMC || "--"}</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">Cintura</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.cintura || "--"} cm</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">% Grasa</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.grasaCorporal || "--"}%</span>
+              </div>
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">Masa magra</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.masaMagra || "--"} kg</span>
+              </div>
+              <div className="flex justify-between pb-2">
+                <span className="text-sm text-gray-500">FFMI</span>
+                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.ffmi || "--"}</span>
+              </div>
             </div>
-            <div>
-              <p className="text-gray-500">Edad</p>
-              <p className="font-semibold">{plan.datosPaciente.edad}</p>
-            </div>
-            <div>
-              <p className="text-gray-500">Sexo</p>
-              <p className="font-semibold">{plan.datosPaciente.sexo}</p>
-            </div>
-          </div>
-        </Card>
+          </Card>
 
-        <Card extra="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <MdRestaurantMenu className="h-5 w-5 text-green-500" />
-            <h3 className="text-lg font-bold text-navy-700 dark:text-white">
-              Última antropometría
-            </h3>
-          </div>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <p className="text-gray-500">Peso</p>
-              <p className="font-semibold">{plan.datosAntropometricos.peso || "--"} kg</p>
+          {/* Porciones por grupo */}
+          <Card extra="p-6">
+            <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
+              <MdRestaurantMenu className="text-brand-500" /> Porciones por grupo
+            </h4>
+            <div className="space-y-3">
+              {plan.porciones.map((porcion, index) =>
+                modoEdicion ? (
+                  <div key={porcion.id} className="flex items-center gap-3">
+                    <span className="flex-1 text-sm font-medium text-navy-700">{porcion.nombre}</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={porcion.cantidad}
+                      onChange={(e) =>
+                        actualizarPorcion(index, "cantidad", parseFloat(e.target.value) || 0)
+                      }
+                      className="w-24 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-center outline-none focus:border-brand-500"
+                    />
+                  </div>
+                ) : (
+                  <div key={porcion.id} className="flex justify-between border-b border-gray-100 pb-2">
+                    <span className="text-sm text-gray-500">{porcion.nombre}</span>
+                    <span className="text-sm font-bold text-navy-700">{porcion.cantidad}</span>
+                  </div>
+                )
+              )}
             </div>
-            <div>
-              <p className="text-gray-500">Talla</p>
-              <p className="font-semibold">{plan.datosAntropometricos.talla || "--"} cm</p>
-            </div>
-            <div>
-              <p className="text-gray-500">IMC</p>
-              <p className="font-semibold">{plan.datosAntropometricos.imc || "--"}</p>
-            </div>
-            <div>
-              <p className="text-gray-500">Clasificación IMC</p>
-              <p className="font-semibold">{plan.datosAntropometricos.clasificacionIMC || "--"}</p>
-            </div>
-            <div>
-              <p className="text-gray-500">Cintura</p>
-              <p className="font-semibold">{plan.datosAntropometricos.cintura || "--"} cm</p>
-            </div>
-            <div>
-              <p className="text-gray-500">% Grasa</p>
-              <p className="font-semibold">{plan.datosAntropometricos.grasaCorporal || "--"}%</p>
-            </div>
-            <div>
-              <p className="text-gray-500">Masa magra</p>
-              <p className="font-semibold">{plan.datosAntropometricos.masaMagra || "--"} kg</p>
-            </div>
-            <div>
-              <p className="text-gray-500">FFMI</p>
-              <p className="font-semibold">{plan.datosAntropometricos.ffmi || "--"}</p>
-            </div>
-          </div>
-        </Card>
-      </div>
+          </Card>
+        </div>
 
-      {/* Página 2 — Diagnóstico y requerimiento nutricional */}
-      <Card extra="p-5">
+        {/* Right column */}
+        <div className="lg:col-span-2 space-y-6">
+
+      {/* Diagnóstico y requerimiento nutricional */}
+      <Card extra="p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-bold text-navy-700 dark:text-white">
-            Página 2 — Diagnóstico y requerimiento nutricional
+          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdAssignment className="text-brand-500" /> Diagnóstico y requerimiento nutricional
           </h3>
           {modoEdicion && (
-            <button
-              onClick={agregarObjetivo}
-              className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
-            >
-              <MdAdd className="h-4 w-4" /> Agregar objetivo
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={agregarObjetivo}
+                className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
+              >
+                <MdAdd className="h-4 w-4" /> Agregar objetivo
+              </button>
+              {!esPrimeraCreacion.current && (
+                <button
+                  onClick={aplicarSugerenciaRequerimientos}
+                  className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+                >
+                  <MdLightbulb className="h-4 w-4" /> Sugerir requerimientos
+                </button>
+              )}
+            </div>
           )}
         </div>
 
         <div className="space-y-4">
           {/* Diagnóstico integrado */}
           <div>
-            <label className="mb-1 block text-xs font-bold uppercase text-gray-500 dark:text-gray-400">
+            <p className="mb-1 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
               Diagnóstico nutricional integrado
-            </label>
+            </p>
             {modoEdicion ? (
               <textarea
                 value={plan.pagina2.diagnosticoIntegrado}
@@ -595,20 +673,22 @@ const PlanNutricional = () => {
                   actualizarPagina2Campo("diagnosticoIntegrado", e.target.value)
                 }
                 rows={3}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
               />
             ) : (
-              <p className="whitespace-pre-line rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm text-gray-700 dark:border-navy-700 dark:bg-navy-900 dark:text-gray-300">
-                {plan.pagina2.diagnosticoIntegrado || "—"}
-              </p>
+              <div className="rounded-xl border border-gray-200 p-4">
+                <p className="text-sm text-navy-700 leading-relaxed">
+                  {plan.pagina2.diagnosticoIntegrado || "—"}
+                </p>
+              </div>
             )}
           </div>
 
           {/* ODIN */}
           <div>
-            <label className="mb-1 block text-xs font-bold uppercase text-gray-500 dark:text-gray-400">
+            <p className="mb-1 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
               Datos de interés nutricional
-            </label>
+            </p>
             {modoEdicion ? (
               <textarea
                 value={plan.pagina2.odin}
@@ -616,20 +696,22 @@ const PlanNutricional = () => {
                   actualizarPagina2Campo("odin", e.target.value)
                 }
                 rows={2}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
               />
             ) : (
-              <p className="whitespace-pre-line rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm text-gray-700 dark:border-navy-700 dark:bg-navy-900 dark:text-gray-300">
-                {plan.pagina2.odin || "—"}
-              </p>
+              <div className="rounded-xl border border-gray-200 p-4">
+                <p className="text-sm text-navy-700 leading-relaxed">
+                  {plan.pagina2.odin || "—"}
+                </p>
+              </div>
             )}
           </div>
 
           {/* Meta próxima sesión */}
           <div>
-            <label className="mb-1 block text-xs font-bold uppercase text-gray-500 dark:text-gray-400">
+            <p className="mb-1 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
               Meta próxima sesión
-            </label>
+            </p>
             {modoEdicion ? (
               <textarea
                 value={plan.pagina2.metaProximaSesion}
@@ -637,20 +719,22 @@ const PlanNutricional = () => {
                   actualizarPagina2Campo("metaProximaSesion", e.target.value)
                 }
                 rows={2}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
               />
             ) : (
-              <p className="whitespace-pre-line rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm text-gray-700 dark:border-navy-700 dark:bg-navy-900 dark:text-gray-300">
-                {plan.pagina2.metaProximaSesion || "—"}
-              </p>
+              <div className="rounded-xl border border-gray-200 p-4">
+                <p className="whitespace-pre-line text-sm text-navy-700 leading-relaxed">
+                  {plan.pagina2.metaProximaSesion || "—"}
+                </p>
+              </div>
             )}
           </div>
 
           {/* Macronutrientes */}
           <div>
-            <label className="mb-2 block text-xs font-bold uppercase text-gray-500 dark:text-gray-400">
+            <p className="mb-2 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
               Requerimiento calórico y macronutrientes
-            </label>
+            </p>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {[
                 { label: "Energía (Kcal)", campo: "energia" as const, pct: undefined },
@@ -659,7 +743,7 @@ const PlanNutricional = () => {
                 { label: "Lípidos (g)", campo: "lipidos" as const, pct: "pctLipidos" as const },
               ].map((m) => (
                 <div key={m.campo}>
-                  <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mb-1 text-xs text-gray-500">
                     {m.label}
                   </p>
                   {modoEdicion ? (
@@ -672,7 +756,7 @@ const PlanNutricional = () => {
                         onChange={(e) =>
                           actualizarMacro(m.campo, parseFloat(e.target.value) || 0)
                         }
-                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                       />
                       {m.pct && (
                         <input
@@ -683,13 +767,13 @@ const PlanNutricional = () => {
                           onChange={(e) =>
                             actualizarPorcentajeMacro(m.pct!, parseFloat(e.target.value) || 0)
                           }
-                          className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                          className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500"
                           title="Porcentaje"
                         />
                       )}
                     </div>
                   ) : (
-                    <p className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-semibold text-navy-700 dark:border-navy-700 dark:bg-navy-900 dark:text-white">
+                    <p className="rounded-xl border border-gray-200 p-3 text-sm font-semibold text-navy-700">
                       {plan.pagina2.macronutrientes[m.campo] || "—"}
                       {m.pct && (plan.pagina2.macronutrientes as any)[m.pct] != null
                         ? ` (${(plan.pagina2.macronutrientes as any)[m.pct]}%)`
@@ -726,19 +810,29 @@ const PlanNutricional = () => {
 
           {/* Objetivos */}
           <div className="pt-2">
-            <h4 className="mb-3 text-sm font-bold uppercase text-gray-500 dark:text-gray-400">
-              Objetivos
-            </h4>
+            <div className="mb-3 flex items-center justify-between">
+              <h4 className="text-sm font-bold text-navy-700">
+                Objetivos
+              </h4>
+              {modoEdicion && !esPrimeraCreacion.current && (
+                <button
+                  onClick={aplicarSugerenciaObjetivos}
+                  className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+                >
+                  <MdLightbulb className="h-4 w-4" /> Sugerir objetivos
+                </button>
+              )}
+            </div>
             <div className="space-y-4">
               {plan.pagina2.objetivos.map((obj, index) => (
                 <div
                   key={index}
-                  className="rounded-xl border border-gray-100 p-4 dark:border-navy-700"
+                  className="rounded-xl border border-gray-200 p-4"
                 >
                   {modoEdicion ? (
                     <>
                       <div className="mb-2 flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-navy-700 dark:text-white">
+                        <h4 className="text-sm font-bold text-navy-700">
                           Objetivo {index + 1}
                         </h4>
                         <button
@@ -755,7 +849,7 @@ const PlanNutricional = () => {
                         }
                         rows={2}
                         placeholder="Título del objetivo"
-                        className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                        className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500"
                       />
                       <textarea
                         value={obj.ejemplo}
@@ -764,16 +858,16 @@ const PlanNutricional = () => {
                         }
                         rows={3}
                         placeholder="Descripción. Puedes usar viñetas al inicio de cada línea (• o -) para mostrar subpuntos."
-                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                       />
                     </>
                   ) : (
                     <>
-                      <h4 className="text-sm font-bold text-navy-700 dark:text-white">
+                      <h4 className="text-sm font-bold text-navy-700">
                         {index + 1}. {obj.titulo || "—"}
                       </h4>
                       {obj.ejemplo && (
-                        <p className="mt-1 whitespace-pre-line text-sm text-gray-700 dark:text-gray-300">
+                        <p className="mt-1 whitespace-pre-line text-sm text-gray-600 leading-relaxed">
                           {obj.ejemplo}
                         </p>
                       )}
@@ -787,10 +881,10 @@ const PlanNutricional = () => {
       </Card>
 
       {/* Puntos a mejorar */}
-      <Card extra="p-5">
+      <Card extra="p-6">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="text-lg font-bold text-navy-700 dark:text-white">
-            Página 4 — Puntos a mejorar
+          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdAssignment className="text-brand-500" /> Puntos a mejorar
           </h3>
           {modoEdicion && (
             <div className="flex flex-wrap items-center gap-2">
@@ -814,12 +908,12 @@ const PlanNutricional = () => {
           {plan.pagina4.puntos.map((punto, index) => (
             <div
               key={index}
-              className="rounded-xl border border-gray-100 p-4 dark:border-navy-700"
+              className="rounded-xl border border-gray-200 p-4"
             >
               {modoEdicion ? (
                 <>
                   <div className="mb-2 flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-navy-700 dark:text-white">
+                    <h4 className="text-sm font-bold text-navy-700">
                       Punto {index + 1}
                     </h4>
                     <button
@@ -836,7 +930,7 @@ const PlanNutricional = () => {
                     }
                     rows={2}
                     placeholder="Título del punto (aparece en negrita)"
-                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500"
                   />
                   <textarea
                     value={punto.descripcion}
@@ -845,19 +939,19 @@ const PlanNutricional = () => {
                     }
                     rows={2}
                     placeholder="Descripción o recomendación"
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                   />
                 </>
               ) : (
                 <>
-                  <h4 className="text-sm font-bold text-navy-700 dark:text-white">
+                  <h4 className="text-sm font-bold text-navy-700">
                     Punto {index + 1}
                   </h4>
-                  <p className="text-sm text-gray-700 dark:text-gray-300">
-                    {punto.titulo ? `• ${punto.titulo}` : "—"}
+                  <p className="text-sm text-gray-600 leading-relaxed mt-1">
+                    {punto.titulo || "—"}
                   </p>
                   {punto.descripcion && (
-                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    <p className="mt-1 text-sm text-gray-500 leading-relaxed">
                       {punto.descripcion}
                     </p>
                   )}
@@ -868,7 +962,7 @@ const PlanNutricional = () => {
         </div>
 
         <div className="mt-5">
-          <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">
+          <h4 className="mb-2 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
             Variabilidad y calidad de la alimentación
           </h4>
           {modoEdicion ? (
@@ -877,80 +971,23 @@ const PlanNutricional = () => {
               onChange={(e) => actualizarVariabilidad(e.target.value)}
               rows={4}
               placeholder="Texto opcional para la sección inferior de la página 4"
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
             />
           ) : (
-            <p className="whitespace-pre-line text-sm text-gray-700 dark:text-gray-300">
-              {plan.pagina4.variabilidad || "—"}
-            </p>
-          )}
-        </div>
-      </Card>
-
-      {/* Porciones por grupo */}
-      <Card extra="p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-bold text-navy-700 dark:text-white">
-            Porciones por grupo
-          </h3>
-          {modoEdicion && (
-            <button
-              onClick={agregarPorcion}
-              className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
-            >
-              <MdAdd className="h-4 w-4" /> Agregar grupo
-            </button>
-          )}
-        </div>
-        <div className="space-y-3">
-          {plan.porciones.map((porcion, index) => (
-            <div key={porcion.id} className="flex items-center gap-3">
-              {modoEdicion ? (
-                <>
-                  <input
-                    type="text"
-                    value={porcion.nombre}
-                    onChange={(e) => actualizarPorcion(index, "nombre", e.target.value)}
-                    className="flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
-                    placeholder="Nombre del grupo"
-                  />
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    value={porcion.cantidad}
-                    onChange={(e) =>
-                      actualizarPorcion(index, "cantidad", parseFloat(e.target.value) || 0)
-                    }
-                    className="w-24 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
-                  />
-                  <button
-                    onClick={() => eliminarPorcion(index)}
-                    className="flex h-9 w-9 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50"
-                  >
-                    <MdDelete className="h-5 w-5" />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span className="flex-1 text-sm font-medium text-navy-700 dark:text-white">
-                    {porcion.nombre}
-                  </span>
-                  <span className="w-24 text-sm text-gray-600 dark:text-gray-300">
-                    {porcion.cantidad}
-                  </span>
-                </>
-              )}
+            <div className="rounded-xl border border-gray-200 p-4">
+              <p className="whitespace-pre-line text-sm text-navy-700 leading-relaxed">
+                {plan.pagina4.variabilidad || "—"}
+              </p>
             </div>
-          ))}
+          )}
         </div>
       </Card>
 
       {/* Distribución por tiempo de comida */}
-      <Card extra="p-5">
+      <Card extra="p-6">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="text-lg font-bold text-navy-700 dark:text-white">
-            Distribución por tiempo de comida
+          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdRestaurantMenu className="text-brand-500" /> Distribución por tiempo de comida
           </h3>
           {modoEdicion && (
             <button
@@ -964,10 +1001,10 @@ const PlanNutricional = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-brand-50 text-navy-700 dark:bg-navy-800 dark:text-white">
-                <th className="px-3 py-2 text-left">Grupo</th>
+              <tr className="bg-brand-500 text-white text-xs uppercase tracking-wide">
+                <th className="px-3 py-2.5 text-left font-bold">Grupo</th>
                 {comidasOrden.map((comida) => (
-                  <th key={comida} className="px-3 py-2 text-center">
+                  <th key={comida} className="px-3 py-2.5 text-center font-bold">
                     {nombresComida[comida]}
                   </th>
                 ))}
@@ -975,8 +1012,8 @@ const PlanNutricional = () => {
             </thead>
             <tbody>
               {gruposDistribucion.map((grupo) => (
-                <tr key={grupo} className="border-b border-gray-100 dark:border-navy-700">
-                  <td className="px-3 py-2 font-medium text-navy-700 dark:text-white">
+                <tr key={grupo} className="border-b border-gray-100">
+                  <td className="px-3 py-2.5 font-semibold text-navy-700 text-sm">
                     {nombresGrupoDistribucion[grupo]}
                   </td>
                   {comidasOrden.map((comida) => (
@@ -995,10 +1032,10 @@ const PlanNutricional = () => {
                               ? "Ej: 0.5"
                               : "Ej: 1"
                           }
-                          className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                          className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center outline-none focus:border-brand-500"
                         />
                       ) : (
-                        <span className="text-gray-700 dark:text-gray-300">
+                        <span className="font-semibold text-navy-700">
                           {formatearCantidadDistribucion(plan.distribucion[comida]?.[grupo]) || "—"}
                         </span>
                       )}
@@ -1012,24 +1049,24 @@ const PlanNutricional = () => {
       </Card>
 
       {/* Ejemplos de menú */}
-      <Card extra="p-5">
+      <Card extra="p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-bold text-navy-700 dark:text-white">
-            Ejemplos de menú
+          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdRestaurantMenu className="text-brand-500" /> Ejemplos de menú
           </h3>
           {modoEdicion && (
             <button
               onClick={aplicarSugerenciaEjemplosMenu}
-              className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600"
+              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
             >
-              Sugerir menú
+              <MdLightbulb className="h-4 w-4" /> Sugerir menú
             </button>
           )}
         </div>
         <div className="space-y-4">
           {comidasOrden.map((comida) => (
             <div key={comida}>
-              <h4 className="mb-1 text-sm font-bold text-brand-600 dark:text-brand-400">
+              <h4 className="mb-1 text-sm font-bold text-brand-600">
                 {nombresComida[comida]}
               </h4>
               <div className="mb-2 flex items-center gap-2">
@@ -1041,10 +1078,10 @@ const PlanNutricional = () => {
                     onChange={(e) =>
                       actualizarEjemploMenu(comida, "hora", inputToHora(e.target.value))
                     }
-                    className="w-36 rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                    className="w-36 rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm outline-none focus:border-brand-500"
                   />
                 ) : (
-                  <span className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                  <span className="text-sm font-medium text-navy-700">
                     {plan.ejemplosMenu[comida]?.hora || "—"}
                   </span>
                 )}
@@ -1058,7 +1095,7 @@ const PlanNutricional = () => {
                       actualizarEjemploMenu(comida, "composicion", e.target.value)
                     }
                     placeholder="Composición: 1 porción de cereales + 1 porción de proteína..."
-                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                   />
                   <textarea
                     value={plan.ejemplosMenu[comida]?.ejemplo || ""}
@@ -1067,23 +1104,29 @@ const PlanNutricional = () => {
                     }
                     placeholder="Ejemplo concreto: 1 arepa + 2 huevos + 1 taza de espinaca..."
                     rows={2}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                   />
                 </>
               ) : (
                 <>
-                  <p className="text-sm text-navy-700 dark:text-white">
-                    {plan.ejemplosMenu[comida]?.composicion || "—"}
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-gray-300">
-                    {plan.ejemplosMenu[comida]?.ejemplo || "—"}
-                  </p>
+                  <div className="rounded-xl border border-gray-200 p-3 mb-2">
+                    <p className="text-sm text-navy-700 leading-relaxed">
+                      {plan.ejemplosMenu[comida]?.composicion || "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-gray-200 p-3">
+                    <p className="text-sm text-navy-700 leading-relaxed">
+                      {plan.ejemplosMenu[comida]?.ejemplo || "—"}
+                    </p>
+                  </div>
                 </>
               )}
             </div>
           ))}
         </div>
       </Card>
+      </div>
+      </div>
 
       {modoEdicion && (
         <div className="flex items-center justify-end gap-3">
