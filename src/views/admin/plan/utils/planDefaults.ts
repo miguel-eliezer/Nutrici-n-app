@@ -198,10 +198,10 @@ export function calcularMacronutrientes(
 ): { energia: number; proteinas: number; carbohidratos: number; lipidos: number; pctProteinas?: number; pctCarbohidratos?: number; pctLipidos?: number } {
   const peso = Number(antropometria?.peso) || 0;
   const talla = Number(antropometria?.talla) || 0;
-  const edad = parseInt(paciente?.edad || "0", 10);
+  const edad = parseInt(paciente?.edad || "0", 10) || 30;
   const sexo = (paciente?.sexo || "").toLowerCase();
 
-  if (!peso || !talla || !edad) {
+  if (!peso || !talla) {
     return { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 };
   }
 
@@ -787,4 +787,114 @@ export function sugerirObjetivos(
     seleccionados.push(banco[i % banco.length]);
   }
   return seleccionados;
+}
+
+export function sugerirPorciones(
+  paciente: { edad: string; sexo: string },
+  antropometria: { peso?: number | string; talla?: number | string; imc?: number | string; cintura?: number | string },
+  macros?: { energia: number; proteinas: number; carbohidratos: number; lipidos: number }
+): PorcionGrupo[] {
+  // Calcular macros si no se proporcionan
+  let proteinas = macros?.proteinas || 0;
+  let carbohidratos = macros?.carbohidratos || 0;
+  let lipidos = macros?.lipidos || 0;
+  let energia = macros?.energia || 0;
+
+  if (!proteinas || !carbohidratos || !lipidos) {
+    const calc = calcularMacronutrientes(paciente, antropometria);
+    proteinas = calc.proteinas;
+    carbohidratos = calc.carbohidratos;
+    lipidos = calc.lipidos;
+    energia = calc.energia;
+  }
+
+  // Ajustes según antropometría
+  const imc = Number(antropometria?.imc) || 0;
+  const cintura = Number(antropometria?.cintura) || 0;
+  const sexo = (paciente?.sexo || "").toLowerCase();
+
+  // Sobrepeso/obesidad: más verduras, menos cereales
+  const tieneSobrepeso = imc >= 25;
+  const tieneObesidad = imc >= 30;
+  const cinturaElevada = sexo === "femenino" ? cintura >= 88 : cintura >= 102;
+
+  // Rendimiento por porción (g de cada macronutriente)
+  const R = {
+    cereales: { carb: 15, prot: 2, fat: 0.5 },
+    verduras_color: { carb: 5, prot: 1, fat: 0 },
+    verduras_hoja: { carb: 3, prot: 2, fat: 0 },
+    frutas: { carb: 15, prot: 0, fat: 0 },
+    carnes_bg: { carb: 0, prot: 7, fat: 2 },
+    carnes_ag: { carb: 0, prot: 7, fat: 10 },
+    legumbres: { carb: 20, prot: 9, fat: 1 },
+    lacteos_bg: { carb: 5, prot: 4, fat: 1 },
+    lacteos_mg: { carb: 5, prot: 4, fat: 4 },
+    lacteos_ag: { carb: 5, prot: 3, fat: 8 },
+    lipidos: { carb: 0, prot: 0, fat: 5 },
+    aceites: { carb: 0, prot: 0, fat: 5 },
+    azucar: { carb: 5, prot: 0, fat: 0 },
+  };
+
+  // 1. Porciones fijas ajustadas por antropometría
+  const fijas: Record<string, number> = {
+    azucar: 0,
+    verduras_color: tieneSobrepeso ? 4 : 3,
+    verduras_hoja: tieneSobrepeso ? 3 : 2,
+    frutas: tieneObesidad ? 2 : 3,
+  };
+
+  let carbAcum = fijas.verduras_color * R.verduras_color.carb
+    + fijas.verduras_hoja * R.verduras_hoja.carb
+    + fijas.frutas * R.frutas.carb;
+  let protAcum = fijas.verduras_color * R.verduras_color.prot
+    + fijas.verduras_hoja * R.verduras_hoja.prot;
+  let fatAcum = 0;
+
+  // 2. Asignar carnes según proteína restante
+  const protRestante = proteinas - protAcum;
+  const porcCarnesBg = Math.max(0, Math.round((protRestante * 0.65) / 7));
+  const porcCarnesAgOriginal = Math.max(0, Math.round((protRestante * 0.15) / 7));
+  // Si cintura elevada, reducir carnes AG
+  const porcCarnesAg = cinturaElevada ? Math.min(porcCarnesAgOriginal, 1) : porcCarnesAgOriginal;
+  const porcLegumbres = Math.max(0, Math.min(2, Math.round((protRestante * 0.2) / 9)));
+
+  const carnesBg = Math.min(porcCarnesBg, 8);
+  const carnesAg = Math.min(porcCarnesAg, 3);
+  const legumbres = Math.min(porcLegumbres, 3);
+  const lacteosBg = energia >= 1500 ? 2 : 1;
+
+  carbAcum += legumbres * R.legumbres.carb + lacteosBg * R.lacteos_bg.carb;
+  protAcum += carnesBg * R.carnes_bg.prot + carnesAg * R.carnes_ag.prot
+    + legumbres * R.legumbres.prot + lacteosBg * R.lacteos_bg.prot;
+  fatAcum += carnesBg * R.carnes_bg.fat + carnesAg * R.carnes_ag.fat
+    + legumbres * R.legumbres.fat + lacteosBg * R.lacteos_bg.fat;
+
+  // 3. Cereales para cubrir carbohidratos restantes
+  const carbRestante = carbohidratos - carbAcum;
+  const cereales = Math.max(2, Math.round(carbRestante / R.cereales.carb));
+
+  carbAcum += cereales * R.cereales.carb;
+  protAcum += cereales * R.cereales.prot;
+  fatAcum += cereales * R.cereales.fat;
+
+  // 4. Aceites y lípidos para cubrir grasas restantes
+  const fatRestante = lipidos - fatAcum;
+  const aceites = Math.max(0.5, Math.min(4, Math.round(fatRestante / R.aceites.fat * 2) / 2));
+  const lipidosRestantes = Math.max(0, Math.round((fatRestante - aceites * R.aceites.fat) / R.lipidos.fat));
+
+  return [
+    { id: "cereales", nombre: "Cereales", cantidad: cereales },
+    { id: "verduras_color", nombre: "Verduras de color", cantidad: fijas.verduras_color },
+    { id: "verduras_hoja", nombre: "Verduras de hoja verde", cantidad: fijas.verduras_hoja },
+    { id: "frutas", nombre: "Frutas", cantidad: fijas.frutas },
+    { id: "carnes_ag", nombre: "Carnes, pescados o mariscos ALTO en grasa", cantidad: carnesAg },
+    { id: "carnes_bg", nombre: "Carnes, pescados o mariscos BAJO en grasa", cantidad: carnesBg },
+    { id: "legumbres", nombre: "Legumbres", cantidad: legumbres },
+    { id: "lacteos_ag", nombre: "Leche y derivados ALTO en grasa", cantidad: 0 },
+    { id: "lacteos_mg", nombre: "Leche y derivados MEDIO en grasa", cantidad: 0 },
+    { id: "lacteos_bg", nombre: "Leche y derivados BAJO en grasa", cantidad: lacteosBg },
+    { id: "lipidos", nombre: "Alimentos ricos en lípidos", cantidad: lipidosRestantes },
+    { id: "aceites", nombre: "Aceites", cantidad: aceites },
+    { id: "azucar", nombre: "Azúcar", cantidad: 0 },
+  ];
 }

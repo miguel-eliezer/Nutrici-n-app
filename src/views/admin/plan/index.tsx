@@ -12,7 +12,7 @@ import {
   GrupoDistribucion,
 } from "./types";
 import {
-  crearPlanDesdeDatos,
+  crearPlanVacio,
   pagina4PorDefecto,
   migrarPagina2,
   completarPagina2SiVacio,
@@ -22,6 +22,7 @@ import {
   nombresGrupoDistribucion,
   sugerirDistribucion,
   sugerirEjemplosMenu,
+  sugerirPorciones,
   formatearCantidadDistribucion,
   sugerirObjetivos,
   calcularMacronutrientes,
@@ -117,27 +118,23 @@ const PlanNutricional = () => {
       esPrimeraCreacion.current = false;
     } else {
       esPrimeraCreacion.current = true;
-      const planNuevo = crearPlanDesdeDatos(
-        paciente.id,
-        paciente.nombre,
-        paciente.edad,
-        paciente.sexo,
-        antropometria || {
-          peso: 0,
-          talla: 0,
-          imc: 0,
-          clasificacionIMC: "",
-          cintura: 0,
-          grasaCorporal: 0,
-          masaMagra: 0,
-          ffmi: 0,
-        }
-      );
-      const sugerencias = sugerirPuntosMejorar(paciente, anamnesis);
-      planNuevo.pagina4 = {
-        puntos: sugerencias.puntos,
-        variabilidad: sugerencias.variabilidad,
+      const ant = antropometria || {
+        peso: 0, talla: 0, imc: 0, clasificacionIMC: "",
+        cintura: 0, grasaCorporal: 0, masaMagra: 0, ffmi: 0,
       };
+      const planNuevo = crearPlanVacio(paciente.id, paciente.nombre, paciente.edad, paciente.sexo);
+      planNuevo.datosAntropometricos = { ...ant };
+      planNuevo.porciones = planNuevo.porciones.map((p) => ({ ...p, cantidad: 0 }));
+      planNuevo.pagina2 = {
+        diagnosticoIntegrado: "",
+        odin: "",
+        metaProximaSesion: "",
+        objetivos: [],
+        macronutrientes: ant.peso && ant.talla
+          ? calcularMacronutrientes(paciente, ant)
+          : { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 },
+      };
+      planNuevo.pagina4 = { puntos: [], variabilidad: "" };
       setPlan(planNuevo);
       setModoEdicion(true);
     }
@@ -162,6 +159,7 @@ const PlanNutricional = () => {
     setGuardadoExito(true);
     setTimeout(() => setGuardadoExito(false), 3000);
     setModoEdicion(false);
+    esPrimeraCreacion.current = false;
     confirm.skipOnce();
   };
 
@@ -234,20 +232,21 @@ const PlanNutricional = () => {
 
   const aplicarSugerenciaObjetivos = () => {
     if (!plan) return;
-    const sugeridos = sugerirObjetivos(paciente, plan.datosAntropometricos, plan.pagina2.objetivos.length);
-    const merged = plan.pagina2.objetivos.map((obj, i) =>
-      obj.titulo ? obj : sugeridos[i] || { titulo: "", ejemplo: "" }
-    );
+    const existentes = plan.pagina2.objetivos;
+    const count = existentes.length;
+    const sugeridos = sugerirObjetivos(paciente, plan.datosAntropometricos, count);
+    const merged = count > 0
+      ? existentes.map((obj, i) => obj.titulo ? obj : sugeridos[i] || { titulo: "", ejemplo: "" })
+      : sugeridos;
     setPlan({ ...plan, pagina2: { ...plan.pagina2, objetivos: merged } });
   };
 
   const aplicarSugerenciaRequerimientos = () => {
-    if (!plan) return;
-    const a = plan.datosAntropometricos;
-    if (a.peso && a.talla) {
-      const macros = calcularMacronutrientes(paciente, a);
-      setPlan({ ...plan, pagina2: { ...plan.pagina2, macronutrientes: macros } });
-    }
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const macros = calcularMacronutrientes(paciente, prev.datosAntropometricos);
+      return { ...prev, pagina2: { ...prev.pagina2, macronutrientes: macros } };
+    });
   };
 
   const actualizarPagina2Campo = (
@@ -391,9 +390,12 @@ const PlanNutricional = () => {
     setPlan((prev) => {
       if (!prev || !paciente) return prev;
       const sugerencias = sugerirPuntosMejorar(paciente, anamnesis);
-      const merged = prev.pagina4.puntos.map((punto, i) =>
-        punto.titulo ? punto : sugerencias.puntos[i] || { titulo: "", descripcion: "" }
-      );
+      const existentes = prev.pagina4.puntos;
+      const merged = existentes.length > 0
+        ? existentes.map((punto, i) =>
+            punto.titulo ? punto : sugerencias.puntos[i] || { titulo: "", descripcion: "" }
+          )
+        : sugerencias.puntos;
       return {
         ...prev,
         pagina4: {
@@ -423,6 +425,12 @@ const PlanNutricional = () => {
       });
       return { ...prev, distribucion };
     });
+  };
+
+  const aplicarSugerenciaPorciones = () => {
+    if (!plan) return;
+    const sugeridas = sugerirPorciones(paciente, plan.datosAntropometricos, plan.pagina2.macronutrientes);
+    setPlan({ ...plan, porciones: sugeridas });
   };
 
   const aplicarSugerenciaEjemplosMenu = () => {
@@ -555,55 +563,67 @@ const PlanNutricional = () => {
       )}
 
       {/* Main grid layout */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className={esPrimeraCreacion.current ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 lg:grid-cols-3"}>
         {/* Left column */}
         <div className="lg:col-span-1 space-y-6">
           {/* Última antropometría */}
-          <Card extra="p-6">
-            <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
-              <MdRestaurantMenu className="text-green-500" /> Última antropometría
-            </h4>
-            <div className="space-y-3">
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="text-sm text-gray-500">Peso</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.peso || "--"} kg</span>
+          {!esPrimeraCreacion.current && (
+            <Card extra="p-6">
+              <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
+                <MdRestaurantMenu className="text-green-500" /> Última antropometría
+              </h4>
+              <div className="space-y-3">
+                <div className="flex justify-between border-b border-gray-100 pb-2">
+                  <span className="text-sm text-gray-500">Peso</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.peso || "--"} kg</span>
+                </div>
+                <div className="flex justify-between border-b border-gray-100 pb-2">
+                  <span className="text-sm text-gray-500">Talla</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.talla || "--"} cm</span>
+                </div>
+                <div className="flex justify-between border-b border-gray-100 pb-2">
+                  <span className="text-sm text-gray-500">IMC</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.imc || "--"}</span>
+                </div>
+                <div className="flex justify-between border-b border-gray-100 pb-2">
+                  <span className="text-sm text-gray-500">Clasificación IMC</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.clasificacionIMC || "--"}</span>
+                </div>
+                <div className="flex justify-between border-b border-gray-100 pb-2">
+                  <span className="text-sm text-gray-500">Cintura</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.cintura || "--"} cm</span>
+                </div>
+                <div className="flex justify-between border-b border-gray-100 pb-2">
+                  <span className="text-sm text-gray-500">% Grasa</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.grasaCorporal || "--"}%</span>
+                </div>
+                <div className="flex justify-between border-b border-gray-100 pb-2">
+                  <span className="text-sm text-gray-500">Masa magra</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.masaMagra || "--"} kg</span>
+                </div>
+                <div className="flex justify-between pb-2">
+                  <span className="text-sm text-gray-500">FFMI</span>
+                  <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.ffmi || "--"}</span>
+                </div>
               </div>
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="text-sm text-gray-500">Talla</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.talla || "--"} cm</span>
-              </div>
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="text-sm text-gray-500">IMC</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.imc || "--"}</span>
-              </div>
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="text-sm text-gray-500">Clasificación IMC</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.clasificacionIMC || "--"}</span>
-              </div>
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="text-sm text-gray-500">Cintura</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.cintura || "--"} cm</span>
-              </div>
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="text-sm text-gray-500">% Grasa</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.grasaCorporal || "--"}%</span>
-              </div>
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="text-sm text-gray-500">Masa magra</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.masaMagra || "--"} kg</span>
-              </div>
-              <div className="flex justify-between pb-2">
-                <span className="text-sm text-gray-500">FFMI</span>
-                <span className="text-sm font-bold text-navy-700">{plan.datosAntropometricos.ffmi || "--"}</span>
-              </div>
-            </div>
-          </Card>
+            </Card>
+          )}
 
           {/* Porciones por grupo */}
           <Card extra="p-6">
-            <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
-              <MdRestaurantMenu className="text-brand-500" /> Porciones por grupo
-            </h4>
+            <div className="mb-4 flex items-center justify-between">
+              <h4 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+                <MdRestaurantMenu className="text-brand-500" /> Porciones por grupo
+              </h4>
+              {/* {modoEdicion && (
+                <button
+                  onClick={aplicarSugerenciaPorciones}
+                  className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+                >
+                  <MdLightbulb className="h-4 w-4" /> Sugerir porciones
+                </button>
+              )} */}
+            </div>
             <div className="space-y-3">
               {plan.porciones.map((porcion, index) =>
                 modoEdicion ? (
@@ -629,6 +649,19 @@ const PlanNutricional = () => {
               )}
             </div>
           </Card>
+          {/* <details className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-500">
+            <summary className="cursor-pointer text-xs font-semibold text-gray-400 hover:text-gray-600">
+              Fórmula usada para sugerir porciones
+            </summary>
+            <div className="mt-2 space-y-1 leading-relaxed">
+              <p><b>1.</b> Requerimiento energético por Mifflin-St Jeor (peso, talla, edad, sexo).</p>
+              <p><b>2.</b> Distribución: 25% proteína, 50% carbohidrato, 25% lípidos → gramos.</p>
+              <p><b>3.</b> Verduras fijas (color: 3-4, hoja: 2-3, fruta: 2-3 según IMC).</p>
+              <p><b>4.</b> Proteína restante → carnes BG (65%), carnes AG (≤1-3 según cintura), legumbres (20%), lácteos BG.</p>
+              <p><b>5.</b> Carbohidrato restante → cereales.</p>
+              <p><b>6.</b> Grasa restante → aceites + lípidos.</p>
+            </div>
+          </details> */}
         </div>
 
         {/* Right column */}
@@ -643,19 +676,11 @@ const PlanNutricional = () => {
           {modoEdicion && (
             <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={agregarObjetivo}
-                className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
+                onClick={aplicarSugerenciaRequerimientos}
+                className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
               >
-                <MdAdd className="h-4 w-4" /> Agregar objetivo
+                <MdLightbulb className="h-4 w-4" /> Sugerir requerimientos
               </button>
-              {!esPrimeraCreacion.current && (
-                <button
-                  onClick={aplicarSugerenciaRequerimientos}
-                  className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
-                >
-                  <MdLightbulb className="h-4 w-4" /> Sugerir requerimientos
-                </button>
-              )}
             </div>
           )}
         </div>
@@ -814,13 +839,21 @@ const PlanNutricional = () => {
               <h4 className="text-sm font-bold text-navy-700">
                 Objetivos
               </h4>
-              {modoEdicion && !esPrimeraCreacion.current && (
-                <button
-                  onClick={aplicarSugerenciaObjetivos}
-                  className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
-                >
-                  <MdLightbulb className="h-4 w-4" /> Sugerir objetivos
-                </button>
+              {modoEdicion && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={agregarObjetivo}
+                    className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
+                  >
+                    <MdAdd className="h-4 w-4" /> Agregar objetivo
+                  </button>
+                  <button
+                    onClick={aplicarSugerenciaObjetivos}
+                    className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+                  >
+                    <MdLightbulb className="h-4 w-4" /> Sugerir objetivos
+                  </button>
+                </div>
               )}
             </div>
             <div className="space-y-4">
