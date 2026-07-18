@@ -4,12 +4,25 @@ import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { usePlanPaciente } from "./hooks/usePlanPaciente";
-import { PlanNutricionalData, PorcionGrupo, PuntoMejorar } from "./types";
+import {
+  PlanNutricionalData,
+  PorcionGrupo,
+  PuntoMejorar,
+  Comida,
+  GrupoDistribucion,
+} from "./types";
 import {
   crearPlanDesdeDatos,
   pagina4PorDefecto,
   migrarPagina2,
   completarPagina2SiVacio,
+  comidasOrden,
+  nombresComida,
+  gruposDistribucion,
+  nombresGrupoDistribucion,
+  sugerirDistribucion,
+  sugerirEjemplosMenu,
+  formatearCantidadDistribucion,
 } from "./utils/planDefaults";
 import { sugerirPuntosMejorar } from "./utils/sugerenciasPagina4";
 import { generarPlanNutricional } from "utils/generarPlanNutricional";
@@ -141,10 +154,10 @@ const PlanNutricional = () => {
   };
 
   const imprimirPlan = async () => {
-    if (!id) return;
+    if (!id || !plan) return;
     setGenerandoPDF(true);
     try {
-      await generarPlanNutricional(id);
+      await generarPlanNutricional(id, plan);
     } finally {
       setGenerandoPDF(false);
     }
@@ -249,6 +262,40 @@ const PlanNutricional = () => {
     });
   };
 
+  const actualizarDistribucion = (
+    comida: Comida,
+    grupo: GrupoDistribucion,
+    valor: string
+  ) => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const limpio = valor.trim();
+      const distribucion = { ...prev.distribucion };
+      const comidaMap = { ...distribucion[comida] };
+      if (limpio === "") {
+        delete comidaMap[grupo];
+      } else {
+        const num = parseFloat(limpio);
+        comidaMap[grupo] = Number.isNaN(num) ? limpio : num;
+      }
+      distribucion[comida] = comidaMap;
+      return { ...prev, distribucion };
+    });
+  };
+
+  const actualizarEjemploMenu = (
+    comida: Comida,
+    campo: "composicion" | "ejemplo",
+    valor: string
+  ) => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const ejemplos = { ...prev.ejemplosMenu };
+      ejemplos[comida] = { ...ejemplos[comida], [campo]: valor };
+      return { ...prev, ejemplosMenu: ejemplos };
+    });
+  };
+
   const actualizarPunto = (
     index: number,
     campo: keyof PuntoMejorar,
@@ -305,6 +352,26 @@ const PlanNutricional = () => {
           puntos: sugerencias.puntos,
           variabilidad: sugerencias.variabilidad,
         },
+      };
+    });
+  };
+
+  const aplicarSugerenciaDistribucion = () => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        distribucion: sugerirDistribucion(prev.porciones),
+      };
+    });
+  };
+
+  const aplicarSugerenciaEjemplosMenu = () => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ejemplosMenu: sugerirEjemplosMenu(prev.distribucion, anamnesis?.aversiones),
       };
     });
   };
@@ -786,6 +853,128 @@ const PlanNutricional = () => {
                   <span className="w-24 text-sm text-gray-600 dark:text-gray-300">
                     {porcion.cantidad}
                   </span>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* Distribución por tiempo de comida */}
+      <Card extra="p-5">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="text-lg font-bold text-navy-700 dark:text-white">
+            Distribución por tiempo de comida
+          </h3>
+          {modoEdicion && (
+            <button
+              onClick={aplicarSugerenciaDistribucion}
+              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+            >
+              <MdLightbulb className="h-4 w-4" /> Sugerir distribución
+            </button>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-brand-50 text-navy-700 dark:bg-navy-800 dark:text-white">
+                <th className="px-3 py-2 text-left">Grupo</th>
+                {comidasOrden.map((comida) => (
+                  <th key={comida} className="px-3 py-2 text-center">
+                    {nombresComida[comida]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {gruposDistribucion.map((grupo) => (
+                <tr key={grupo} className="border-b border-gray-100 dark:border-navy-700">
+                  <td className="px-3 py-2 font-medium text-navy-700 dark:text-white">
+                    {nombresGrupoDistribucion[grupo]}
+                  </td>
+                  {comidasOrden.map((comida) => (
+                    <td key={`${grupo}-${comida}`} className="px-2 py-1 text-center">
+                      {modoEdicion ? (
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          value={plan.distribucion[comida]?.[grupo] ?? ""}
+                          onChange={(e) =>
+                            actualizarDistribucion(comida, grupo, e.target.value)
+                          }
+                          placeholder={
+                            grupo === "aceites"
+                              ? "Ej: 0.5"
+                              : "Ej: 1"
+                          }
+                          className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                        />
+                      ) : (
+                        <span className="text-gray-700 dark:text-gray-300">
+                          {formatearCantidadDistribucion(plan.distribucion[comida]?.[grupo]) || "—"}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Ejemplos de menú */}
+      <Card extra="p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-bold text-navy-700 dark:text-white">
+            Ejemplos de menú
+          </h3>
+          {modoEdicion && (
+            <button
+              onClick={aplicarSugerenciaEjemplosMenu}
+              className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600"
+            >
+              Sugerir menú
+            </button>
+          )}
+        </div>
+        <div className="space-y-4">
+          {comidasOrden.map((comida) => (
+            <div key={comida}>
+              <h4 className="mb-1 text-sm font-bold text-brand-600 dark:text-brand-400">
+                {nombresComida[comida]}
+              </h4>
+              {modoEdicion ? (
+                <>
+                  <input
+                    type="text"
+                    value={plan.ejemplosMenu[comida]?.composicion || ""}
+                    onChange={(e) =>
+                      actualizarEjemploMenu(comida, "composicion", e.target.value)
+                    }
+                    placeholder="Composición: 1 porción de cereales + 1 porción de proteína..."
+                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                  />
+                  <textarea
+                    value={plan.ejemplosMenu[comida]?.ejemplo || ""}
+                    onChange={(e) =>
+                      actualizarEjemploMenu(comida, "ejemplo", e.target.value)
+                    }
+                    placeholder="Ejemplo concreto: 1 arepa + 2 huevos + 1 taza de espinaca..."
+                    rows={2}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                  />
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-navy-700 dark:text-white">
+                    {plan.ejemplosMenu[comida]?.composicion || "—"}
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">
+                    {plan.ejemplosMenu[comida]?.ejemplo || "—"}
+                  </p>
                 </>
               )}
             </div>

@@ -1,8 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import jsPDF from "jspdf";
 import { toPng } from "html-to-image";
-import { Pagina2Plan, Pagina4Plan } from "views/admin/plan/types";
-import { pagina2PorDefecto } from "views/admin/plan/utils/planDefaults";
+import { Pagina2Plan, Pagina4Plan, PlanNutricionalData } from "views/admin/plan/types";
+import { pagina2PorDefecto, crearPlanVacio, comidasOrden } from "views/admin/plan/utils/planDefaults";
+import {
+  parsearAversiones,
+  renderizarPagina11,
+  renderizarPagina12,
+  renderizarPagina13,
+  renderizarPagina14,
+  renderizarPagina15,
+} from "./renderPorcionesPDF";
 import {
   buildContexto,
   aplicarReemplazosPagina3,
@@ -289,35 +297,6 @@ function ajustarPosicionYOcultarVacios(
   }
 }
 
-function crearLogoFP(): HTMLElement {
-  const wrap = document.createElement("div");
-  wrap.style.fontFamily = "Lora-Bold_1hm, serif";
-  wrap.style.color = "#8E6BBF";
-  wrap.style.lineHeight = "1";
-
-  const iniciales = document.createElement("div");
-  iniciales.style.fontSize = "46px";
-  iniciales.textContent = "FP";
-  wrap.appendChild(iniciales);
-
-  const nombre = document.createElement("div");
-  nombre.style.fontSize = "11px";
-  nombre.style.letterSpacing = "1.5px";
-  nombre.style.marginTop = "2px";
-  nombre.textContent = "FANNY PAREDES";
-  wrap.appendChild(nombre);
-
-  const sub = document.createElement("div");
-  sub.style.fontSize = "9px";
-  sub.style.letterSpacing = "1px";
-  sub.style.marginTop = "1px";
-  sub.style.fontFamily = "Lora-Regular_1hg, serif";
-  sub.textContent = "NUTRICIÓN · DIETÉTICA";
-  wrap.appendChild(sub);
-
-  return wrap;
-}
-
 function reemplazarPagina2ConBloqueLimpio(
   page: HTMLElement,
   pagina2: Pagina2Plan
@@ -325,236 +304,351 @@ function reemplazarPagina2ConBloqueLimpio(
   const container = page.querySelector(".text-container");
   if (!container) return;
 
+  // Limpiar contenido original
   while (container.firstChild) {
     container.removeChild(container.firstChild);
   }
 
+  const PAGE_W = 909;
+  const PAGE_H = 1286;
+  const TEAL = "#275D61";
+  const PURPLE = "#8E6BBF";
+  const TEXT = "#111";
+  const BORDER = "#333";
+
+  // Fondo blanco que tapa el SVG anterior
   const cover = document.createElement("div");
   cover.style.position = "absolute";
   cover.style.left = "0";
   cover.style.top = "0";
-  cover.style.width = "909px";
-  cover.style.height = "1286px";
+  cover.style.width = `${PAGE_W}px`;
+  cover.style.height = `${PAGE_H}px`;
   cover.style.backgroundColor = "#fff";
-  cover.style.zIndex = "1";
+  cover.style.zIndex = "2";
   container.appendChild(cover);
 
+  // Wrapper del nuevo diseño
   const wrapper = document.createElement("div");
   wrapper.style.position = "absolute";
   wrapper.style.left = "0";
   wrapper.style.top = "0";
-  wrapper.style.width = "909px";
-  wrapper.style.height = "1286px";
-  wrapper.style.zIndex = "2";
-  wrapper.style.fontFamily = "Lora-Regular_1hg, serif";
-  wrapper.style.color = "#111";
+  wrapper.style.width = `${PAGE_W}px`;
+  wrapper.style.height = `${PAGE_H}px`;
+  wrapper.style.zIndex = "3";
+  wrapper.style.padding = "35px 70px 90px 70px";
+  wrapper.style.boxSizing = "border-box";
+  wrapper.style.whiteSpace = "normal";
+  wrapper.style.fontFamily = "Lora-Regular_1hl, serif";
+  wrapper.style.color = TEXT;
+  container.appendChild(wrapper);
 
-  // ── Encabezado ───────────────────────────────────────────────
-  const logoHeader = crearLogoFP();
-  logoHeader.style.position = "absolute";
-  logoHeader.style.top = "30px";
-  logoHeader.style.left = "55px";
-  wrapper.appendChild(logoHeader);
+  // Logo superior izquierdo
+  const logoTop = crearLogoCamila();
+  logoTop.style.position = "absolute";
+  logoTop.style.left = "45px";
+  logoTop.style.top = "30px";
+  wrapper.appendChild(logoTop);
 
-  const tituloPrincipal = document.createElement("h1");
-  tituloPrincipal.style.position = "absolute";
-  tituloPrincipal.style.top = "28px";
-  tituloPrincipal.style.left = "240px";
-  tituloPrincipal.style.width = "614px";
-  tituloPrincipal.style.textAlign = "right";
-  tituloPrincipal.style.fontSize = "36px";
-  tituloPrincipal.style.fontFamily = "Lora-Regular_1hg, serif";
-  tituloPrincipal.style.color = "#275D61";
-  tituloPrincipal.style.margin = "0";
-  tituloPrincipal.style.lineHeight = "1.1";
-  tituloPrincipal.innerHTML = "DIAGNÓSTICO Y<br/>REQUERIMIENTO<br/>NUTRICIONAL";
-  wrapper.appendChild(tituloPrincipal);
+  // Título principal
+  const titulo = document.createElement("h1");
+  titulo.style.margin = "95px 0 28px 0";
+  titulo.style.textAlign = "center";
+  titulo.style.fontSize = "44px";
+  titulo.style.fontFamily = "Lora-Regular_1hg, serif";
+  titulo.style.color = TEAL;
+  titulo.style.fontWeight = "normal";
+  titulo.style.lineHeight = "1.12";
+  titulo.style.whiteSpace = "pre-line";
+  titulo.textContent = "DIAGNÓSTICO Y\nREQUERIMIENTO\nNUTRICIONAL";
+  wrapper.appendChild(titulo);
 
-  // ── Caja de diagnóstico ──────────────────────────────────────
-  const caja = document.createElement("div");
-  caja.style.position = "absolute";
-  caja.style.top = "170px";
-  caja.style.left = "55px";
-  caja.style.width = "799px";
-  caja.style.minHeight = "150px";
-  caja.style.maxHeight = "340px";
-  caja.style.border = "2px solid #275D61";
-  caja.style.borderRadius = "14px";
-  caja.style.padding = "24px";
-  caja.style.boxSizing = "border-box";
-  caja.style.fontSize = "15px";
-  caja.style.lineHeight = "1.55";
-  caja.style.whiteSpace = "normal";
-  caja.style.overflow = "hidden";
+  // Recuadro de diagnóstico
+  const box = document.createElement("div");
+  box.style.border = `2px solid ${BORDER}`;
+  box.style.borderRadius = "2px";
+  box.style.padding = "18px 24px";
+  box.style.marginBottom = "32px";
+  box.style.fontFamily = "Lora-Regular_1hl, serif";
+  box.style.color = TEXT;
 
-  const bloque = (titulo: string, texto: string) => {
-    const wrap = document.createElement("div");
-    wrap.style.marginBottom = "12px";
-    const t = document.createElement("p");
-    t.style.margin = "0 0 4px 0";
-    t.style.fontWeight = "bold";
-    t.textContent = titulo;
-    wrap.appendChild(t);
+  function boxLabel(texto: string) {
     const p = document.createElement("p");
-    p.style.margin = "0";
-    p.style.whiteSpace = "pre-line";
-    p.textContent = texto || "—";
-    wrap.appendChild(p);
-    return wrap;
-  };
+    p.style.margin = "0 0 5px 0";
+    p.style.fontSize = "16px";
+    p.style.fontFamily = "Lora-Regular_1hg, serif";
+    p.style.color = TEXT;
+    p.textContent = texto;
+    return p;
+  }
 
-  caja.appendChild(bloque("Diagnóstico nutricional integrado:", pagina2.diagnosticoIntegrado));
-  caja.appendChild(bloque("ODIN:", pagina2.odin));
-  caja.appendChild(bloque("Meta prox sesión:", pagina2.metaProximaSesion));
+  function boxTexto(texto: string, marginBottom = 12) {
+    const p = document.createElement("p");
+    p.style.margin = `0 0 ${marginBottom}px 0`;
+    p.style.fontSize = "16px";
+    p.style.lineHeight = "1.5";
+    p.style.fontFamily = "Lora-Regular_1hl, serif";
+    p.style.color = TEXT;
+    p.style.textAlign = "justify";
+    p.textContent = texto;
+    return p;
+  }
 
-  wrapper.appendChild(caja);
+  box.appendChild(boxLabel("Diagnóstico nutricional integrado:"));
+  box.appendChild(boxTexto(pagina2.diagnosticoIntegrado || ""));
 
-  // ── Objetivos ────────────────────────────────────────────────
+  if (pagina2.odin && pagina2.odin.trim() && pagina2.odin !== "—") {
+    box.appendChild(boxLabel("ODIN:"));
+    box.appendChild(boxTexto(pagina2.odin));
+  }
+
+  box.appendChild(boxLabel("Meta prox sesión;"));
+  const metaLineas = (pagina2.metaProximaSesion || "")
+    .split("\n")
+    .filter((l) => l.trim());
+  metaLineas.forEach((linea, i) => {
+    box.appendChild(
+      boxTexto(linea.trim(), i === metaLineas.length - 1 ? 0 : 6)
+    );
+  });
+
+  wrapper.appendChild(box);
+
+  // Objetivos
   const objTitulo = document.createElement("h2");
-  objTitulo.style.position = "absolute";
-  objTitulo.style.top = "535px";
-  objTitulo.style.left = "55px";
+  objTitulo.style.margin = "0 0 16px 0";
   objTitulo.style.fontSize = "28px";
   objTitulo.style.fontFamily = "Lora-Bold_1hm, serif";
-  objTitulo.style.color = "#275D61";
-  objTitulo.style.margin = "0";
+  objTitulo.style.color = TEAL;
+  objTitulo.style.fontWeight = "normal";
   objTitulo.textContent = "OBJETIVOS:";
   wrapper.appendChild(objTitulo);
 
-  const objetivosWrapper = document.createElement("div");
-  objetivosWrapper.style.position = "absolute";
-  objetivosWrapper.style.top = "585px";
-  objetivosWrapper.style.left = "55px";
-  objetivosWrapper.style.width = "799px";
-  objetivosWrapper.style.fontSize = "15px";
-  objetivosWrapper.style.lineHeight = "1.5";
-  objetivosWrapper.style.whiteSpace = "normal";
+  const objetivos = (pagina2.objetivos || []).filter(
+    (o) => (o.titulo || "").trim() !== ""
+  );
 
-  pagina2.objetivos.forEach((obj, idx) => {
-    const tituloLimpio = (obj.titulo || "").trim();
-    if (!tituloLimpio) return;
+  objetivos.forEach((obj, idx) => {
+    const titRow = document.createElement("div");
+    titRow.style.display = "flex";
+    titRow.style.margin = "0 0 4px 0";
+    titRow.style.lineHeight = "1.4";
+    const bullet = document.createElement("span");
+    bullet.style.marginRight = "6px";
+    bullet.style.fontSize = "15px";
+    bullet.style.fontFamily = "Lora-Regular_1hl, serif";
+    bullet.style.color = TEXT;
+    bullet.textContent = "•";
+    const tit = document.createElement("span");
+    tit.style.fontSize = "15px";
+    tit.style.fontFamily = "Lora-Bold_1hm, serif";
+    tit.style.color = TEXT;
+    tit.textContent = `${idx + 1}. ${obj.titulo}`;
+    titRow.appendChild(bullet);
+    titRow.appendChild(tit);
+    wrapper.appendChild(titRow);
 
-    const bloqueObj = document.createElement("div");
-    bloqueObj.style.marginBottom = "12px";
-
-    const tit = document.createElement("p");
-    tit.style.margin = "0 0 4px 0";
-    tit.style.fontWeight = "bold";
-    tit.textContent = `• ${idx + 1}. ${tituloLimpio}`;
-    bloqueObj.appendChild(tit);
-
-    if (obj.ejemplo && obj.ejemplo.trim()) {
-      const lineas = obj.ejemplo.split("\n");
-      lineas.forEach((linea) => {
-        const ln = linea.trim();
-        if (!ln) return;
-        const esBullet = /^[•\-*]/.test(ln);
-        const p = document.createElement("p");
-        p.style.margin = "0 0 3px 0";
-        p.style.paddingLeft = esBullet ? "22px" : "14px";
-        p.style.textIndent = esBullet ? "-12px" : "0";
-        p.style.fontWeight = esBullet ? "bold" : "normal";
-        p.textContent = ln;
-        bloqueObj.appendChild(p);
+    const ej = (obj.ejemplo || "").trim();
+    if (ej) {
+      ej.split("\n").forEach((linea) => {
+        const limpia = linea.trim();
+        if (!limpia) return;
+        const esBullet = /^[\u2022\u2023\u25E6\u2043\-•]/.test(limpia);
+        if (esBullet) {
+          const textoBullet = limpia.replace(/^[\u2022\u2023\u25E6\u2043\-•]\s*/, "");
+          const row = document.createElement("div");
+          row.style.display = "flex";
+          row.style.margin = "0 0 3px 18px";
+          row.style.lineHeight = "1.4";
+          const b = document.createElement("span");
+          b.style.marginRight = "8px";
+          b.style.fontSize = "14px";
+          b.style.fontFamily = "Lora-Regular_1hl, serif";
+          b.textContent = "•";
+          const txt = document.createElement("span");
+          txt.style.fontSize = "14px";
+          txt.style.fontFamily = "Lora-Regular_1hl, serif";
+          txt.style.color = TEXT;
+          txt.textContent = textoBullet;
+          row.appendChild(b);
+          row.appendChild(txt);
+          wrapper.appendChild(row);
+        } else {
+          const p = document.createElement("p");
+          p.style.margin = "0 0 6px 14px";
+          p.style.fontSize = "14px";
+          p.style.fontFamily = "Lora-Regular_1hl, serif";
+          p.style.color = TEXT;
+          p.style.lineHeight = "1.4";
+          p.style.textAlign = "justify";
+          p.textContent = limpia;
+          wrapper.appendChild(p);
+        }
       });
     }
 
-    objetivosWrapper.appendChild(bloqueObj);
+    // Espacio entre objetivos
+    const spacer = document.createElement("div");
+    spacer.style.height = "10px";
+    wrapper.appendChild(spacer);
   });
 
-  wrapper.appendChild(objetivosWrapper);
+  // Macronutrientes
+  const macroTitulo = document.createElement("h2");
+  macroTitulo.style.margin = "24px 0 16px 0";
+  macroTitulo.style.fontSize = "28px";
+  macroTitulo.style.fontFamily = "Lora-Bold_1hm, serif";
+  macroTitulo.style.color = TEAL;
+  macroTitulo.style.fontWeight = "normal";
+  macroTitulo.textContent = "Macronutrientes";
+  wrapper.appendChild(macroTitulo);
 
-  // ── Círculos de macronutrientes ──────────────────────────────
   const macros = pagina2.macronutrientes || {
     energia: 0,
     proteinas: 0,
     carbohidratos: 0,
     lipidos: 0,
   };
-
-  const itemsMacro = [
+  const macroItems = [
     { valor: macros.energia, unidad: "Kcal", label: "Energía" },
     { valor: macros.proteinas, unidad: "gr", label: "Proteínas" },
     { valor: macros.carbohidratos, unidad: "gr", label: "Carbohidratos" },
     { valor: macros.lipidos, unidad: "gr", label: "Lípidos" },
   ];
 
-  const macroWrapper = document.createElement("div");
-  macroWrapper.style.position = "absolute";
-  macroWrapper.style.bottom = "200px";
-  macroWrapper.style.left = "55px";
-  macroWrapper.style.display = "flex";
-  macroWrapper.style.gap = "22px";
+  const macroRow = document.createElement("div");
+  macroRow.style.display = "flex";
+  macroRow.style.justifyContent = "center";
+  macroRow.style.gap = "24px";
+  macroRow.style.marginBottom = "20px";
 
-  itemsMacro.forEach((m) => {
+  macroItems.forEach((m) => {
     const col = document.createElement("div");
     col.style.display = "flex";
     col.style.flexDirection = "column";
     col.style.alignItems = "center";
 
     const circulo = document.createElement("div");
-    circulo.style.width = "105px";
-    circulo.style.height = "105px";
-    circulo.style.borderRadius = "50%";
-    circulo.style.backgroundColor = "#8E6BBF";
-    circulo.style.display = "flex";
-    circulo.style.flexDirection = "column";
-    circulo.style.alignItems = "center";
-    circulo.style.justifyContent = "center";
-    circulo.style.color = "#fff";
-    circulo.style.textAlign = "center";
-    circulo.style.fontFamily = "Lora-Regular_1hg, serif";
-
-    const val = document.createElement("span");
-    val.style.fontSize = "22px";
-    val.style.fontWeight = "bold";
-    val.textContent = Number(m.valor).toLocaleString("es-ES", {
-      minimumFractionDigits: m.unidad === "Kcal" ? 0 : 1,
-      maximumFractionDigits: m.unidad === "Kcal" ? 0 : 1,
+    Object.assign(circulo.style, {
+      width: "85px",
+      height: "85px",
+      borderRadius: "50%",
+      backgroundColor: PURPLE,
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      color: "#fff",
+      textAlign: "center",
+      fontFamily: "Lora-Bold_1hm, serif",
     });
-    circulo.appendChild(val);
 
-    const unidad = document.createElement("span");
-    unidad.style.fontSize = "13px";
-    unidad.textContent = m.unidad;
-    circulo.appendChild(unidad);
+    const valEl = document.createElement("span");
+    valEl.style.fontSize = "19px";
+    valEl.style.fontWeight = "bold";
+    valEl.textContent = Number(m.valor).toLocaleString("es-ES", {
+      minimumFractionDigits: m.unidad === "Kcal" ? 0 : 2,
+      maximumFractionDigits: m.unidad === "Kcal" ? 0 : 2,
+    });
+    circulo.appendChild(valEl);
 
+    const unidEl = document.createElement("span");
+    unidEl.style.fontSize = "10px";
+    unidEl.textContent = m.unidad;
+    circulo.appendChild(unidEl);
     col.appendChild(circulo);
 
-    const label = document.createElement("span");
-    label.style.marginTop = "6px";
-    label.style.fontSize = "13px";
-    label.style.color = "#111";
-    label.style.fontFamily = "Lora-Regular_1hg, serif";
-    label.textContent = m.label;
-    col.appendChild(label);
+    const lbl = document.createElement("span");
+    lbl.style.marginTop = "6px";
+    lbl.style.fontSize = "11px";
+    lbl.style.color = TEXT;
+    lbl.style.fontFamily = "Lora-Regular_1hl, serif";
+    lbl.textContent = m.label;
+    col.appendChild(lbl);
 
-    macroWrapper.appendChild(col);
+    macroRow.appendChild(col);
   });
+  wrapper.appendChild(macroRow);
 
-  wrapper.appendChild(macroWrapper);
+  // Nota explicativa de la fórmula
+  const notaFormula = document.createElement("p");
+  notaFormula.style.margin = "8px 0 0 0";
+  notaFormula.style.fontSize = "11px";
+  notaFormula.style.fontFamily = "Lora-Italic_1hh, serif";
+  notaFormula.style.color = "#666";
+  notaFormula.style.textAlign = "center";
+  notaFormula.style.lineHeight = "1.4";
+  notaFormula.textContent =
+    "Valores calculados automáticamente mediante la ecuación de Mifflin-St Jeor " +
+    "(factor de actividad 1.375) y distribución del 25% proteínas, 50% carbohidratos y 25% lípidos.";
+  wrapper.appendChild(notaFormula);
 
-  // ── Pie de página: onda y logo ───────────────────────────────
-  const footerWave = document.createElement("div");
-  footerWave.style.position = "absolute";
-  footerWave.style.bottom = "0";
-  footerWave.style.left = "0";
-  footerWave.style.width = "420px";
-  footerWave.style.height = "120px";
-  footerWave.style.backgroundColor = "#275D61";
-  footerWave.style.borderTopRightRadius = "100% 100%";
-  footerWave.style.zIndex = "1";
-  wrapper.appendChild(footerWave);
+  // Logo inferior derecho
+  const logoBottom = crearLogoCamila();
+  logoBottom.style.position = "absolute";
+  logoBottom.style.right = "45px";
+  logoBottom.style.bottom = "75px";
+  wrapper.appendChild(logoBottom);
 
-  const logoFooter = crearLogoFP();
-  logoFooter.style.position = "absolute";
-  logoFooter.style.bottom = "30px";
-  logoFooter.style.right = "55px";
-  logoFooter.style.transform = "scale(0.85)";
-  logoFooter.style.transformOrigin = "right bottom";
-  wrapper.appendChild(logoFooter);
+  // Onda inferior
+  const wave = document.createElement("div");
+  wave.style.position = "absolute";
+  wave.style.left = "0";
+  wave.style.bottom = "0";
+  wave.style.width = `${PAGE_W}px`;
+  wave.style.height = "75px";
+  wave.style.overflow = "hidden";
+  wave.innerHTML =
+    '<svg viewBox="0 0 909 75" width="909" height="75" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
+    `<path d="M0,75 C200,25 450,65 909,35 L909,75 Z" fill="${TEAL}" opacity="0.2"/>` +
+    `<path d="M0,75 C280,45 600,60 909,50 L909,75 Z" fill="${TEAL}"/>` +
+    "</svg>";
+  wrapper.appendChild(wave);
+}
 
-  container.appendChild(wrapper);
+function crearLogoCamila(): HTMLElement {
+  const COLOR_MORADO = "#8E6BBF";
+  const wrap = document.createElement("div");
+  wrap.style.display = "flex";
+  wrap.style.flexDirection = "column";
+  wrap.style.alignItems = "center";
+  wrap.style.fontFamily = "Lora-Bold_1hm, serif";
+  wrap.style.color = COLOR_MORADO;
+  wrap.style.lineHeight = "1";
+
+  const circulo = document.createElement("div");
+  circulo.style.width = "56px";
+  circulo.style.height = "56px";
+  circulo.style.borderRadius = "50%";
+  circulo.style.border = `2px solid ${COLOR_MORADO}`;
+  circulo.style.display = "flex";
+  circulo.style.alignItems = "center";
+  circulo.style.justifyContent = "center";
+  circulo.style.marginBottom = "4px";
+
+  const iniciales = document.createElement("span");
+  iniciales.style.fontSize = "26px";
+  iniciales.style.letterSpacing = "-1px";
+  iniciales.textContent = "FP";
+  circulo.appendChild(iniciales);
+  wrap.appendChild(circulo);
+
+  const nombre = document.createElement("div");
+  nombre.style.fontSize = "9.5px";
+  nombre.style.letterSpacing = "0.8px";
+  nombre.style.marginTop = "2px";
+  nombre.style.textTransform = "uppercase";
+  nombre.textContent = "CAMILA ESPINOZA";
+  wrap.appendChild(nombre);
+
+  const sub = document.createElement("div");
+  sub.style.fontSize = "7.5px";
+  sub.style.letterSpacing = "0.4px";
+  sub.style.marginTop = "1px";
+  sub.style.fontFamily = "Lora-Regular_1hg, serif";
+  sub.textContent = "NUTRICIÓN · DIETÉTICA";
+  wrap.appendChild(sub);
+
+  return wrap;
 }
 
 function reemplazarPagina4ConBloqueLimpio(
@@ -686,7 +780,7 @@ function reemplazarPagina4ConBloqueLimpio(
 
 const MAX_CANVAS_DIM = 14000; // margen seguro bajo el límite típico de 16384
 
-export async function generarPlanNutricional(pacienteId: string) {
+export async function generarPlanNutricional(pacienteId: string, planActual?: PlanNutricionalData) {
   const historias = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
   const paciente = Array.isArray(historias)
     ? historias.find((p: any) => String(p.id) === String(pacienteId))
@@ -706,11 +800,11 @@ export async function generarPlanNutricional(pacienteId: string) {
         )[0]
     : undefined;
 
-  const ultimoPlan = obtenerUltimoPlan(pacienteId);
+  const ultimoPlan = planActual || obtenerUltimoPlan(pacienteId);
   const ctx = buildContexto(paciente, r, paciente.proximaConsulta);
 
   // 1. Cargar HTML base
-  const res = await fetch("/Plan nutricional.html");
+  const res = await fetch("/Plan nutricional.html?v=" + Date.now());
   if (!res.ok) {
     alert("No se pudo cargar la plantilla del plan nutricional.");
     return;
@@ -794,7 +888,19 @@ export async function generarPlanNutricional(pacienteId: string) {
   };
   if (allPages[3]) reemplazarPagina4ConBloqueLimpio(allPages[3], pagina4Data);
 
-    // Recolectar spans con data-plan-key (con posición y capacidad original)
+  // ── Renderizar páginas de porciones (11-15) con datos del plan y aversiones
+  const planData: PlanNutricionalData = ultimoPlan || crearPlanVacio(
+    pacienteId,
+    paciente.nombre || "",
+    edadPaciente,
+    paciente.sexo || "masculino"
+  );
+  planData.pagina2 = pagina2Data;
+  planData.pagina4 = pagina4Data;
+
+  const aversiones = parsearAversiones(paciente.aversiones);
+
+  // Recolectar spans con data-plan-key (con posición y capacidad original)
   const keyedSpans: KeyedSpanInfo[] = [];
 
   allPages.forEach((page, pageIndex) => {
@@ -830,6 +936,9 @@ export async function generarPlanNutricional(pacienteId: string) {
 
   // Ajustes visuales: bajar intro y ocultar objetivos vacíos
   ajustarPosicionYOcultarVacios(allPages, keyedSpans, textos);
+
+  if (allPages[10]) renderizarPagina15(allPages[10], planData, aversiones);
+
   // 4. Preparar páginas en lotes verticales para renderizado rápido
   type PageInfo = {
     index: number;
@@ -848,6 +957,11 @@ export async function generarPlanNutricional(pacienteId: string) {
     const clone = page.cloneNode(true) as HTMLElement;
     clone.style.margin = "0";
     clone.style.display = "block";
+
+    if (pageIndex === 6) renderizarPagina11(clone, planData.porciones, aversiones);
+    if (pageIndex === 7) renderizarPagina12(clone, planData.porciones, aversiones);
+    if (pageIndex === 8) renderizarPagina13(clone, planData.porciones, aversiones);
+    if (pageIndex === 9) renderizarPagina14(clone, planData, aversiones);
 
     const currentBatch = batches[batches.length - 1];
     const currentHeight = currentBatch

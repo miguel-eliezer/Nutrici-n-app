@@ -3,6 +3,7 @@ import {
   PorcionGrupo,
   Comida,
   GrupoDistribucion,
+  EjemploComida,
   Pagina2Plan,
   Pagina4Plan,
   ObjetivoPlan,
@@ -377,4 +378,335 @@ export function crearPlanDesdeDatos(
       }
     ),
   };
+}
+
+// ── Sugerencia de distribución por tiempo de comida ─────────────────────────
+
+const idsPorGrupoDistribucion: Record<GrupoDistribucion, string[]> = {
+  cereales: ["cereales"],
+  verdurasColor: ["verduras_color"],
+  verdurasHoja: ["verduras_hoja"],
+  frutas: ["frutas"],
+  carnes: ["carnes_ag", "carnes_bg"],
+  lacteos: ["lacteos_ag", "lacteos_mg", "lacteos_bg"],
+  aceites: ["aceites"],
+  lipidos: ["lipidos"],
+};
+
+function encontrarCantidadPorIds(porciones: PorcionGrupo[], ids: string[]): number {
+  return ids.reduce(
+    (sum, id) => sum + (porciones.find((p) => p.id === id)?.cantidad || 0),
+    0
+  );
+}
+
+export function formatearFraccion(valor: number): string {
+  if (Number.isInteger(valor)) return String(valor);
+  return valor.toFixed(1);
+}
+
+function formatearDistribucion(valor: number, sufijo?: string): string | number {
+  if (valor <= 0) return "";
+  if (Number.isInteger(valor) && !sufijo) return valor;
+  const base = formatearFraccion(valor);
+  return sufijo ? `${base} ${sufijo}` : base;
+}
+
+export function formatearCantidadDistribucion(valor: number | string | undefined): string {
+  if (valor === undefined || valor === null || valor === "") return "";
+  const num = typeof valor === "number" ? valor : parseFloat(String(valor));
+  if (Number.isNaN(num) || num <= 0) return "";
+  if (Number.isInteger(num)) return String(num);
+  return num.toFixed(1);
+}
+
+function distribuirCantidad(
+  total: number,
+  porcentajes: Record<Comida, number>
+): Record<Comida, number> {
+  const valores: Record<Comida, number> = { desayuno: 0, meriendaAM: 0, almuerzo: 0, meriendaPM: 0, cena: 0 };
+  if (total <= 0) return valores;
+
+  comidasOrden.forEach((comida) => {
+    valores[comida] = total * porcentajes[comida];
+  });
+
+  const redondeados: Record<Comida, number> = { desayuno: 0, meriendaAM: 0, almuerzo: 0, meriendaPM: 0, cena: 0 };
+  comidasOrden.forEach((comida) => {
+    redondeados[comida] = Math.round(valores[comida] * 2) / 2;
+  });
+
+  // Ajustar la diferencia por redondeo en la comida con mayor valor
+  let diferencia = Math.round((total - comidasOrden.reduce((sum, c) => sum + redondeados[c], 0)) * 2) / 2;
+  const maxComida = comidasOrden.reduce((max, c) => (redondeados[c] > redondeados[max] ? c : max));
+  while (Math.abs(diferencia) >= 0.5 && redondeados[maxComida] + diferencia >= 0) {
+    const delta = diferencia > 0 ? 0.5 : -0.5;
+    redondeados[maxComida] += delta;
+    diferencia = Math.round((diferencia - delta) * 2) / 2;
+  }
+
+  return redondeados;
+}
+
+const porcentajesDistribucion: Record<GrupoDistribucion, Record<Comida, number>> = {
+  cereales: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0.17, cena: 0.33 },
+  verdurasColor: { desayuno: 0, meriendaAM: 0, almuerzo: 0.34, meriendaPM: 0.33, cena: 0.33 },
+  verdurasHoja: { desayuno: 0.34, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0, cena: 0.33 },
+  frutas: { desayuno: 0.25, meriendaAM: 0.25, almuerzo: 0, meriendaPM: 0.25, cena: 0.25 },
+  carnes: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.50, meriendaPM: 0.17, cena: 0.17 },
+  lacteos: { desayuno: 0, meriendaAM: 0.50, almuerzo: 0, meriendaPM: 0.50, cena: 0 },
+  aceites: { desayuno: 0, meriendaAM: 0, almuerzo: 1, meriendaPM: 0, cena: 0 },
+  lipidos: { desayuno: 0, meriendaAM: 0, almuerzo: 0, meriendaPM: 0, cena: 1 },
+};
+
+export function sugerirDistribucion(
+  porciones: PorcionGrupo[]
+): Record<Comida, Partial<Record<GrupoDistribucion, number | string>>> {
+  const dist: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>> = {
+    desayuno: {},
+    meriendaAM: {},
+    almuerzo: {},
+    meriendaPM: {},
+    cena: {},
+  };
+
+  (Object.keys(porcentajesDistribucion) as GrupoDistribucion[]).forEach((grupo) => {
+    const total = encontrarCantidadPorIds(porciones, idsPorGrupoDistribucion[grupo]);
+    const distribuido = distribuirCantidad(total, porcentajesDistribucion[grupo]);
+    comidasOrden.forEach((comida) => {
+      const valor = distribuido[comida];
+      if (valor > 0) {
+        dist[comida][grupo] = formatearDistribucion(valor);
+      }
+    });
+  });
+
+  return dist;
+}
+
+// ── Sugerencia de ejemplos de menú ─────────────────────────────────────────
+
+const nombresGrupoPDF: Record<GrupoDistribucion, string> = {
+  cereales: "CEREALES",
+  verdurasColor: "VERDURAS DE COLOR",
+  verdurasHoja: "VERDURAS DE HOJA VERDE",
+  frutas: "FRUTA",
+  carnes: "CARNE",
+  lacteos: "LÁCTEOS",
+  aceites: "ACEITE",
+  lipidos: "ALIMENTOS RICOS EN LÍPIDOS",
+};
+
+const ejemplosAlimentos: Record<GrupoDistribucion, string[]> = {
+  cereales: [
+    "1 arepa mediana",
+    "¾ taza de arroz cocido",
+    "1 taza de quinoa cocida",
+    "¾ taza de pasta cocida",
+    "1 papa cocida",
+    "1 taza de yuca sancochada",
+    "½ plátano maduro",
+    "2 rebanadas de pan de sándwich",
+    "1 taza de cornflakes",
+    "1 taza de avena",
+    "1 rueda de casabe",
+    "4 galletas María",
+    "1 taza de arvejas cocidas",
+    "1 taza de cereal de avena aros",
+    "½ taza de cereal siluet original",
+  ],
+  verdurasColor: [
+    "1 tomate",
+    "½ taza de zanahoria cruda",
+    "½ taza de berenjena cocida",
+    "¾ taza de cebolla",
+    "1 taza de brócoli cocido",
+    "1 taza de coliflor cocido",
+    "1 taza de champiñones",
+    "5 espárragos",
+  ],
+  verdurasHoja: [
+    "1 taza de espinaca",
+    "1 taza de lechuga",
+    "1 taza de repollo",
+    "1 taza de acelga",
+    "½ taza de calabacín",
+    "½ taza de pimentón",
+  ],
+  frutas: [
+    "1 manzana",
+    "1 mango pequeño",
+    "2 mandarinas",
+    "1 taza de fresas",
+    "1 pera",
+    "1 guayaba",
+    "1 naranja",
+    "½ cambur",
+    "1 durazno",
+    "1 taza de piña",
+    "½ taza de moras",
+  ],
+  carnes: [
+    "45gr de pechuga de pollo sin piel",
+    "70gr de jamón de pavo",
+    "60gr de robalo o merluza",
+    "55gr de atún al agua",
+    "60gr de camarones",
+    "4 claras de huevo",
+    "50gr de carne molida magra",
+    "55gr de solomo",
+    "55gr de chocozuela",
+    "60gr de muslo de pollo con piel",
+    "55gr de costilla de cerdo",
+    "55gr de carne de res semi-magra",
+    "55gr de chuleta de cerdo",
+    "2 huevos",
+  ],
+  lacteos: [
+    "1 taza de leche descremada",
+    "¾ taza de yogurt descremado",
+    "¼ taza de queso ricotta descremado",
+    "1 rebanada de queso tipo paisa",
+    "¼ taza de requesón bajo en grasa",
+    "1 taza de leche entera",
+    "¾ taza de yogurt entero",
+    "1 trozo pequeño de queso llanero",
+    "1 rebanada de queso amarillo",
+    "2 cucharadas de queso crema",
+    "1 cucharada de queso parmesano",
+  ],
+  aceites: [
+    "1 cucharada de aceite de oliva",
+    "1 cucharada de aceite de soya",
+    "1 cucharada de linaza molida",
+    "1 cucharada de semillas de chía",
+    "2 cucharadas de mantequilla",
+  ],
+  lipidos: [
+    "10 frutos secos (almendras/nueces)",
+    "1 cucharada de mantequilla de maní",
+    "1 lámina de tocineta",
+  ],
+};
+
+const ordenEjemploPorGrupo: GrupoDistribucion[] = [
+  "cereales",
+  "verdurasHoja",
+  "verdurasColor",
+  "carnes",
+  "aceites",
+  "frutas",
+  "lacteos",
+  "lipidos",
+];
+
+function construirComposicion(
+  dist: Partial<Record<GrupoDistribucion, number | string>>
+): string {
+  const partes: string[] = [];
+
+  ordenEjemploPorGrupo.forEach((grupo) => {
+    const valor = dist[grupo];
+    if (valor === undefined || valor === null) return;
+
+    const num = typeof valor === "number" ? valor : parseFloat(String(valor));
+    if (isNaN(num) || num <= 0) return;
+
+    const nombreGrupo = nombresGrupoPDF[grupo];
+    const cantidad = formatearFraccion(num);
+    const esPlural = num > 1;
+    const palabraPorcion = esPlural ? "PORCIONES" : "PORCIÓN";
+
+    partes.push(`${cantidad} ${palabraPorcion} DE ${nombreGrupo}`);
+  });
+
+  return partes.join(" + ");
+}
+
+function normalizarAversion(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function parsearAversiones(aversionesRaw?: string): string[] {
+  if (!aversionesRaw || aversionesRaw.trim() === "") return [];
+  if (/ninguna en particular/i.test(aversionesRaw)) return [];
+  return aversionesRaw
+    .split(/[,;]/g)
+    .map((a) => a.trim())
+    .filter((a) => a.length > 0 && !/ninguna en particular/i.test(a));
+}
+
+function filtrarPorAversiones(opciones: string[], aversiones: string[]): string[] {
+  if (aversiones.length === 0) return opciones;
+  return opciones.filter((ejemplo) => {
+    const ejNorm = normalizarAversion(ejemplo);
+    return !aversiones.some((av) => {
+      const avNorm = normalizarAversion(av);
+      return ejNorm.includes(avNorm);
+    });
+  });
+}
+
+function construirEjemplo(
+  dist: Partial<Record<GrupoDistribucion, number | string>>,
+  aversionesRaw?: string
+): string {
+  const partes: string[] = [];
+  const aversiones = parsearAversiones(aversionesRaw);
+
+  ordenEjemploPorGrupo.forEach((grupo) => {
+    const valor = dist[grupo];
+    if (valor === undefined || valor === null) return;
+
+    const num = typeof valor === "number" ? valor : parseFloat(String(valor));
+    if (isNaN(num) || num <= 0) return;
+
+    const opcionesFiltradas = filtrarPorAversiones(ejemplosAlimentos[grupo], aversiones);
+    if (!opcionesFiltradas || opcionesFiltradas.length === 0) return;
+
+    const idx = Math.floor(Math.random() * opcionesFiltradas.length);
+    const ejemplo = opcionesFiltradas[idx];
+
+    if (num === 0.5) {
+      partes.push(`½ de ${ejemplo.replace(/^\d+\s*(taza|rebanada|cda|cdas?|cdtas?)\s*/i, (m) => m)}`);
+    } else if (num === 1) {
+      partes.push(ejemplo);
+    } else {
+      const idx2 = (idx + 1) % opcionesFiltradas.length;
+      partes.push(ejemplo);
+      partes.push(opcionesFiltradas[idx2]);
+    }
+  });
+
+  return partes.join(" + ");
+}
+
+export function sugerirEjemplosMenu(
+  distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>,
+  aversionesRaw?: string
+): Record<Comida, EjemploComida> {
+  const resultado: Record<Comida, EjemploComida> = {
+    desayuno: { composicion: "", ejemplo: "" },
+    meriendaAM: { composicion: "", ejemplo: "" },
+    almuerzo: { composicion: "", ejemplo: "" },
+    meriendaPM: { composicion: "", ejemplo: "" },
+    cena: { composicion: "", ejemplo: "" },
+  };
+
+  comidasOrden.forEach((comida) => {
+    const distComida = distribucion[comida] || {};
+    const tieneDatos = Object.values(distComida).some(
+      (v) => v !== undefined && v !== null && v !== ""
+    );
+
+    if (!tieneDatos) return;
+
+    resultado[comida].composicion = construirComposicion(distComida);
+    resultado[comida].ejemplo = construirEjemplo(distComida, aversionesRaw);
+  });
+
+  return resultado;
 }
