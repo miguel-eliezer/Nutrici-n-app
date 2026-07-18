@@ -335,9 +335,9 @@ export function crearPlanVacio(
       return acc;
     }, {} as Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>),
     ejemplosMenu: comidasOrden.reduce((acc, comida) => {
-      acc[comida] = { composicion: "", ejemplo: "" };
+      acc[comida] = { composicion: "", ejemplo: "", hora: "" };
       return acc;
-    }, {} as Record<Comida, { composicion: string; ejemplo: string }>),
+    }, {} as Record<Comida, { composicion: string; ejemplo: string; hora?: string }>),
     hidratacion: "",
   };
 }
@@ -684,16 +684,24 @@ function construirEjemplo(
   return partes.join(" + ");
 }
 
+const horasPorDefecto: Record<Comida, string> = {
+  desayuno: "7:30 AM",
+  meriendaAM: "9:00 AM",
+  almuerzo: "1:30 PM",
+  meriendaPM: "3:00 PM",
+  cena: "9:00 PM",
+};
+
 export function sugerirEjemplosMenu(
   distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>,
   aversionesRaw?: string
 ): Record<Comida, EjemploComida> {
   const resultado: Record<Comida, EjemploComida> = {
-    desayuno: { composicion: "", ejemplo: "" },
-    meriendaAM: { composicion: "", ejemplo: "" },
-    almuerzo: { composicion: "", ejemplo: "" },
-    meriendaPM: { composicion: "", ejemplo: "" },
-    cena: { composicion: "", ejemplo: "" },
+    desayuno: { composicion: "", ejemplo: "", hora: horasPorDefecto.desayuno },
+    meriendaAM: { composicion: "", ejemplo: "", hora: horasPorDefecto.meriendaAM },
+    almuerzo: { composicion: "", ejemplo: "", hora: horasPorDefecto.almuerzo },
+    meriendaPM: { composicion: "", ejemplo: "", hora: horasPorDefecto.meriendaPM },
+    cena: { composicion: "", ejemplo: "", hora: horasPorDefecto.cena },
   };
 
   comidasOrden.forEach((comida) => {

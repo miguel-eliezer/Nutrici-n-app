@@ -51,6 +51,26 @@ function obtenerUltimoPlan(pacienteId: string): PlanNutricionalData | undefined 
   )[0];
 }
 
+function horaToInput(hora: string): string {
+  if (!hora) return "";
+  const m = hora.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+  if (!m) return hora;
+  let h = parseInt(m[1]);
+  if (m[3].toUpperCase() === "PM" && h !== 12) h += 12;
+  if (m[3].toUpperCase() === "AM" && h === 12) h = 0;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+
+function inputToHora(val: string): string {
+  if (!val) return "";
+  const [hh, mm] = val.split(":");
+  let h = parseInt(hh);
+  const p = h >= 12 ? "PM" : "AM";
+  if (h > 12) h -= 12;
+  if (h === 0) h = 12;
+  return `${h}:${mm} ${p}`;
+}
+
 const PlanNutricional = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -285,7 +305,7 @@ const PlanNutricional = () => {
 
   const actualizarEjemploMenu = (
     comida: Comida,
-    campo: "composicion" | "ejemplo",
+    campo: "composicion" | "ejemplo" | "hora",
     valor: string
   ) => {
     setPlan((prev) => {
@@ -946,6 +966,23 @@ const PlanNutricional = () => {
               <h4 className="mb-1 text-sm font-bold text-brand-600 dark:text-brand-400">
                 {nombresComida[comida]}
               </h4>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="text-xs font-semibold text-gray-500">HORA:</span>
+                {modoEdicion ? (
+                  <input
+                    type="time"
+                    value={horaToInput(plan.ejemplosMenu[comida]?.hora || "")}
+                    onChange={(e) =>
+                      actualizarEjemploMenu(comida, "hora", inputToHora(e.target.value))
+                    }
+                    className="w-36 rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm outline-none focus:border-brand-500 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+                  />
+                ) : (
+                  <span className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                    {plan.ejemplosMenu[comida]?.hora || "—"}
+                  </span>
+                )}
+              </div>
               {modoEdicion ? (
                 <>
                   <input

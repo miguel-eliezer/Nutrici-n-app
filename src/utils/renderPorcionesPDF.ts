@@ -435,20 +435,13 @@ export function renderizarPagina15(
     container.appendChild(hidSpan);
   }
 
-  const horaTexts = [
-    "HORA: 7:30 AM",
-    "HORA: 9:00 AM",
-    "HORA: 1:30 PM",
-    "HORA: 3:00 PM",
-    "HORA: 9:00 PM",
-  ];
-
   let cursor = 920;
 
-  BLOQUES_COMIDA.forEach((bloque, idx) => {
+  BLOQUES_COMIDA.forEach((bloque) => {
     const datos = plan.ejemplosMenu[bloque.comida];
 
-    crearSpan(container, horaTexts[idx], LEFT_COL_LEFT, cursor, "t s3g", true);
+    const hora = datos?.hora || "—";
+    crearSpan(container, `HORA: ${hora}`, LEFT_COL_LEFT, cursor, "t s3g", true);
     cursor -= LINE_HEIGHT + 30;
 
     if (datos?.composicion) {

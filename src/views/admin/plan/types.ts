@@ -44,6 +44,7 @@ export type GrupoDistribucion =
 export interface EjemploComida {
   composicion: string;
   ejemplo: string;
+  hora?: string;
 }
 
 export interface ObjetivoPlan {
