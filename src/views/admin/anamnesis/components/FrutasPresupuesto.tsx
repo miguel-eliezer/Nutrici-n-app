@@ -19,9 +19,11 @@ const FrutasPresupuesto: React.FC<FrutasPresupuestoProps> = ({ data, onChange })
   const [isOpen, setIsOpen] = useState(false);
   const [tempTipos, setTempTipos] = useState<string[]>([]);
   const [vista, setVista] = useState<"tipo" | "temporada">("temporada");
+  const [busqueda, setBusqueda] = useState("");
 
   const abrirModal = () => {
     setTempTipos([...data.tipos]);
+    setBusqueda("");
     setIsOpen(true);
   };
 
@@ -96,11 +98,20 @@ const FrutasPresupuesto: React.FC<FrutasPresupuestoProps> = ({ data, onChange })
 
             {/* Body */}
             <div className="overflow-y-auto px-6 py-4" style={{ maxHeight: "52vh" }}>
+              <input
+                type="text"
+                placeholder="Buscar fruta..."
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="mb-3 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
               {vista === "tipo" ? (
                 /* Vista por tipo */
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {(Object.keys(SUBGRUPOS_FRUTA) as SubgrupoFruta[]).map((sub) => {
-                    const frutas = frutasPorSubgrupo(sub);
+                    const frutas = frutasPorSubgrupo(sub).filter((f) =>
+                      !busqueda || f.nombre.toLowerCase().includes(busqueda.toLowerCase())
+                    );
                     if (frutas.length === 0) return null;
                     const count = frutas.filter((f) => tempTipos.includes(f.id)).length;
                     return (
@@ -129,7 +140,11 @@ const FrutasPresupuesto: React.FC<FrutasPresupuestoProps> = ({ data, onChange })
                 /* Vista por temporada */
                 <div className="space-y-4">
                   {FRUTAS_POR_TEMPORADA.map((temp) => {
-                    const count = temp.frutas.filter((f) => tempTipos.includes(f.id)).length;
+                    const frutasFiltradas = temp.frutas.filter((f) =>
+                      !busqueda || f.nombre.toLowerCase().includes(busqueda.toLowerCase())
+                    );
+                    if (frutasFiltradas.length === 0) return null;
+                    const count = frutasFiltradas.filter((f) => tempTipos.includes(f.id)).length;
                     return (
                       <div key={temp.temporada} className="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-white/5 dark:bg-navy-700">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -141,12 +156,12 @@ const FrutasPresupuesto: React.FC<FrutasPresupuestoProps> = ({ data, onChange })
                           </div>
                           {count > 0 && (
                             <span className="rounded-full bg-brand-500 px-2 py-0.5 text-xs font-bold text-white">
-                              {count}/{temp.frutas.length}
+                              {count}/{frutasFiltradas.length}
                             </span>
                           )}
                         </div>
                         <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">
-                          {temp.frutas.map((f) => (
+                          {frutasFiltradas.map((f) => (
                             <label key={f.id + temp.temporada} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-white dark:hover:bg-navy-800">
                               <Checkbox checked={tempTipos.includes(f.id)} onChange={() => toggleTemp(f.id)} />
                               <span className={tempTipos.includes(f.id) ? "font-semibold text-navy-700 dark:text-white" : "text-gray-600 dark:text-gray-400"}>

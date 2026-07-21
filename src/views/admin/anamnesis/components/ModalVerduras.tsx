@@ -15,9 +15,11 @@ const ModalVerduras: React.FC<ModalVerdurasProps> = ({ seleccionadas, onChange }
   const [isOpen, setIsOpen] = useState(false);
   const [temp, setTemp] = useState<string[]>([]);
   const [vista, setVista] = useState<"tipo" | "temporada">("temporada");
+  const [busqueda, setBusqueda] = useState("");
 
   const abrirModal = () => {
     setTemp(seleccionadas ? seleccionadas.split(", ").filter(Boolean) : []);
+    setBusqueda("");
     setIsOpen(true);
   };
 
@@ -90,10 +92,19 @@ const ModalVerduras: React.FC<ModalVerdurasProps> = ({ seleccionadas, onChange }
             </div>
 
             <div className="overflow-y-auto px-6 py-4" style={{ maxHeight: "52vh" }}>
+              <input
+                type="text"
+                placeholder="Buscar verdura..."
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="mb-3 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
               {vista === "tipo" ? (
                 <div className="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-white/5 dark:bg-navy-700">
                   <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-                    {VERDURAS.map((v) => (
+                    {VERDURAS.filter((v) =>
+                      !busqueda || v.nombre.toLowerCase().includes(busqueda.toLowerCase())
+                    ).map((v) => (
                       <label key={v.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-white dark:hover:bg-navy-800">
                         <Checkbox checked={temp.includes(v.nombre)} onChange={() => toggle(v.nombre)} />
                         <span className={temp.includes(v.nombre) ? "font-semibold text-navy-700 dark:text-white" : "text-gray-600 dark:text-gray-400"}>
@@ -106,7 +117,11 @@ const ModalVerduras: React.FC<ModalVerdurasProps> = ({ seleccionadas, onChange }
               ) : (
                 <div className="space-y-4">
                   {VERDURAS_POR_TEMPORADA.map((temporada) => {
-                    const count = temporada.verduras.filter((v) => temp.includes(v.nombre)).length;
+                    const verdurasFiltradas = temporada.verduras.filter((v) =>
+                      !busqueda || v.nombre.toLowerCase().includes(busqueda.toLowerCase())
+                    );
+                    if (verdurasFiltradas.length === 0) return null;
+                    const count = verdurasFiltradas.filter((v) => temp.includes(v.nombre)).length;
                     return (
                       <div key={temporada.temporada} className="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-white/5 dark:bg-navy-700">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -118,12 +133,12 @@ const ModalVerduras: React.FC<ModalVerdurasProps> = ({ seleccionadas, onChange }
                           </div>
                           {count > 0 && (
                             <span className="text-xs text-gray-500">
-                              {count}/{temporada.verduras.length}
+                              {count}/{verdurasFiltradas.length}
                             </span>
                           )}
                         </div>
                         <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">
-                          {temporada.verduras.map((v) => (
+                          {verdurasFiltradas.map((v) => (
                             <label key={v.nombre + temporada.temporada} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-white dark:hover:bg-navy-800">
                               <Checkbox checked={temp.includes(v.nombre)} onChange={() => toggle(v.nombre)} />
                               <span className={temp.includes(v.nombre) ? "font-semibold text-navy-700 dark:text-white" : "text-gray-600 dark:text-gray-400"}>

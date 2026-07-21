@@ -166,6 +166,16 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     }
   }
 
+  // Frecuencia de consumo desde historiasClinicas
+  let frecuenciaClinicas: any = null;
+  const historiasClinicas = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
+  const pacienteClinico = Array.isArray(historiasClinicas)
+    ? historiasClinicas.find((p: any) => String(p.id) === String(pacienteId))
+    : undefined;
+  if (pacienteClinico?.frecuenciaAlimentos) {
+    frecuenciaClinicas = pacienteClinico;
+  }
+
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 20;
@@ -448,7 +458,12 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   }
 
   // Sección 7: Frecuencia de consumo
-  if (anamnesisData?.frecuenciaConsumo?.diasPorSemana) {
+  const tieneFrecAlimentos = frecuenciaClinicas?.frecuenciaAlimentos?.diasPorSemana;
+  const tieneProtDetalle = frecuenciaClinicas?.proteinasDetalle;
+  const tieneFrecMensual = frecuenciaClinicas?.frecuenciaMensual;
+  const tieneFreq = tieneFrecAlimentos || tieneProtDetalle || tieneFrecMensual;
+
+  if (tieneFreq) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
@@ -456,41 +471,63 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.text("7. Frecuencia de consumo", margin, y);
     y += 6;
 
-    const freq = anamnesisData.frecuenciaConsumo.diasPorSemana;
-    const activos = Object.entries(freq)
-      .filter(([_, v]) => (v as number) > 0)
-      .map(([k, v]) => `${k}: ${v}/7`);
-
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
 
-    if (activos.length > 0) {
-      y = lineaConSalto(doc, margin, y, activos.join(" | "), contentW, pageW);
-    } else {
-      y = lineaConSalto(doc, margin, y, "No se registraron consumos frecuentes.", contentW, pageW);
+    // Grupos generales (días/semana)
+    if (tieneFrecAlimentos) {
+      const freq = frecuenciaClinicas.frecuenciaAlimentos.diasPorSemana;
+      const cuales = frecuenciaClinicas.frecuenciaAlimentos.cualesPorGrupo || {};
+      const gruposConDatos = Object.entries(freq)
+        .filter(([_, v]) => (v as number) > 0)
+        .map(([grupo, dias]) => {
+          const label = grupo.replace(/_/g, " ");
+          return `${label}: ${dias}/7`;
+        });
+
+      if (gruposConDatos.length > 0) {
+        y = lineaConSalto(doc, margin, y, gruposConDatos.join(" | "), contentW, pageW);
+      }
+      for (const [grupo, dias] of Object.entries(freq)) {
+        if ((dias as number) > 0 && (cuales[grupo])) {
+          const label = grupo.replace(/_/g, " ");
+          y = lineaConSalto(doc, margin + 5, y, `${label}: ${cuales[grupo]}`, contentW - 5, pageW);
+        }
+      }
     }
 
-    if (anamnesisData.frecuenciaConsumo.frutas?.tipos?.length > 0) {
-      y = lineaConSalto(
-        doc, margin, y,
-        `Frutas frecuentes: ${anamnesisData.frecuenciaConsumo.frutas.tipos.join(", ")}`,
-        contentW, pageW,
-      );
+    // Desglose de carnes (días/semana)
+    if (tieneProtDetalle) {
+      const carnes = frecuenciaClinicas.proteinasDetalle;
+      const labels: Record<string, string> = {
+        carne_roja: "Carne roja", pollo: "Pollo", huevo: "Huevo", cerdo: "Cerdo",
+      };
+      const carnesActivas = Object.entries(carnes)
+        .filter(([k, v]) => v > 0 && k !== "pescado")
+        .map(([k, v]) => `${labels[k] || k}: ${v}/7`);
+      if (carnesActivas.length > 0) {
+        y = lineaConSalto(doc, margin, y, "Proteínas: " + carnesActivas.join(" | "), contentW, pageW);
+      }
     }
-    if (anamnesisData.frecuenciaConsumo.frutas?.presupuesto) {
-      y = lineaConSalto(
-        doc, margin, y,
-        `Presupuesto frutas: ${anamnesisData.frecuenciaConsumo.frutas.presupuesto}`,
-        contentW, pageW,
-      );
+
+    // Frecuencia mensual (pescado, legumbres x/30)
+    if (tieneFrecMensual) {
+      const mensual = frecuenciaClinicas.frecuenciaMensual;
+      const items: string[] = [];
+      if (mensual.pescado > 0) items.push(`Pescado: ${mensual.pescado}/30`);
+      if (mensual.legumbres > 0) items.push(`Legumbres: ${mensual.legumbres}/30`);
+      if (items.length > 0) {
+        y = lineaConSalto(doc, margin, y, "Frec. mensual: " + items.join(" | "), contentW, pageW);
+      }
     }
-    y += 4;
+
+    y += 2;
   }
 
   // Sección 7b: Detalle de frutas y verduras
-  if (anamnesisData?.frutasDetalle?.vecesSemana > 0 || anamnesisData?.frutasDetalle?.cuales ||
-      anamnesisData?.verdurasDetalle?.vecesSemana > 0 || anamnesisData?.verdurasDetalle?.cuales) {
+  if ((frecuenciaClinicas?.frutasFrecuentes?.length > 0) ||
+      (frecuenciaClinicas?.verdurasFrecuentes?.vecesSemana > 0 || frecuenciaClinicas?.verdurasFrecuentes?.cuales)) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
@@ -501,20 +538,14 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
 
-    if (anamnesisData.frutasDetalle?.vecesSemana > 0) {
-      y = lineaConSalto(doc, margin, y, `Frutas: ${anamnesisData.frutasDetalle.vecesSemana} veces por semana`, contentW, pageW);
+    if (frecuenciaClinicas?.frutasFrecuentes?.length > 0) {
+      y = lineaConSalto(doc, margin, y, `Frutas frecuentes: ${frecuenciaClinicas.frutasFrecuentes.join(", ")}`, contentW, pageW);
     }
-    if (anamnesisData.frutasDetalle?.cuales) {
-      const cuales = anamnesisData.frutasDetalle.cuales.length > 200
-        ? anamnesisData.frutasDetalle.cuales.substring(0, 200) + "..."
-        : anamnesisData.frutasDetalle.cuales;
-      y = lineaConSalto(doc, margin, y, `Frutas consumidas: ${cuales}`, contentW, pageW);
+    if (frecuenciaClinicas?.verdurasFrecuentes?.vecesSemana > 0) {
+      y = lineaConSalto(doc, margin, y, `Verduras: ${frecuenciaClinicas.verdurasFrecuentes.vecesSemana} veces por semana`, contentW, pageW);
     }
-    if (anamnesisData.verdurasDetalle?.vecesSemana > 0) {
-      y = lineaConSalto(doc, margin, y, `Verduras: ${anamnesisData.verdurasDetalle.vecesSemana} veces por semana`, contentW, pageW);
-    }
-    if (anamnesisData.verdurasDetalle?.cuales) {
-      y = lineaConSalto(doc, margin, y, `Verduras consumidas: ${anamnesisData.verdurasDetalle.cuales}`, contentW, pageW);
+    if (frecuenciaClinicas?.verdurasFrecuentes?.cuales) {
+      y = lineaConSalto(doc, margin, y, `Verduras consumidas: ${frecuenciaClinicas.verdurasFrecuentes.cuales}`, contentW, pageW);
     }
     y += 4;
   }

@@ -160,6 +160,16 @@ const NFTMarketplace = () => {
       diasPorSemana: {} as Record<string, number>,
       cualesPorGrupo: {} as Record<string, string>,
     },
+    proteinasDetalle: {
+      carne_roja: 0,
+      pollo: 0,
+      huevo: 0,
+      cerdo: 0,
+    } as Record<string, number>,
+    frecuenciaMensual: {
+      pescado: 0,
+      legumbres: 0,
+    } as Record<string, number>,
     frutasFrecuentes: [] as string[],
     verdurasFrecuentes: { vecesSemana: 0, cuales: "" },
   });
@@ -328,6 +338,16 @@ const NFTMarketplace = () => {
         diasPorSemana: {},
         cualesPorGrupo: {},
       },
+      proteinasDetalle: {
+        carne_roja: 0,
+        pollo: 0,
+        huevo: 0,
+        cerdo: 0,
+      },
+      frecuenciaMensual: {
+        pescado: 0,
+        legumbres: 0,
+      },
       frutasFrecuentes: [],
       verdurasFrecuentes: { vecesSemana: 0, cuales: "" },
     });
@@ -417,7 +437,7 @@ const NFTMarketplace = () => {
   ];
 
   const GRUPOS_FRECUENCIA: GrupoAlimento[] = [
-    "lacteos", "proteinas_animales", "proteinas_vegetales",
+    "lacteos", "proteinas_vegetales",
     "cereales", "azucares", "grasas", "bebidas",
   ];
 
@@ -1191,6 +1211,61 @@ const NFTMarketplace = () => {
               </div>
             );
           })}
+        </div>
+
+        {/* Desglose de carnes */}
+        <h4 className="mb-2 mt-4 text-sm font-bold text-navy-700 dark:text-white">Proteínas animales (días/semana)</h4>
+        <div className="space-y-2">
+          {[
+            { key: "carne_roja", label: "Carne roja" },
+            { key: "pollo", label: "Pollo" },
+            { key: "huevo", label: "Huevo" },
+            { key: "cerdo", label: "Cerdo" },
+          ].map(({ key, label }) => (
+            <div key={key} className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-white/10 dark:bg-navy-700">
+              <span className="flex-1 text-sm font-medium text-navy-700 dark:text-white">{label}</span>
+              <input
+                type="number"
+                min={0}
+                max={7}
+                value={paciente.proteinasDetalle?.[key] ?? 0}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value) || 0;
+                  setPaciente((prev) => ({
+                    ...prev,
+                    proteinasDetalle: { ...(prev.proteinasDetalle ?? {}), [key]: val },
+                  }));
+                }}
+                className="w-20 rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm text-center text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
+              <span className="text-xs text-gray-400">días/semana</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Frecuencia mensual */}
+        <h4 className="mb-2 mt-4 text-sm font-bold text-navy-700 dark:text-white">Frecuencia mensual</h4>
+        <div className="space-y-2">
+          {[
+            { key: "pescado", label: "Pescado" },
+            { key: "legumbres", label: "Legumbres" },
+          ].map(({ key, label }) => (
+            <div key={key} className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-white/10 dark:bg-navy-700">
+              <span className="flex-1 text-sm font-medium text-navy-700 dark:text-white">{label}</span>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                value={paciente.frecuenciaMensual?.[key] ?? 0}
+                onChange={(e) => setPaciente((prev) => ({
+                  ...prev,
+                  frecuenciaMensual: { ...(prev.frecuenciaMensual ?? {}), [key]: parseInt(e.target.value) || 0 },
+                }))}
+                className="w-20 rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm text-center text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
+              <span className="text-xs text-gray-400">veces/mes</span>
+            </div>
+          ))}
         </div>
 
         <div className="mt-4">

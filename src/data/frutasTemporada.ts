@@ -20,6 +20,8 @@ export const FRUTAS_POR_TEMPORADA: TemporadaFruta[] = [
       { id: "aguacate", nombre: "Aguacate" },
       { id: "parchita", nombre: "Parchita" },
       { id: "naranja", nombre: "Naranja" },
+      { id: "fresa", nombre: "Fresa" },
+      { id: "durazno", nombre: "Durazno" },
     ],
   },
   {
@@ -79,6 +81,8 @@ export const FRUTAS_POR_TEMPORADA: TemporadaFruta[] = [
       { id: "cambur", nombre: "Cambur" },
       { id: "limon", nombre: "Limón" },
       { id: "parchita", nombre: "Parchita" },
+      { id: "fresa", nombre: "Fresa" },
+      { id: "durazno", nombre: "Durazno" },
     ],
   },
 ];
