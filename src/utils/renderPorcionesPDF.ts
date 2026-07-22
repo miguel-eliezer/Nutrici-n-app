@@ -90,7 +90,12 @@ function actualizarSpanPorPosicion(
     return Math.abs(pos.left - left) <= tolerancia && Math.abs(pos.bottom - bottom) <= tolerancia;
   });
   if (span) {
-    span.textContent = formatCantidad(cantidad) + " ";
+    const texto = formatCantidad(cantidad);
+    span.textContent = texto + " ";
+    if (texto.trim().length > 1) {
+      const computed = parseFloat(getComputedStyle(span).fontSize) || 48;
+      span.style.fontSize = `${Math.round(computed * 0.78)}px`;
+    }
   }
 }
 

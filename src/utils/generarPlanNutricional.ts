@@ -867,7 +867,7 @@ function crearLogoCamila(): HTMLElement {
   return wrap;
 }
 
-const PUNTOS_POR_PAGINA = 10;
+const PUNTOS_POR_PAGINA = 7;
 
 function reemplazarPagina4ConBloqueLimpio(
   page: HTMLElement,
@@ -906,6 +906,8 @@ function reemplazarPagina4ConBloqueLimpio(
   wrapper.style.left = "25px";
   wrapper.style.top = "190px";
   wrapper.style.width = "860px";
+  wrapper.style.maxHeight = "820px";
+  wrapper.style.overflow = "hidden";
   wrapper.style.lineHeight = "1.45";
   wrapper.style.zIndex = "3";
   wrapper.style.whiteSpace = "normal";
@@ -999,28 +1001,31 @@ function reemplazarPagina4ConBloqueLimpio(
     const bottomWrapper = document.createElement("div");
     bottomWrapper.style.position = "absolute";
     bottomWrapper.style.left = "45px";
-    bottomWrapper.style.top = "1050px";
+    bottomWrapper.style.top = "1040px";
     bottomWrapper.style.width = "820px";
     bottomWrapper.style.zIndex = "3";
     bottomWrapper.style.whiteSpace = "normal";
-    bottomWrapper.style.textAlign = "center";
+    bottomWrapper.style.textAlign = "left";
 
     const titBottom = document.createElement("h4");
-    titBottom.style.fontSize = "22px";
+    titBottom.style.fontSize = "20px";
     titBottom.style.fontFamily = "Lora-Bold_1hq, serif";
     titBottom.style.color = "#EDEEEE";
-    titBottom.style.margin = "0 0 10px 0";
+    titBottom.style.margin = "0 0 6px 0";
+    titBottom.style.textAlign = "center";
     titBottom.textContent = "Variabilidad y calidad de la alimentación";
     bottomWrapper.appendChild(titBottom);
 
     const txtBottom = document.createElement("p");
-    txtBottom.style.fontSize = "18px";
+    txtBottom.style.fontSize = "15px";
     txtBottom.style.fontFamily = "Lora-Regular_1hp, serif";
     txtBottom.style.color = "#EDEEEE";
-    txtBottom.style.lineHeight = "1.5";
+    txtBottom.style.lineHeight = "1.4";
     txtBottom.style.margin = "0 auto";
     txtBottom.style.maxWidth = "760px";
-    txtBottom.style.textAlign = "center";
+    txtBottom.style.textAlign = "left";
+    txtBottom.style.overflowWrap = "break-word";
+    txtBottom.style.wordWrap = "break-word";
     txtBottom.textContent = variabilidad;
     bottomWrapper.appendChild(txtBottom);
 
@@ -1247,10 +1252,23 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
       clone.appendChild(imgMujer);
     }
 
-    if (pageIndex === 6) renderizarPagina11(clone, planData.porciones, aversiones);
-    if (pageIndex === 7) renderizarPagina12(clone, planData.porciones, aversiones);
-    if (pageIndex === 8) renderizarPagina13(clone, planData.porciones, aversiones);
-    if (pageIndex === 9) renderizarPagina14(clone, planData, aversiones);
+    if (page === allPages[6]) {
+      clone.querySelectorAll<HTMLDivElement>("div[style*='background:white'][style*='z-index:2']").forEach((d) => d.remove());
+      const tc = clone.querySelector<HTMLElement>(".text-container");
+      if (tc) { tc.style.position = "absolute"; tc.style.top = "0"; tc.style.left = "0"; tc.style.width = "100%"; tc.style.height = "100%"; tc.style.zIndex = "3"; }
+      renderizarPagina11(clone, planData.porciones, aversiones);
+    }
+    if (page === allPages[7]) {
+      const tc = clone.querySelector<HTMLElement>(".text-container");
+      if (tc) { tc.style.position = "absolute"; tc.style.top = "0"; tc.style.left = "0"; tc.style.width = "100%"; tc.style.height = "100%"; tc.style.zIndex = "3"; }
+      renderizarPagina12(clone, planData.porciones, aversiones);
+    }
+    if (page === allPages[8]) {
+      const tc = clone.querySelector<HTMLElement>(".text-container");
+      if (tc) { tc.style.position = "absolute"; tc.style.top = "0"; tc.style.left = "0"; tc.style.width = "100%"; tc.style.height = "100%"; tc.style.zIndex = "3"; }
+      renderizarPagina13(clone, planData.porciones, aversiones);
+    }
+    if (page === allPages[9]) renderizarPagina14(clone, planData, aversiones);
 
     const currentBatch = batches[batches.length - 1];
     const currentHeight = currentBatch
