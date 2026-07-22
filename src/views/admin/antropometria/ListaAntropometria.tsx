@@ -62,6 +62,7 @@ interface RegistroAntropometrico {
   muneca: number | string;
   pantorrilla: number | string;
   muslo?: number | string;
+  circunferenciaCefalica?: number | string;
   reservaProteica: string;
   reservaProteicaFuente?: string;
   riesgoNutricionalMayor?: string;
@@ -201,10 +202,13 @@ const ListaAntropometria = () => {
           {registros.length >= 1 && (
             <div ref={progresoRef}>
               <ProgresoAntropometria
+                esPediatrico={registros[0]?.esPediatrico || false}
                 registros={registros.map((r) => ({
                   id: r.id,
                   fecha: r.fecha,
                   peso: r.peso,
+                  talla: r.talla,
+                  cintura: r.cintura,
                   tricipital: r.tricipital,
                   bicipital: r.bicipital,
                   subescapular: r.subescapular,
@@ -455,22 +459,40 @@ const ListaAntropometria = () => {
                     </div>
 
                     <div className="space-y-3">
-                        {[
-                          { label: "Cintura", value: registro.cintura },
-                          { label: "Cadera", value: registro.cadera },
-                          { label: "Circunferencia Braquial (CB)", value: cb(registro) },
-                          { label: "Máx. Protuberancia Bíceps", value: biceps(registro) },
-                          { label: "Muñeca", value: registro.muneca },
-                          { label: "Pantorrilla", value: registro.pantorrilla },
-                          { label: "Muslo", value: registro.muslo || "--" },
-                        ].map((item, i) => (
-                          <div key={i} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
-                            <div className="flex items-center justify-between">
-                              <span className="text-sm text-gray-600 dark:text-gray-400">{item.label}</span>
-                              <span className="text-xl font-bold text-navy-700 dark:text-white">{item.value} cm</span>
-                            </div>
-                          </div>
-                        ))}
+                        {registro.esPediatrico ? (
+                          <>
+                            {[
+                              { label: "Cintura", value: registro.cintura },
+                              ...(registro.circunferenciaCefalica ? [{ label: "Circunferencia Cefálica", value: registro.circunferenciaCefalica }] : []),
+                            ].map((item, i) => (
+                              <div key={i} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-sm text-gray-600 dark:text-gray-400">{item.label}</span>
+                                  <span className="text-xl font-bold text-navy-700 dark:text-white">{item.value} cm</span>
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        ) : (
+                          <>
+                            {[
+                              { label: "Cintura", value: registro.cintura },
+                              { label: "Cadera", value: registro.cadera },
+                              { label: "Circunferencia Braquial (CB)", value: cb(registro) },
+                              { label: "Máx. Protuberancia Bíceps", value: biceps(registro) },
+                              { label: "Muñeca", value: registro.muneca },
+                              { label: "Pantorrilla", value: registro.pantorrilla },
+                              { label: "Muslo", value: registro.muslo || "--" },
+                            ].map((item, i) => (
+                              <div key={i} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-sm text-gray-600 dark:text-gray-400">{item.label}</span>
+                                  <span className="text-xl font-bold text-navy-700 dark:text-white">{item.value} cm</span>
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        )}
 
                         <div
                           className={`rounded-xl border p-4 ${
@@ -484,7 +506,7 @@ const ListaAntropometria = () => {
                             <span className={`text-sm font-bold ${esDiagnosticoPositivo(registro) ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}>Diagnóstico Antropométrico</span>
                           </div>
                           <p className={`text-sm font-medium ${esDiagnosticoPositivo(registro) ? "text-green-900 dark:text-green-200" : "text-red-900 dark:text-red-200"}`}>{registro.diagnosticoAntropometrico || registro.riesgoNutricional || "Sin diagnóstico"}</p>
-                          {registro.reservaProteica && (
+                          {!registro.esPediatrico && registro.reservaProteica && (
                             <div className="mt-2 space-y-1 text-xs text-gray-600 dark:text-gray-400">
                               <p><span className="font-medium text-gray-700 dark:text-gray-300">Reserva proteica (CB):</span> <span className={registro.reservaProteica === "Adecuada" ? "font-semibold text-green-700" : registro.reservaProteica === "Límite" ? "font-semibold text-yellow-700" : "font-semibold text-red-700"}>{registro.reservaProteica}</span>{registro.reservaProteicaFuente && <span className="ml-1 italic text-gray-500">({registro.reservaProteicaFuente}{registro.esAdultoMayorFlag && " · Adulto mayor"})</span>}</p>
                               {registro.riesgoNutricionalMayor && <p><span className="font-medium text-gray-700 dark:text-gray-300">Riesgo nutricional (ESPEN):</span> <span className={registro.riesgoNutricionalMayor === "Sin riesgo nutricional" ? "font-semibold text-green-700" : "font-semibold text-red-700"}>{registro.riesgoNutricionalMayor}</span></p>}

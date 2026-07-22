@@ -41,6 +41,7 @@ interface AntropometriaData {
   muslo: string;
   cintura: string;
   cadera: string;
+  circunferenciaCefalica: string;
   tricipital: string;
   bicipital: string;
   subescapular: string;
@@ -110,6 +111,7 @@ const estadoInicialDatos = (): AntropometriaData => ({
   muslo: "",
   cintura: "",
   cadera: "",
+  circunferenciaCefalica: "",
   tricipital: "",
   bicipital: "",
   subescapular: "",
@@ -213,6 +215,7 @@ const Antropometria = () => {
             muslo: registro.muslo ?? "",
             cintura: registro.cintura ?? "",
             cadera: registro.cadera ?? "",
+            circunferenciaCefalica: registro.circunferenciaCefalica ?? "",
             tricipital: registro.tricipital ?? "",
             bicipital: registro.bicipital ?? "",
             subescapular: registro.subescapular ?? "",
@@ -552,6 +555,17 @@ const Antropometria = () => {
 
   // Diagnóstico antropométrico combinado (reserva proteica CB + masa muscular pantorrilla)
   useEffect(() => {
+    // Para pediátricos: usar Z-scores como diagnóstico
+    if (resultados.esPediatrico) {
+      const diagParts: string[] = [];
+      if (resultados.clasificacionZScore) diagParts.push(resultados.clasificacionZScore);
+      if (resultados.clasificacionTalla) diagParts.push(`Talla/Edad: ${resultados.clasificacionTalla}`);
+      if (resultados.cinturaClasificacion) diagParts.push(`Cintura: ${resultados.cinturaClasificacion}`);
+      const diag = diagParts.length > 0 ? diagParts.join(" | ") : "Evaluación pediátrica pendiente";
+      setResultados((prev) => ({ ...prev, diagnosticoAntropometrico: diag }));
+      return;
+    }
+
     if (resultados.imc > 0) {
       let diag = "";
       const imc = resultados.imc;
@@ -789,8 +803,14 @@ const Antropometria = () => {
   };
 
   const guardarDatos = () => {
-    if (!datos.peso || !datos.talla || !datos.circunferenciaBraquial || !datos.maximaProtuberanciaBiceps || !datos.pantorrilla) {
-      setValidacionError("Completa los campos obligatorios: Peso, Talla, CB, Bíceps y Pantorrilla.");
+    if (!datos.peso || !datos.talla) {
+      setValidacionError("Completa los campos obligatorios: Peso y Talla.");
+      setTimeout(() => setValidacionError(""), 4000);
+      return;
+    }
+
+    if (!resultados.esPediatrico && (!datos.circunferenciaBraquial || !datos.maximaProtuberanciaBiceps || !datos.pantorrilla)) {
+      setValidacionError("Completa los campos obligatorios: CB, Bíceps y Pantorrilla.");
       setTimeout(() => setValidacionError(""), 4000);
       return;
     }
@@ -950,124 +970,165 @@ const Antropometria = () => {
               <h5 className="mb-4 text-lg font-semibold text-navy-700 dark:text-white">
                 Circunferencias (cm)
               </h5>
-              <p className="mb-3 text-xs text-gray-500">
-                La circunferencia braquial y la máxima protuberancia del bíceps
-                representan la reserva proteica del paciente. La circunferencia
-                braquial sirve como referencia visual: si es menor que la máxima
-                protuberancia del bíceps, podría indicar disminución de masa
-                muscular.
-              </p>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Circunferencia Braquial (CB) *
-                  </label>
-                  <input
-                    type="number"
-                    name="circunferenciaBraquial"
-                    value={datos.circunferenciaBraquial}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 32"
-                    step="0.1"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Máx. Protuberancia del Bíceps *
-                  </label>
-                  <input
-                    type="number"
-                    name="maximaProtuberanciaBiceps"
-                    value={datos.maximaProtuberanciaBiceps}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 28"
-                    step="0.1"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Cintura
-                  </label>
-                  <input
-                    type="number"
-                    name="cintura"
-                    value={datos.cintura}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 80"
-                    step="0.1"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Cadera
-                  </label>
-                  <input
-                    type="number"
-                    name="cadera"
-                    value={datos.cadera}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 95"
-                    step="0.1"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Muslo
-                  </label>
-                  <input
-                    type="number"
-                    name="muslo"
-                    value={datos.muslo}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 55"
-                    step="0.1"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Muñeca
-                  </label>
-                  <input
-                    type="number"
-                    name="muneca"
-                    value={datos.muneca}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 16"
-                    step="0.1"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                    Pantorrilla *
-                  </label>
-                  <input
-                    type="number"
-                    name="pantorrilla"
-                    value={datos.pantorrilla}
-                    onChange={handleChange}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
-                    placeholder="Ej: 33"
-                    step="0.1"
-                  />
-                </div>
-              </div>
+              {resultados.esPediatrico ? (
+                <>
+                  <p className="mb-3 text-xs text-gray-500">
+                    En pacientes pediátricos solo se registra la circunferencia de cintura.
+                    {parseInt(datos.edad, 10) < 2 && " Para menores de 2 años también se registra la circunferencia cefálica."}
+                  </p>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Circunferencia de Cintura
+                      </label>
+                      <input
+                        type="number"
+                        name="cintura"
+                        value={datos.cintura}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 55"
+                        step="0.1"
+                      />
+                    </div>
+                    {parseInt(datos.edad, 10) < 2 && (
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                          Circunferencia Cefálica (Perímetro Cefálico)
+                        </label>
+                        <input
+                          type="number"
+                          name="circunferenciaCefalica"
+                          value={datos.circunferenciaCefalica}
+                          onChange={handleChange}
+                          className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                          placeholder="Ej: 45"
+                          step="0.1"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="mb-3 text-xs text-gray-500">
+                    La circunferencia braquial y la máxima protuberancia del bíceps
+                    representan la reserva proteica del paciente. La circunferencia
+                    braquial sirve como referencia visual: si es menor que la máxima
+                    protuberancia del bíceps, podría indicar disminución de masa
+                    muscular.
+                  </p>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Circunferencia Braquial (CB) *
+                      </label>
+                      <input
+                        type="number"
+                        name="circunferenciaBraquial"
+                        value={datos.circunferenciaBraquial}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 32"
+                        step="0.1"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Máx. Protuberancia del Bíceps *
+                      </label>
+                      <input
+                        type="number"
+                        name="maximaProtuberanciaBiceps"
+                        value={datos.maximaProtuberanciaBiceps}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 28"
+                        step="0.1"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Cintura
+                      </label>
+                      <input
+                        type="number"
+                        name="cintura"
+                        value={datos.cintura}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 80"
+                        step="0.1"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Cadera
+                      </label>
+                      <input
+                        type="number"
+                        name="cadera"
+                        value={datos.cadera}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 95"
+                        step="0.1"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Muslo
+                      </label>
+                      <input
+                        type="number"
+                        name="muslo"
+                        value={datos.muslo}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 55"
+                        step="0.1"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Muñeca
+                      </label>
+                      <input
+                        type="number"
+                        name="muneca"
+                        value={datos.muneca}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 16"
+                        step="0.1"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                        Pantorrilla *
+                      </label>
+                      <input
+                        type="number"
+                        name="pantorrilla"
+                        value={datos.pantorrilla}
+                        onChange={handleChange}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                        placeholder="Ej: 33"
+                        step="0.1"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
+            {!resultados.esPediatrico && (
             <div className="mb-6">
               <h5 className="mb-4 text-lg font-semibold text-navy-700 dark:text-white">
-                Pliegues Cutáneos (mm)
-                {resultados.esPediatrico ? " (opcionales)" : " *"}
+                Pliegues Cutáneos (mm) *
               </h5>
               <p className="mb-4 text-sm text-gray-500">
-                {resultados.esPediatrico
-                  ? "En pacientes pediátricos los pliegues no son obligatorios. Si los registra, se calculan automáticamente."
-                  : "Todos los pliegues son obligatorios para calcular el porcentaje de grasa corporal."}
+                Todos los pliegues son obligatorios para calcular el porcentaje de grasa corporal.
               </p>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {[
@@ -1078,8 +1139,7 @@ const Antropometria = () => {
                 ].map((p) => (
                   <div key={p.name}>
                     <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
-                      {p.label}
-                      {resultados.esPediatrico ? "" : " *"}
+                      {p.label} *
                     </label>
                     <input
                       type="number"
@@ -1094,6 +1154,7 @@ const Antropometria = () => {
                 ))}
               </div>
             </div>
+            )}
 
             <div className="mb-6">
               <div className="mb-3 flex items-center gap-2">
@@ -1247,6 +1308,7 @@ const Antropometria = () => {
               )}
             </div>
 
+            {!resultados.esPediatrico && (
             <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -1281,8 +1343,9 @@ const Antropometria = () => {
                 </div>
               )}
             </div>
+            )}
 
-            {resultados.indiceContextura > 0 && (
+            {!resultados.esPediatrico && resultados.indiceContextura > 0 && (
               <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -1313,7 +1376,7 @@ const Antropometria = () => {
               </div>
             )}
 
-            {resultados.alertaBicepsVsCB && (
+            {!resultados.esPediatrico && resultados.alertaBicepsVsCB && (
               <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 dark:border-red-700 dark:bg-red-900/10">
                 <div className="flex items-center gap-2">
                   <MdWarning className="h-4 w-4 flex-shrink-0 text-red-500" />

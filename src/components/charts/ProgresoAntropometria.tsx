@@ -5,6 +5,8 @@ interface RegistroResumen {
   id: string;
   fecha: string;
   peso: number | string;
+  talla?: number | string;
+  cintura?: number | string;
   tricipital: number | string;
   bicipital: number | string;
   subescapular: number | string;
@@ -15,6 +17,7 @@ interface RegistroResumen {
 
 interface ProgresoAntropometriaProps {
   registros: RegistroResumen[];
+  esPediatrico?: boolean;
 }
 
 const formatearFechaCorta = (iso: string): string => {
@@ -31,6 +34,7 @@ const formatearFechaCorta = (iso: string): string => {
 
 const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
   registros,
+  esPediatrico = false,
 }) => {
   if (registros.length < 1) return null;
 
@@ -142,6 +146,112 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
     },
   };
 
+  if (esPediatrico) {
+    const opcionesPeso = {
+      ...opcionesBase,
+      colors: ["#2563eb"],
+      yaxis: {
+        ...opcionesBase.yaxis,
+        title: {
+          text: "PESO (KG)",
+          style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+        },
+      },
+      xaxis: {
+        ...opcionesBase.xaxis,
+        title: {
+          text: "FECHAS DE CONTROL",
+          style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+        },
+      },
+    };
+
+    const opcionesTalla = {
+      ...opcionesBase,
+      colors: ["#0f766e"],
+      yaxis: {
+        ...opcionesBase.yaxis,
+        title: {
+          text: "TALLA (CM)",
+          style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+        },
+      },
+      xaxis: {
+        ...opcionesBase.xaxis,
+        title: {
+          text: "FECHAS DE CONTROL",
+          style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+        },
+      },
+    };
+
+    const datosPeso = [
+      {
+        name: "Peso (kg)",
+        data: registrosOrdenados.map((r) => parseFloat(String(r.peso)) || 0),
+      },
+    ];
+
+    const datosTalla = [
+      {
+        name: "Talla (cm)",
+        data: registrosOrdenados.map((r) => parseFloat(String(r.talla)) || 0),
+      },
+    ];
+
+    return (
+      <div className="rounded-2xl border border-gray-100 bg-white shadow-xl dark:border-gray-700 dark:bg-navy-800">
+        <div className="rounded-t-2xl bg-gradient-to-r from-brand-500 to-brand-600 p-6 text-white">
+          <h3 className="text-lg font-bold uppercase tracking-wide">
+            Progreso de Antropometría
+          </h3>
+        </div>
+
+        <div className="overflow-x-auto p-4">
+          <table className="w-full min-w-[500px] border-collapse text-center text-xs">
+            <thead>
+              <tr className="border-b-2 border-gray-200 dark:border-gray-700">
+                <th className="px-2 py-3 text-left font-bold text-navy-700 dark:text-white">Fecha</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Peso (kg)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Talla (cm)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Cintura (cm)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {registrosOrdenados.map((r, idx) => (
+                <tr key={r.id} className={idx % 2 === 0 ? "bg-white dark:bg-navy-800" : "bg-gray-50 dark:bg-navy-700"}>
+                  <td className="px-2 py-2 text-left text-gray-700 dark:text-gray-300">{formatearFechaCorta(r.fecha)}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.peso}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.talla || "--"}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.cintura || "--"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2" data-pdf-charts="true">
+          <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+            <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+              Evolución de peso (kg)
+            </h4>
+            <div className="h-[350px]">
+              <ReactApexChart type="line" height={350} options={opcionesPeso} series={datosPeso} />
+            </div>
+          </div>
+          <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+            <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+              Evolución de talla (cm)
+            </h4>
+            <div className="h-[350px]">
+              <ReactApexChart type="line" height={350} options={opcionesTalla} series={datosTalla} />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-2xl border border-gray-100 bg-white shadow-xl dark:border-gray-700 dark:bg-navy-800">
       <div className="rounded-t-2xl bg-gradient-to-r from-brand-500 to-brand-600 p-6 text-white">
@@ -154,79 +264,33 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
         <table className="w-full min-w-[800px] border-collapse text-center text-xs">
           <thead>
             <tr className="border-b-2 border-gray-200 dark:border-gray-700">
-              <th className="px-2 py-3 text-left font-bold text-navy-700 dark:text-white">
-                Fecha
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Peso (kg)
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Pliegue tricipital (mm)
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Pliegue subescapular (mm)
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Pliegue bicipital (mm)
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Pliegue suprailiaco (mm)
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Sumatoria pliegues (mm)
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                % Masa grasa
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Masa grasa (kg)
-              </th>
-              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">
-                Masa magra (kg)
-              </th>
+              <th className="px-2 py-3 text-left font-bold text-navy-700 dark:text-white">Fecha</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Peso (kg)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Pliegue tricipital (mm)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Pliegue subescapular (mm)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Pliegue bicipital (mm)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Pliegue suprailiaco (mm)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Sumatoria pliegues (mm)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">% Masa grasa</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Masa grasa (kg)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Masa magra (kg)</th>
             </tr>
           </thead>
           <tbody>
             {registrosOrdenados.map((r, idx) => (
-              <tr
-                key={r.id}
-                className={
-                  idx % 2 === 0
-                    ? "bg-white dark:bg-navy-800"
-                    : "bg-gray-50 dark:bg-navy-700"
-                }
-              >
-                <td className="px-2 py-2 text-left text-gray-700 dark:text-gray-300">
-                  {formatearFechaCorta(r.fecha)}
-                </td>
+              <tr key={r.id} className={idx % 2 === 0 ? "bg-white dark:bg-navy-800" : "bg-gray-50 dark:bg-navy-700"}>
+                <td className="px-2 py-2 text-left text-gray-700 dark:text-gray-300">{formatearFechaCorta(r.fecha)}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.peso}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.tricipital || "--"}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.subescapular || "--"}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.bicipital || "--"}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.suprailiaco || "--"}</td>
+                <td className="px-2 py-2 font-semibold text-navy-700 dark:text-white">{sumatoria(r).toFixed(1)}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{(r.grasaCorporal || 0).toFixed(2)}</td>
                 <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {r.peso}
+                  {((parseFloat(String(r.peso)) || 0) * ((r.grasaCorporal || 0) / 100)).toFixed(2)}
                 </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {r.tricipital || "--"}
-                </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {r.subescapular || "--"}
-                </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {r.bicipital || "--"}
-                </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {r.suprailiaco || "--"}
-                </td>
-                <td className="px-2 py-2 font-semibold text-navy-700 dark:text-white">
-                  {sumatoria(r).toFixed(1)}
-                </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {(r.grasaCorporal || 0).toFixed(2)}
-                </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {((parseFloat(String(r.peso)) || 0) *
-                    ((r.grasaCorporal || 0) / 100)).toFixed(2)}
-                </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {(r.masaMagra || 0).toFixed(2)}
-                </td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{(r.masaMagra || 0).toFixed(2)}</td>
               </tr>
             ))}
           </tbody>
@@ -239,12 +303,7 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
             Evolución de % de masa grasa
           </h4>
           <div className="h-[350px]">
-            <ReactApexChart
-              type="line"
-              height={350}
-              options={opcionesGrasa}
-              series={datosGrasa}
-            />
+            <ReactApexChart type="line" height={350} options={opcionesGrasa} series={datosGrasa} />
           </div>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
@@ -252,12 +311,7 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
             Evolución de masa magra (kg)
           </h4>
           <div className="h-[350px]">
-            <ReactApexChart
-              type="line"
-              height={350}
-              options={opcionesMagra}
-              series={datosMagra}
-            />
+            <ReactApexChart type="line" height={350} options={opcionesMagra} series={datosMagra} />
           </div>
         </div>
       </div>

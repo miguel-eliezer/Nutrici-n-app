@@ -587,22 +587,29 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
 
-    const antro = [
+    const esPedi = !!registro.esPediatrico;
+
+    const antro: string[] = [
       `Peso: ${registro.peso} kg`,
       `Talla: ${registro.talla} cm`,
       `IMC: ${registro.imc} — ${registro.clasificacionIMC}`,
-      `Circunferencia Braquial (CB): ${registro.circunferenciaBraquial || registro.brazo || "—"} cm`,
-      `Pantorrilla: ${registro.pantorrilla || "—"} cm`,
-      `Muslo: ${registro.muslo || "—"} cm`,
       `Cintura: ${registro.cintura || "—"} cm`,
-      `Cadera: ${registro.cadera || "—"} cm`,
-      `% Grasa corporal: ${registro.grasaCorporal || "—"}%`,
-      `Masa magra: ${registro.masaMagra || "—"} kg`,
-      `FFMI: ${registro.ffmi || "—"}`,
-      `Reserva proteica (CB): ${registro.reservaProteica || "—"}`,
-      `Masa muscular (pantorrilla): ${registro.masaMuscularPantorrilla || "—"}`,
-      `Diagnóstico antropométrico: ${registro.diagnosticoAntropometrico || "—"}`,
     ];
+    if (registro.circunferenciaCefalica) {
+      antro.push(`Circunferencia Cefálica: ${registro.circunferenciaCefalica} cm`);
+    }
+    if (!esPedi) {
+      antro.push(`Circunferencia Braquial (CB): ${registro.circunferenciaBraquial || registro.brazo || "—"} cm`);
+      antro.push(`Pantorrilla: ${registro.pantorrilla || "—"} cm`);
+      antro.push(`Muslo: ${registro.muslo || "—"} cm`);
+      antro.push(`Cadera: ${registro.cadera || "—"} cm`);
+      antro.push(`% Grasa corporal: ${registro.grasaCorporal || "—"}%`);
+      antro.push(`Masa magra: ${registro.masaMagra || "—"} kg`);
+      antro.push(`FFMI: ${registro.ffmi || "—"}`);
+      antro.push(`Reserva proteica (CB): ${registro.reservaProteica || "—"}`);
+      antro.push(`Masa muscular (pantorrilla): ${registro.masaMuscularPantorrilla || "—"}`);
+    }
+    antro.push(`Diagnóstico antropométrico: ${registro.diagnosticoAntropometrico || "—"}`);
     if (registro.resumenConsulta) {
       antro.push(`Cierre de consulta: ${registro.resumenConsulta}`);
     }

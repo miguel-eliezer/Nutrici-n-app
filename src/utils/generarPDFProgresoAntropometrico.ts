@@ -7,6 +7,8 @@ interface RegistroResumen {
   id: string;
   fecha: string;
   peso: number | string;
+  talla?: number | string;
+  cintura?: number | string;
   tricipital: number | string;
   bicipital: number | string;
   subescapular: number | string;
@@ -57,6 +59,9 @@ export async function generarPDFProgresoAntropometrico(
     return;
   }
 
+  const edadNum = parseInt(String(paciente?.edad || ""), 10);
+  const esPedi = !isNaN(edadNum) && edadNum > 0 && edadNum < 20;
+
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 20;
@@ -84,29 +89,44 @@ export async function generarPDFProgresoAntropometrico(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(107, 0, 179);
-  doc.text("Evolución de composición corporal", margin, y);
+  doc.text(esPedi ? "Evolución antropométrica" : "Evolución de composición corporal", margin, y);
   y += 6;
 
-  const tableBody = registrosPaciente.map((r) => [
-    formatearFecha(r.fecha),
-    `${r.peso}`,
-    `${r.tricipital || "--"}`,
-    `${r.subescapular || "--"}`,
-    `${r.bicipital || "--"}`,
-    `${r.suprailiaco || "--"}`,
-    sumatoria(r).toFixed(1),
-    `${(r.grasaCorporal || 0).toFixed(2)}`,
-    `${((parseFloat(String(r.peso)) || 0) * ((r.grasaCorporal || 0) / 100)).toFixed(2)}`,
-    `${(r.masaMagra || 0).toFixed(2)}`,
-  ]);
+  let tableHead: string[][];
+  let tableBody: string[][];
+
+  if (esPedi) {
+    tableHead = [["Fecha", "Peso (kg)", "Talla (cm)", "Cintura (cm)"]];
+    tableBody = registrosPaciente.map((r: any) => [
+      formatearFecha(r.fecha),
+      `${r.peso}`,
+      `${r.talla || "--"}`,
+      `${r.cintura || "--"}`,
+    ]);
+  } else {
+    tableHead = [[
+      "Fecha", "Peso (kg)", "Talla (cm)", "Tricipital", "Subescapular",
+      "Bicipital", "Suprailiaco", "Sum. pliegues",
+      "% Grasa", "Masa grasa", "Masa magra",
+    ]];
+    tableBody = registrosPaciente.map((r) => [
+      formatearFecha(r.fecha),
+      `${r.peso}`,
+      `${r.talla || "--"}`,
+      `${r.tricipital || "--"}`,
+      `${r.subescapular || "--"}`,
+      `${r.bicipital || "--"}`,
+      `${r.suprailiaco || "--"}`,
+      sumatoria(r).toFixed(1),
+      `${(r.grasaCorporal || 0).toFixed(2)}`,
+      `${((parseFloat(String(r.peso)) || 0) * ((r.grasaCorporal || 0) / 100)).toFixed(2)}`,
+      `${(r.masaMagra || 0).toFixed(2)}`,
+    ]);
+  }
 
   autoTable(doc, {
     startY: y,
-    head: [[
-      "Fecha", "Peso", "Tricipital", "Subescapular",
-      "Bicipital", "Suprailiaco", "Sum. pliegues",
-      "% Grasa", "Masa grasa", "Masa magra",
-    ]],
+    head: tableHead,
     body: tableBody,
     theme: "grid",
     styles: { fontSize: 7, cellPadding: 2, halign: "center" },

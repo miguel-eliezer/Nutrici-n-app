@@ -145,8 +145,8 @@ export function clasificarZScore(
     if (z < -3) return "Retraso estatural severo";
     if (z < -2) return "Retraso estatural";
     if (z < -1) return "Riesgo de talla baja";
-    if (z <= 1) return "Normal";
-    if (z <= 2) return "Talla alta";
+    if (z <= 2) return "Normal";
+    if (z <= 3) return "Talla alta";
     return "Talla muy alta";
   }
 

@@ -434,7 +434,7 @@ function reemplazarPagina2ConBloqueLimpio(
     objTitulo.style.fontFamily = "Lora-Bold_1hm, serif";
     objTitulo.style.color = TEAL;
     objTitulo.style.fontWeight = "normal";
-    objTitulo.textContent = "Objetivos";
+    objTitulo.textContent = "Prescripción dietética";
     wrapper.appendChild(objTitulo);
 
     objetivos.forEach((obj, idx) => {

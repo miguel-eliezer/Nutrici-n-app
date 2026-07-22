@@ -833,11 +833,11 @@ const PlanNutricional = () => {
             </p>
           </div>
 
-          {/* Objetivos */}
+          {/* Prescripción dietética */}
           <div className="pt-2">
             <div className="mb-3 flex items-center justify-between">
               <h4 className="text-sm font-bold text-navy-700">
-                Objetivos
+                Prescripción dietética
               </h4>
               {modoEdicion && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -851,7 +851,7 @@ const PlanNutricional = () => {
                     onClick={aplicarSugerenciaObjetivos}
                     className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
                   >
-                    <MdLightbulb className="h-4 w-4" /> Sugerir objetivos
+                    <MdLightbulb className="h-4 w-4" /> Sugerir prescripción
                   </button>
                 </div>
               )}
