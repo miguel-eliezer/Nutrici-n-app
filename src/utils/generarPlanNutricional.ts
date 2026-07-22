@@ -617,6 +617,210 @@ function reemplazarPagina2ConBloqueLimpio(
   wrapper.appendChild(notaFormula);
 }
 
+interface RegistroAntropometriaBasico {
+  peso?: number | string;
+  talla?: number | string;
+  imc?: number | string;
+  clasificacionIMC?: string;
+  cintura?: number | string;
+  grasaCorporal?: number | string;
+  masaMagra?: number | string;
+  ffmi?: number | string;
+  subescapular?: number | string;
+  suprailiaco?: number | string;
+  bicipital?: number | string;
+  braquial?: number | string;
+  pantorrilla?: number | string;
+  riesgoMetabolico?: string;
+  reservaProteica?: string;
+}
+
+function fmtNum(valor: any, decimales = 1, sufijo = ""): string {
+  if (valor === undefined || valor === null || valor === "") return "—";
+  const n = Number(valor);
+  if (isNaN(n)) return "—";
+  return `${n.toFixed(decimales)}${sufijo}`;
+}
+
+function reemplazarPagina3ConBloqueLimpio(
+  page: HTMLElement,
+  planData: { pagina2?: { diagnosticoIntegrado?: string } },
+  registro: RegistroAntropometriaBasico | undefined,
+  esMujer: boolean = false
+) {
+  const container = page.querySelector(".text-container");
+  if (!container) return;
+
+  // Remover del DOM los spans del resumen largo para que no se vuelva
+  // a rellenar en `aplicarTextoAClave` ni en los reemplazos numéricos.
+  const resumenSpans = container.querySelectorAll<HTMLElement>('[data-plan-key="resumenPagina3"]');
+  resumenSpans.forEach((s) => { s.remove(); });
+
+  // Si es mujer, cubrir la imagen del abdomen con cinta métrica
+  // y eliminar el span "Aceites" (color de fondo del cuadro de cintura)
+  if (esMujer) {
+    // Eliminar el span "Aceites" (es un span editable con bottom:427)
+    const aceitesSpans = container.querySelectorAll("span");
+    aceitesSpans.forEach((s) => {
+      if (s.textContent && s.textContent.trim() === "Aceites") {
+        s.remove();
+      }
+    });
+
+    // Cubrir la imagen del abdomen con el color del cuadro
+    const coverCintura = document.createElement("div");
+    coverCintura.style.position = "absolute";
+    coverCintura.style.left = "647px";
+    coverCintura.style.top = "750px";
+    coverCintura.style.width = "180px";
+    coverCintura.style.height = "190px";
+    coverCintura.style.backgroundColor = "#D1DDE3";
+    coverCintura.style.zIndex = "1";
+    container.appendChild(coverCintura);
+  }
+
+  // Calcular datos derivados
+  const peso = Number(registro?.peso) || 0;
+  const talla = Number(registro?.talla) || 0;
+  const grasaPct = Number(registro?.grasaCorporal) || 0;
+  const masaMagra = Number(registro?.masaMagra) || 0;
+  const grasaKg = (peso * grasaPct) / 100;
+  const fmi = talla > 0 ? grasaKg / Math.pow(talla / 100, 2) : 0;
+
+  // Helper: crear card estilo PDF antropometría (label + valor)
+  function crearCard(label: string, valor: string, x: number, y: number, w: number, h: number) {
+    const card = document.createElement("div");
+    card.style.position = "absolute";
+    card.style.left = `${x}px`;
+    card.style.top = `${y}px`;
+    card.style.width = `${w}px`;
+    card.style.height = `${h}px`;
+    card.style.border = "1px solid #E5E7EB";
+    card.style.borderRadius = "0.5rem";
+    card.style.backgroundColor = "#fff";
+    card.style.padding = "0 12px";
+    card.style.display = "flex";
+    card.style.alignItems = "center";
+    card.style.justifyContent = "space-between";
+    card.style.gap = "6px";
+    card.style.zIndex = "3";
+
+    const lbl = document.createElement("span");
+    lbl.style.fontSize = "14px";
+    lbl.style.color = "#6B7280";
+    lbl.style.fontFamily = "Lora-Regular_1hl, serif";
+    lbl.textContent = label;
+
+    const val = document.createElement("span");
+    val.style.fontSize = "19px";
+    val.style.fontWeight = "bold";
+    val.style.color = "#1B254B";
+    val.style.fontFamily = "Lora-Bold_1hm, serif";
+    val.style.whiteSpace = "nowrap";
+    val.textContent = valor;
+
+    card.appendChild(lbl);
+    card.appendChild(val);
+    return card;
+  }
+
+  // Layout: cards a la derecha del muñequito (x=355-625)
+  // Muñequito: x=0-340, y=225-730. Cintura: x=634+, y=677+.
+  const col1X = 355;
+  const col2X = 535;
+  const cardW = 180;
+  const cardH = 44;
+  const gapY = 6;
+  let y = 260;
+
+  // Fila 1: Peso, Talla
+  if (peso > 0) {
+    container.appendChild(crearCard("Peso", `${peso.toFixed(1)} kg`, col1X, y, cardW, cardH));
+  }
+  if (talla > 0) {
+    container.appendChild(crearCard("Talla", `${talla.toFixed(0)} cm`, col2X, y, cardW, cardH));
+  }
+  y += cardH + gapY;
+
+  // Fila 2: IMC, Clasificación
+  if (Number(registro?.imc) > 0) {
+    container.appendChild(crearCard("IMC", `${Number(registro?.imc).toFixed(1)}`, col1X, y, cardW, cardH));
+  }
+  if (registro?.clasificacionIMC) {
+    container.appendChild(crearCard("Clasif.", registro.clasificacionIMC, col2X, y, cardW, cardH));
+  }
+  y += cardH + gapY;
+
+  // Fila 3: Cintura, % Grasa
+  if (Number(registro?.cintura) > 0) {
+    container.appendChild(crearCard("Cintura", `${Number(registro?.cintura).toFixed(1)} cm`, col1X, y, cardW, cardH));
+  }
+  if (grasaPct > 0) {
+    container.appendChild(crearCard("% Grasa", `${grasaPct.toFixed(1)}%`, col2X, y, cardW, cardH));
+  }
+  y += cardH + gapY;
+
+  // Fila 4: Masa magra, FFMI
+  if (masaMagra > 0) {
+    container.appendChild(crearCard("Masa magra", `${masaMagra.toFixed(1)} kg`, col1X, y, cardW, cardH));
+  }
+  if (Number(registro?.ffmi) > 0) {
+    container.appendChild(crearCard("FFMI", `${Number(registro?.ffmi).toFixed(2)}`, col2X, y, cardW, cardH));
+  }
+  y += cardH + gapY;
+
+  // Fila 5: Kg masa grasa, FMI
+  if (grasaKg > 0) {
+    container.appendChild(crearCard("Kg masa grasa", `${grasaKg.toFixed(2)} kg`, col1X, y, cardW, cardH));
+  }
+  if (fmi > 0) {
+    container.appendChild(crearCard("FMI", `${fmi.toFixed(2)}`, col2X, y, cardW, cardH));
+  }
+  y += cardH + gapY + 8;
+
+  // Bloque de meta (dentro del ancho disponible: 360px)
+  const metaMasaMagra = masaMagra > 0 ? masaMagra * 1.15 : 0;
+  const metaBiceps = Number(registro?.braquial) > 0 ? Number(registro?.braquial) + 1.5 : 0;
+  const metaSubescapular = Number(registro?.subescapular) > 0 ? Math.max(5, Number(registro?.subescapular) - 3) : 0;
+  const metaTricipital = Number(registro?.bicipital) > 0 ? Math.max(5, Number(registro?.bicipital) - 3) : 0;
+
+  let metaText = "";
+  if (masaMagra > 0) metaText += `aumento de masa magra (${masaMagra.toFixed(1)}Kg a ${metaMasaMagra.toFixed(1)}Kg)`;
+  if (metaBiceps > 0) metaText += `, aumento de la máxima protuberancia del bícep (${Number(registro?.braquial).toFixed(1)}cm a ${metaBiceps.toFixed(1)}cm)`;
+  if (metaSubescapular > 0) metaText += `, disminución de pliegue subescapular (${Number(registro?.subescapular).toFixed(0)}mm a ${metaSubescapular.toFixed(0)}mm)`;
+  if (metaTricipital > 0) metaText += ` y disminución de pliegue tricipital (${Number(registro?.bicipital).toFixed(0)}mm a ${metaTricipital.toFixed(0)}mm)`;
+  metaText += ".";
+
+  if (metaText) {
+    const metaContainer = document.createElement("div");
+    metaContainer.style.position = "absolute";
+    metaContainer.style.left = `${col1X}px`;
+    metaContainer.style.top = `${y}px`;
+    metaContainer.style.width = `270px`;
+    metaContainer.style.zIndex = "3";
+    metaContainer.style.fontSize = "16px";
+    metaContainer.style.fontFamily = "Lora-Regular_1hl, serif";
+    metaContainer.style.color = "#111";
+    metaContainer.style.lineHeight = "1.4";
+    metaContainer.style.textAlign = "justify";
+    metaContainer.style.whiteSpace = "normal";
+    metaContainer.style.wordWrap = "break-word";
+    metaContainer.style.overflowWrap = "break-word";
+
+    const metaLabel = document.createElement("span");
+    metaLabel.style.fontWeight = "bold";
+    metaLabel.textContent = "Meta: ";
+    metaContainer.appendChild(metaLabel);
+
+    const metaContent = document.createElement("span");
+    metaContent.textContent = metaText;
+    metaContainer.appendChild(metaContent);
+
+    container.appendChild(metaContainer);
+  }
+}
+
+
 function crearLogoCamila(): HTMLElement {
   const COLOR_MORADO = "#8E6BBF";
   const wrap = document.createElement("div");
@@ -929,6 +1133,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     macronutrientes: defaultPagina2.macronutrientes,
   };
   if (allPages[1]) reemplazarPagina2ConBloqueLimpio(allPages[1], pagina2Data);
+  if (allPages[2]) reemplazarPagina3ConBloqueLimpio(allPages[2], { pagina2: pagina2Data }, r, (paciente.sexo || "").toLowerCase() === "femenino");
 
   const pagina4Data: Pagina4Plan = ultimoPlan?.pagina4 || {
     puntos: [],
@@ -1027,6 +1232,20 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     const clone = page.cloneNode(true) as HTMLElement;
     clone.style.margin = "0";
     clone.style.display = "block";
+
+    // Si es paciente femenino y es la página 3 (modelo corporal), superponer la imagen de mujer
+    if (pageIndex === 2 && (paciente.sexo || "").toLowerCase() === "femenino") {
+      const imgMujer = document.createElement("img");
+      imgMujer.src = "/plan-assets/modelo-mujer.png";
+      imgMujer.style.position = "absolute";
+      imgMujer.style.left = "-20px";
+      imgMujer.style.top = "225px";
+      imgMujer.style.width = "320px";
+      imgMujer.style.height = "505px";
+      imgMujer.style.zIndex = "1";
+      imgMujer.style.pointerEvents = "none";
+      clone.appendChild(imgMujer);
+    }
 
     if (pageIndex === 6) renderizarPagina11(clone, planData.porciones, aversiones);
     if (pageIndex === 7) renderizarPagina12(clone, planData.porciones, aversiones);
