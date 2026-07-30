@@ -40,6 +40,9 @@ import {
   MdEdit,
   MdPictureAsPdf,
   MdLightbulb,
+  MdTrackChanges,
+  MdCalendarToday,
+  MdNote,
 } from "react-icons/md";
 
 const STORAGE_KEY = (id: string) => `planesNutricionales_${id}`;
@@ -83,6 +86,9 @@ const PlanNutricional = () => {
   const [modoEdicion, setModoEdicion] = useState(false);
   const [guardadoExito, setGuardadoExito] = useState(false);
   const [generandoPDF, setGenerandoPDF] = useState(false);
+  const [objetivosPlan, setObjetivosPlan] = useState<any[]>([]);
+  const [proximaConsultaPlan, setProximaConsultaPlan] = useState("");
+  const [resumenConsultaPlan, setResumenConsultaPlan] = useState("");
   const esPrimeraCreacion = useRef(false);
 
   const isDirty = modoEdicion && !!plan;
@@ -138,6 +144,40 @@ const PlanNutricional = () => {
       setPlan(planNuevo);
       setModoEdicion(true);
     }
+
+    // Cargar objetivos y próxima consulta desde historiasClinicas
+    if (id) {
+      try {
+        const raw = localStorage.getItem("historiasClinicas");
+        if (raw) {
+          const historias = JSON.parse(raw);
+          const pcPaciente = Array.isArray(historias)
+            ? historias.find((p: any) => String(p.id) === String(id))
+            : null;
+          if (pcPaciente) {
+            setObjetivosPlan(Array.isArray(pcPaciente.objetivos) ? pcPaciente.objetivos : []);
+            setProximaConsultaPlan(pcPaciente.proximaConsulta || "");
+          }
+        }
+      } catch { /* ignore */ }
+    }
+
+    // Cargar cierre de consulta desde registrosAntropometria
+    if (id) {
+      try {
+        const raw = localStorage.getItem("registrosAntropometria");
+        if (raw) {
+          const registros = JSON.parse(raw);
+          const delPaciente = Array.isArray(registros)
+            ? registros.filter((r: any) => String(r.pacienteId) === String(id))
+                .sort((a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
+            : [];
+          if (delPaciente.length > 0) {
+            setResumenConsultaPlan(delPaciente[0].resumenConsulta || "");
+          }
+        }
+      } catch { /* ignore */ }
+    }
   }, [paciente, antropometria, anamnesis, id]);
 
   const handleGuardar = () => {
@@ -156,6 +196,47 @@ const PlanNutricional = () => {
     }
 
     localStorage.setItem(STORAGE_KEY(id), JSON.stringify(historial));
+
+    // Guardar objetivos y próxima consulta en historiasClinicas
+    try {
+      const historiasRaw = localStorage.getItem("historiasClinicas");
+      if (historiasRaw) {
+        const historias = JSON.parse(historiasRaw);
+        const idx = Array.isArray(historias)
+          ? historias.findIndex((p: any) => String(p.id) === String(id))
+          : -1;
+        if (idx >= 0) {
+          historias[idx] = {
+            ...historias[idx],
+            objetivos: objetivosPlan,
+            proximaConsulta: proximaConsultaPlan,
+          };
+          localStorage.setItem("historiasClinicas", JSON.stringify(historias));
+        }
+      }
+    } catch { /* ignore */ }
+
+    // Guardar cierre de consulta en registrosAntropometria
+    try {
+      const registrosRaw = localStorage.getItem("registrosAntropometria");
+      if (registrosRaw) {
+        const registros = JSON.parse(registrosRaw);
+        const pacRegistros = Array.isArray(registros)
+          ? registros.filter((r: any) => String(r.pacienteId) === String(id))
+              .sort((a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
+          : [];
+        if (pacRegistros.length > 0) {
+          const idx = registros.indexOf(pacRegistros[0]);
+          registros[idx] = { ...registros[idx], resumenConsulta: resumenConsultaPlan };
+        } else if (resumenConsultaPlan) {
+          registros.push({ id: Date.now().toString(), pacienteId: id, fecha: new Date().toISOString(), resumenConsulta: resumenConsultaPlan });
+        }
+        localStorage.setItem("registrosAntropometria", JSON.stringify(registros));
+      } else if (resumenConsultaPlan) {
+        localStorage.setItem("registrosAntropometria", JSON.stringify([{ id: Date.now().toString(), pacienteId: id, fecha: new Date().toISOString(), resumenConsulta: resumenConsultaPlan }]));
+      }
+    } catch { /* ignore */ }
+
     setGuardadoExito(true);
     setTimeout(() => setGuardadoExito(false), 3000);
     setModoEdicion(false);
@@ -1165,6 +1246,113 @@ const PlanNutricional = () => {
             </div>
           ))}
         </div>
+      </Card>
+
+      {/* Objetivos del Tratamiento */}
+      <Card extra="p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h4 className="flex items-center gap-2 text-lg font-bold text-green-600">
+            <MdTrackChanges /> Objetivos del Tratamiento
+          </h4>
+          {modoEdicion && (
+            <button
+              type="button"
+              onClick={() => setObjetivosPlan((prev) => [...prev, { id: Date.now().toString() + Math.random().toString(36).slice(2, 8), texto: "" }])}
+              className="flex items-center gap-1 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600"
+            >
+              <MdAdd className="h-4 w-4" /> Agregar objetivo
+            </button>
+          )}
+        </div>
+        {objetivosPlan.length === 0 ? (
+          <p className="text-sm italic text-gray-400">
+            Aún no se han definido objetivos. Haga clic en &quot;Agregar objetivo&quot; para
+            registrar metas nutricionales o del paciente.
+          </p>
+        ) : modoEdicion ? (
+          <div className="space-y-2">
+            {objetivosPlan.map((o: any, idx: number) => (
+              <div
+                key={o.id}
+                className="grid grid-cols-1 gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 sm:grid-cols-12 dark:border-white/10 dark:bg-navy-700"
+              >
+                <input
+                  type="text"
+                  value={o.texto}
+                  onChange={(e) => {
+                    const nuevos = [...objetivosPlan];
+                    nuevos[idx] = { ...nuevos[idx], texto: e.target.value };
+                    setObjetivosPlan(nuevos);
+                  }}
+                  placeholder="Describir el objetivo..."
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setObjetivosPlan((prev) => prev.filter((_, i) => i !== idx))}
+                  className="flex items-center justify-center rounded-lg bg-red-50 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 sm:col-span-2"
+                  title="Eliminar objetivo"
+                >
+                  <MdDelete className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-gray-200 p-4">
+            <p className="whitespace-pre-line text-sm text-navy-700">
+              {objetivosPlan.map((o: any) => `- ${o.texto}`).join("\n")}
+            </p>
+          </div>
+        )}
+      </Card>
+
+      {/* Próxima Consulta */}
+      <Card extra="p-6">
+        <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-green-600">
+          <MdCalendarToday /> Próxima Consulta
+        </h4>
+        {modoEdicion ? (
+          <div className="max-w-md">
+            <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Fecha de pr&oacute;xima consulta</label>
+            <input
+              type="date"
+              value={proximaConsultaPlan}
+              onChange={(e) => setProximaConsultaPlan(e.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            />
+          </div>
+        ) : proximaConsultaPlan ? (
+          <p className="text-sm font-bold text-navy-700">
+            {new Date(proximaConsultaPlan + "T00:00:00").toLocaleDateString("es-ES", {
+              weekday: "long", year: "numeric", month: "long", day: "numeric",
+            })}
+          </p>
+        ) : (
+          <p className="text-sm italic text-gray-400">No se ha programado una pr&oacute;xima consulta.</p>
+        )}
+      </Card>
+
+      {/* Cierre de Consulta */}
+      <Card extra="p-6">
+        <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-purple-600">
+          <MdNote /> Cierre de Consulta
+        </h4>
+        {modoEdicion ? (
+          <textarea
+            value={resumenConsultaPlan}
+            onChange={(e) => setResumenConsultaPlan(e.target.value)}
+            rows={4}
+            placeholder="Escriba el cierre de la consulta..."
+            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+          />
+        ) : resumenConsultaPlan ? (
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <p className="whitespace-pre-line text-sm text-navy-700">{resumenConsultaPlan}</p>
+          </div>
+        ) : (
+          <p className="text-sm italic text-gray-400">No hay cierre de consulta registrado.</p>
+        )}
       </Card>
       </div>
       </div>

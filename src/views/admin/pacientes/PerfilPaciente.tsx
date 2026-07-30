@@ -48,7 +48,7 @@ const PacientePerfil = () => {
       setNombrePaciente("Paciente no encontrado");
     }
 
-    // Cargar último cierre de consulta
+    // Cargar último diagnóstico nutricional integrado
     const registrosRaw = localStorage.getItem("registrosAntropometria");
     if (registrosRaw && id) {
       const registros = JSON.parse(registrosRaw);
@@ -226,7 +226,7 @@ const PacientePerfil = () => {
       {ultimoCierre && ultimoCierre.resumenConsulta && (
         <Card extra="w-full p-6">
           <h4 className="mb-3 text-base font-bold text-navy-700 dark:text-white">
-            Último cierre de consulta
+            Último diagnóstico nutricional integrado
           </h4>
           {ultimoCierre.fecha && (
             <p className="mb-3 text-xs text-gray-500">

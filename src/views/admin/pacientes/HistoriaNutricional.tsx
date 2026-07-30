@@ -21,7 +21,6 @@ import {
   MdSchedule,
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
-import { ALIMENTOS, GRUPOS, GrupoAlimento } from "data/alimentos";
 import { generarPDFConsulta } from "utils/generarPDFConsulta";
 import ProgresoAntropometria from "components/charts/ProgresoAntropometria";
 
@@ -64,23 +63,7 @@ interface HistoriaClinica {
 interface Objetivo {
   id?: string;
   texto: string;
-  prioridad?: "alta" | "media" | "baja" | "";
-  fecha?: string;
 }
-
-const renderObjetivos = (objetivos: string | Objetivo[] | undefined): string => {
-  if (!objetivos) return "No se definieron objetivos específicos.";
-  if (typeof objetivos === "string") return objetivos || "No se definieron objetivos específicos.";
-  if (!Array.isArray(objetivos) || objetivos.length === 0)
-    return "No se definieron objetivos específicos.";
-  return objetivos
-    .map((o) => {
-      const pri = o.prioridad ? ` (${o.prioridad})` : "";
-      const f = o.fecha ? ` - ${o.fecha}` : "";
-      return `• ${o.texto}${pri}${f}`;
-    })
-    .join("\n");
-};
 
 interface AnamnesisItem {
   id: string;
@@ -100,21 +83,23 @@ interface AnamnesisAlimentaria {
   pacienteId: string;
   fecha: string;
   recordatorio24h: TiempoComida[];
-  frecuenciaConsumo: {
+  frecuenciaConsumo?: {
     diasPorSemana: Record<string, number>;
     frutas: {
       tipos: string[];
       presupuesto: "" | "bajo" | "medio" | "alto";
       comentario: string;
     };
+    cualesPorGrupo?: Record<string, string>;
   };
+  proteinasDetalle?: Record<string, number>;
+  frecuenciaMensual?: Record<string, number>;
 }
 
 interface AnamnesisCardProps {
   historial: AnamnesisAlimentaria[];
   seleccionada: number;
   onSeleccionar: (idx: number) => void;
-  pacienteId: string;
 }
 
 const formatearFechaCorta = (iso: string): string => {
@@ -135,51 +120,9 @@ const AnamnesisCard: React.FC<AnamnesisCardProps> = ({
   historial,
   seleccionada,
   onSeleccionar,
-  pacienteId,
 }) => {
   const actual = historial[seleccionada];
   if (!actual) return null;
-
-  // Cargar frecuencia desde historiasClinicas como fuente principal
-  const getPacienteClinico = () => {
-    const historias = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
-    const pac = Array.isArray(historias)
-      ? historias.find((p: any) => String(p.id) === String(pacienteId))
-      : undefined;
-    return pac || null;
-  };
-
-  const pacClinico = getPacienteClinico();
-  const freqClinicas = pacClinico?.frecuenciaAlimentos || null;
-  const tieneAnamnesisFreq = actual.frecuenciaConsumo?.diasPorSemana
-    && Object.values(actual.frecuenciaConsumo.diasPorSemana).some(v => v > 0);
-
-  // Si hay datos en el historial de anamnesis, usar esos
-  const frecuenciasActivas = tieneAnamnesisFreq
-    ? Object.entries(actual.frecuenciaConsumo?.diasPorSemana ?? {})
-        .filter(([_, v]) => v > 0)
-        .map(([id, v]) => {
-          const alimento = ALIMENTOS.find((a) => a.id === id);
-          return { id, nombre: alimento?.nombre ?? id, dias: v, grupo: alimento?.grupo };
-        })
-    : [];
-
-  const alimentosPorGrupo: Record<string, typeof frecuenciasActivas> = {};
-  frecuenciasActivas.forEach((f) => {
-    const g = f.grupo ?? "otros";
-    if (!alimentosPorGrupo[g]) alimentosPorGrupo[g] = [];
-    alimentosPorGrupo[g].push(f);
-  });
-
-  const frutasActivas = tieneAnamnesisFreq
-    ? (actual.frecuenciaConsumo?.frutas?.tipos ?? [])
-        .map((id) => ALIMENTOS.find((a) => a.id === id)?.nombre ?? id)
-    : [];
-
-  // Armar datos desde historiasClinicas para el formato nuevo
-  const gruposFrecClinicas = freqClinicas?.diasPorSemana
-    ? Object.entries(freqClinicas.diasPorSemana).filter(([_, v]) => (v as number) > 0)
-    : [];
 
   return (
     <Card extra="p-6">
@@ -268,157 +211,6 @@ const AnamnesisCard: React.FC<AnamnesisCardProps> = ({
           </div>
         )}
       </div>
-
-      {/* Frecuencia de consumo */}
-      <div className="mb-4">
-        <h5 className="mb-2 text-sm font-bold uppercase text-gray-500">
-          Frecuencia de consumo (días/semana)
-        </h5>
-        {frecuenciasActivas.length === 0 && gruposFrecClinicas.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3 text-xs italic text-gray-500">
-            No se registraron consumos frecuentes.
-          </p>
-        ) : frecuenciasActivas.length > 0 ? (
-          <div className="space-y-2">
-            {Object.keys(alimentosPorGrupo).map((grupo) => (
-              <div
-                key={grupo}
-                className="rounded-xl border border-gray-200 bg-gray-50 p-3"
-              >
-                <p className="mb-1 text-xs font-bold text-navy-700">
-                  {GRUPOS[grupo as GrupoAlimento] ?? grupo}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {alimentosPorGrupo[grupo].map((f) => (
-                    <span
-                      key={f.id}
-                      className="rounded-full bg-white px-2 py-1 text-xs text-navy-700"
-                    >
-                      {f.nombre}{" "}
-                      <span className="font-bold text-brand-600">
-                        {f.dias}/7
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {gruposFrecClinicas.map(([grupo, dias]) => {
-              const label = grupo.replace(/_/g, " ");
-              const cuales = (freqClinicas?.cualesPorGrupo?.[grupo] || "").split(",").filter(Boolean).map((s: string) => s.trim());
-              return (
-                <div
-                  key={grupo}
-                  className="rounded-xl border border-gray-200 bg-gray-50 p-3"
-                >
-                  <p className="mb-1 text-xs font-bold text-navy-700">
-                    {label} — <span className="text-brand-600">{String(dias)}/7</span>
-                  </p>
-                  {cuales.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {cuales.map((nombre: string, i: number) => (
-                        <span
-                          key={i}
-                          className="rounded-full bg-white px-2 py-1 text-xs text-navy-700"
-                        >
-                          {nombre}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Frutas y presupuesto */}
-      <div>
-        <h5 className="mb-2 text-sm font-bold uppercase text-gray-500">
-          Frutas y presupuesto
-        </h5>
-        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
-          {frutasActivas.length > 0 ? (
-            <>
-              <p className="mb-2">
-                <span className="text-xs font-bold text-gray-500">
-                  Frutas frecuentes:{" "}
-                </span>
-                <span className="text-sm text-navy-700">
-                  {frutasActivas.join(", ")}
-                </span>
-              </p>
-              {actual.frecuenciaConsumo?.frutas?.presupuesto && (
-                <p className="mb-1">
-                  <span className="text-xs font-bold text-gray-500">
-                    Presupuesto:{" "}
-                  </span>
-                  <span className="text-sm capitalize text-navy-700">
-                    {actual.frecuenciaConsumo.frutas.presupuesto}
-                  </span>
-                </p>
-              )}
-              {actual.frecuenciaConsumo?.frutas?.comentario && (
-                <p className="mt-2 text-sm italic text-gray-600">
-                  &ldquo;{actual.frecuenciaConsumo.frutas.comentario}&rdquo;
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="text-xs italic text-gray-500">
-              No se registró información de frutas.
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Desglose de carnes */}
-      {(pacClinico?.proteinasDetalle && Object.values(pacClinico.proteinasDetalle).some((v: any) => v > 0)) && (
-        <div className="mt-3">
-          <h5 className="mb-2 text-sm font-bold uppercase text-gray-500">Proteínas animales (días/semana)</h5>
-          <div className="space-y-1 rounded-xl border border-gray-200 bg-gray-50 p-3">
-            {[
-              { key: "carne_roja", label: "Carne roja" },
-              { key: "pollo", label: "Pollo" },
-              { key: "huevo", label: "Huevo" },
-              { key: "cerdo", label: "Cerdo" },
-            ].map(({ key, label }) => {
-              const v = pacClinico.proteinasDetalle[key] || 0;
-              return v > 0 ? (
-                <div key={key} className="flex justify-between text-xs text-navy-700">
-                  <span>{label}</span>
-                  <span className="font-bold text-brand-600">{v}/7</span>
-                </div>
-              ) : null;
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Frecuencia mensual */}
-      {(pacClinico?.frecuenciaMensual && Object.values(pacClinico.frecuenciaMensual).some((v: any) => v > 0)) && (
-        <div className="mt-3">
-          <h5 className="mb-2 text-sm font-bold uppercase text-gray-500">Frecuencia mensual</h5>
-          <div className="space-y-1 rounded-xl border border-gray-200 bg-gray-50 p-3">
-            {[
-              { key: "pescado", label: "Pescado" },
-              { key: "legumbres", label: "Legumbres" },
-            ].map(({ key, label }) => {
-              const v = pacClinico.frecuenciaMensual[key] || 0;
-              return v > 0 ? (
-                <div key={key} className="flex justify-between text-xs text-navy-700">
-                  <span>{label}</span>
-                  <span className="font-bold text-brand-600">{v}/30</span>
-                </div>
-              ) : null;
-            })}
-          </div>
-        </div>
-      )}
     </Card>
   );
 };
@@ -744,19 +536,6 @@ const HistoriaNutricional = () => {
             </Card>
           )}
 
-          {paciente.proximaConsulta && (
-            <Card extra="p-6">
-              <h4 className="mb-2 flex items-center gap-2 text-lg font-bold text-green-600">
-                <MdCalendarToday /> Próxima Consulta
-              </h4>
-              <p className="text-sm font-bold text-navy-700">
-                {new Date(paciente.proximaConsulta + "T00:00:00").toLocaleDateString("es-ES", {
-                  weekday: "long", year: "numeric", month: "long", day: "numeric",
-                })}
-              </p>
-            </Card>
-          )}
-
           {(paciente.sintomas?.reflujo || paciente.sintomas?.cefalea || paciente.colorOrina || paciente.ansiedadAlimentaria || paciente.calidadSueno) && (
             <Card extra="p-6">
               <h4 className="mb-3 text-lg font-bold text-navy-700">Síntomas y Estilo de Vida</h4>
@@ -856,18 +635,6 @@ const HistoriaNutricional = () => {
             </Card>
           </div>
 
-          {/* Objetivos */}
-          <Card extra="p-6">
-            <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-green-600">
-              <MdTrackChanges /> Objetivos del Tratamiento
-            </h4>
-            <div className="rounded-xl border border-gray-200 p-4">
-              <p className="whitespace-pre-line text-sm text-navy-700">
-                {renderObjetivos(paciente.objetivos)}
-              </p>
-            </div>
-          </Card>
-
           {/* Fecha de registro */}
           <div className="pt-4 text-center text-xs text-gray-400">
             <MdCalendarToday className="mr-1 inline" />
@@ -918,7 +685,6 @@ const HistoriaNutricional = () => {
                 historial={anamnesisHistorial}
                 seleccionada={anamnesisSeleccionada}
                 onSeleccionar={setAnamnesisSeleccionada}
-                pacienteId={id!}
               />
           )}
 

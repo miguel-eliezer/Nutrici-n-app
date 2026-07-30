@@ -8,17 +8,6 @@ import Checkbox from "components/checkbox";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { MdAdd, MdDelete, MdLocalHospital } from "react-icons/md";
-import ModalAlimentosGrupo from "views/admin/anamnesis/components/ModalAlimentosGrupo";
-import FrutasPresupuesto, { FrutasPresupuestoData } from "views/admin/anamnesis/components/FrutasPresupuesto";
-import ModalVerduras from "views/admin/anamnesis/components/ModalVerduras";
-import { GrupoAlimento, GRUPOS, alimentosPorGrupo } from "data/alimentos";
-
-interface Objetivo {
-  id: string;
-  texto: string;
-  prioridad: "alta" | "media" | "baja" | "";
-  fecha: string;
-}
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
@@ -145,8 +134,6 @@ const NFTMarketplace = () => {
       ejercicio: { activo: false, frecuencia: "" },
       agua: { activo: true, frecuencia: "" },
     },
-    objetivos: [] as Objetivo[],
-    proximaConsulta: "",
     sintomas: {
       reflujo: false,
       cefalea: false,
@@ -156,22 +143,6 @@ const NFTMarketplace = () => {
     calidadSueno: { horas: "", calidad: "" },
     detallesSintomas: "",
     escalaBristol: "",
-    frecuenciaAlimentos: {
-      diasPorSemana: {} as Record<string, number>,
-      cualesPorGrupo: {} as Record<string, string>,
-    },
-    proteinasDetalle: {
-      carne_roja: 0,
-      pollo: 0,
-      huevo: 0,
-      cerdo: 0,
-    } as Record<string, number>,
-    frecuenciaMensual: {
-      pescado: 0,
-      legumbres: 0,
-    } as Record<string, number>,
-    frutasFrecuentes: [] as string[],
-    verdurasFrecuentes: { vecesSemana: 0, cuales: "" },
   });
 
   const isDirty = paciente.nombre !== "" || paciente.cedula !== "";
@@ -323,8 +294,6 @@ const NFTMarketplace = () => {
         ejercicio: { activo: false, frecuencia: "" },
         agua: { activo: true, frecuencia: "" },
       },
-      objetivos: [],
-      proximaConsulta: "",
       sintomas: {
         reflujo: false,
         cefalea: false,
@@ -334,49 +303,7 @@ const NFTMarketplace = () => {
       calidadSueno: { horas: "", calidad: "" },
       detallesSintomas: "",
       escalaBristol: "",
-      frecuenciaAlimentos: {
-        diasPorSemana: {},
-        cualesPorGrupo: {},
-      },
-      proteinasDetalle: {
-        carne_roja: 0,
-        pollo: 0,
-        huevo: 0,
-        cerdo: 0,
-      },
-      frecuenciaMensual: {
-        pescado: 0,
-        legumbres: 0,
-      },
-      frutasFrecuentes: [],
-      verdurasFrecuentes: { vecesSemana: 0, cuales: "" },
     });
-  };
-
-  const agregarObjetivo = () => {
-    setPaciente((prev) => ({
-      ...prev,
-      objetivos: [
-        ...(Array.isArray(prev.objetivos) ? prev.objetivos : []),
-        { id: generarId(), texto: "", prioridad: "", fecha: "" },
-      ],
-    }));
-  };
-
-  const actualizarObjetivo = (id: string, campo: keyof Objetivo, valor: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      objetivos: (Array.isArray(prev.objetivos) ? prev.objetivos : []).map((o) =>
-        o.id === id ? { ...o, [campo]: valor } : o,
-      ),
-    }));
-  };
-
-  const eliminarObjetivo = (id: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      objetivos: (Array.isArray(prev.objetivos) ? prev.objetivos : []).filter((o) => o.id !== id),
-    }));
   };
 
   const actualizarRutina = (campo: string, valor: string) => {
@@ -435,25 +362,6 @@ const NFTMarketplace = () => {
     { key: "tca", label: "TCA" },
     { key: "somp", label: "Síndrome Ovárico Metabólico Poliendocrino (SOMP)" },
   ];
-
-  const GRUPOS_FRECUENCIA: GrupoAlimento[] = [
-    "lacteos", "proteinas_vegetales",
-    "cereales", "azucares", "grasas", "bebidas",
-  ];
-
-  const handleFrecuenciaGrupo = (grupo: GrupoAlimento, dias: number, cuales: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      frecuenciaAlimentos: {
-        diasPorSemana: { ...(prev.frecuenciaAlimentos?.diasPorSemana ?? {}), [grupo]: dias },
-        cualesPorGrupo: { ...(prev.frecuenciaAlimentos?.cualesPorGrupo ?? {}), [grupo]: cuales },
-      },
-    }));
-  };
-
-  const handleFrutasFrecuentes = (data: FrutasPresupuestoData) => {
-    setPaciente((prev) => ({ ...prev, frutasFrecuentes: data.tipos }));
-  };
 
   const handleAnsiedadChange = (field: string, value: any) => {
     setPaciente((prev) => ({
@@ -1172,194 +1080,6 @@ const NFTMarketplace = () => {
               </button>
             ))}
           </div>
-        </div>
-      </Card>
-
-      <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Frecuencia de Consumo</h3>
-        <p className="mb-3 text-sm text-gray-500">
-          Indique cuántos días de la semana consume cada grupo de alimentos y seleccione cuáles.
-        </p>
-        <div className="space-y-3">
-          {GRUPOS_FRECUENCIA.map((grupo) => {
-            const alimentos = alimentosPorGrupo(grupo);
-            const dias = paciente.frecuenciaAlimentos?.diasPorSemana?.[grupo] ?? 0;
-            const cuales = paciente.frecuenciaAlimentos?.cualesPorGrupo?.[grupo] ?? "";
-            return (
-              <div key={grupo} className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 md:grid-cols-2 dark:border-white/10 dark:bg-navy-700">
-                <div>
-                  <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">{GRUPOS[grupo]}</label>
-                  <select
-                    value={dias}
-                    onChange={(e) => handleFrecuenciaGrupo(grupo, parseInt(e.target.value), cuales)}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                  >
-                    {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
-                      <option key={n} value={n}>{n} día{n !== 1 ? "s" : ""} por semana</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">¿Cuáles?</label>
-                  <ModalAlimentosGrupo
-                    grupo={GRUPOS[grupo]}
-                    alimentos={alimentos.map((a) => ({ id: a.id, nombre: a.nombre }))}
-                    seleccionados={cuales}
-                    onChange={(value) => handleFrecuenciaGrupo(grupo, dias, value)}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Desglose de carnes */}
-        <h4 className="mb-2 mt-4 text-sm font-bold text-navy-700 dark:text-white">Proteínas animales (días/semana)</h4>
-        <div className="space-y-2">
-          {[
-            { key: "carne_roja", label: "Carne roja" },
-            { key: "pollo", label: "Pollo" },
-            { key: "huevo", label: "Huevo" },
-            { key: "cerdo", label: "Cerdo" },
-          ].map(({ key, label }) => (
-            <div key={key} className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-white/10 dark:bg-navy-700">
-              <span className="flex-1 text-sm font-medium text-navy-700 dark:text-white">{label}</span>
-              <input
-                type="number"
-                min={0}
-                max={7}
-                value={paciente.proteinasDetalle?.[key] ?? 0}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value) || 0;
-                  setPaciente((prev) => ({
-                    ...prev,
-                    proteinasDetalle: { ...(prev.proteinasDetalle ?? {}), [key]: val },
-                  }));
-                }}
-                className="w-20 rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm text-center text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-              />
-              <span className="text-xs text-gray-400">días/semana</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Frecuencia mensual */}
-        <h4 className="mb-2 mt-4 text-sm font-bold text-navy-700 dark:text-white">Frecuencia mensual</h4>
-        <div className="space-y-2">
-          {[
-            { key: "pescado", label: "Pescado" },
-            { key: "legumbres", label: "Legumbres" },
-          ].map(({ key, label }) => (
-            <div key={key} className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-white/10 dark:bg-navy-700">
-              <span className="flex-1 text-sm font-medium text-navy-700 dark:text-white">{label}</span>
-              <input
-                type="number"
-                min={0}
-                max={30}
-                value={paciente.frecuenciaMensual?.[key] ?? 0}
-                onChange={(e) => setPaciente((prev) => ({
-                  ...prev,
-                  frecuenciaMensual: { ...(prev.frecuenciaMensual ?? {}), [key]: parseInt(e.target.value) || 0 },
-                }))}
-                className="w-20 rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-sm text-center text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-              />
-              <span className="text-xs text-gray-400">veces/mes</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4">
-          <FrutasPresupuesto
-            data={{ tipos: paciente.frutasFrecuentes, presupuesto: "", comentario: "" }}
-            onChange={handleFrutasFrecuentes}
-          />
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 md:grid-cols-2 dark:border-white/10 dark:bg-navy-700">
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">Verduras</label>
-            <select
-              value={paciente.verdurasFrecuentes?.vecesSemana ?? 0}
-              onChange={(e) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...(prev.verdurasFrecuentes ?? { vecesSemana: 0, cuales: "" }), vecesSemana: parseInt(e.target.value) } }))}
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            >
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (<option key={n} value={n}>{n} día{n !== 1 ? "s" : ""} por semana</option>))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">¿Cuáles?</label>
-            <ModalVerduras
-              seleccionadas={paciente.verdurasFrecuentes?.cuales ?? ""}
-              onChange={(value) => setPaciente((prev) => ({ ...prev, verdurasFrecuentes: { ...(prev.verdurasFrecuentes ?? { vecesSemana: 0, cuales: "" }), cuales: value } }))}
-            />
-          </div>
-        </div>
-      </Card>
-
-      <Card extra="w-full p-4">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-xl font-bold text-brand-700">Objetivos del Tratamiento</h3>
-          <button
-            type="button"
-            onClick={agregarObjetivo}
-            className="flex items-center gap-1 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600"
-          >
-            <MdAdd className="h-4 w-4" /> Agregar objetivo
-          </button>
-        </div>
-        {(Array.isArray(paciente.objetivos) ? paciente.objetivos.length : 0) === 0 ? (
-          <p className="text-sm italic text-gray-400">
-            Aún no se han definido objetivos. Haga clic en &quot;Agregar objetivo&quot; para
-            registrar metas nutricionales o del paciente.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {(Array.isArray(paciente.objetivos) ? paciente.objetivos : []).map((o: any) => (
-              <div
-                key={o.id}
-                className="grid grid-cols-1 gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 sm:grid-cols-12 dark:border-white/10 dark:bg-navy-700"
-              >
-                <input
-                  type="text"
-                  value={o.texto}
-                  onChange={(e) => actualizarObjetivo(o.id, "texto", e.target.value)}
-                  placeholder="Describir el objetivo..."
-                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-6"
-                />
-                <select
-                  value={o.prioridad}
-                  onChange={(e) => actualizarObjetivo(o.id, "prioridad", e.target.value)}
-                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-2"
-                >
-                  <option value="">Prioridad</option>
-                  <option value="alta">Alta</option>
-                  <option value="media">Media</option>
-                  <option value="baja">Baja</option>
-                </select>
-                <input
-                  type="date"
-                  value={o.fecha}
-                  onChange={(e) => actualizarObjetivo(o.id, "fecha", e.target.value)}
-                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-3"
-                />
-                <button
-                  type="button"
-                  onClick={() => eliminarObjetivo(o.id)}
-                  className="flex items-center justify-center rounded-lg bg-red-50 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 sm:col-span-1"
-                  title="Eliminar objetivo"
-                >
-                  <MdDelete className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Próxima Consulta</h3>
-        <div className="max-w-md">
-          <InputField id="proximaConsulta" label="Fecha de próxima consulta" extra="" type="date" variant="default" value={paciente.proximaConsulta} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("proximaConsulta", e.target.value)} />
         </div>
       </Card>
 

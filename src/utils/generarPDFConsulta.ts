@@ -389,11 +389,19 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     if ((paciente as any).colorOrina) {
       y = lineaConSalto(doc, margin, y, `Color de orina: ${labels[(paciente as any).colorOrina] || (paciente as any).colorOrina}`, contentW, pageW);
     }
-    if ((paciente as any).ansiedadAlimentaria) {
-      y = lineaConSalto(doc, margin, y, `Ansiedad alimentaria: ${labels[(paciente as any).ansiedadAlimentaria] || (paciente as any).ansiedadAlimentaria}`, contentW, pageW);
+    const aa = (paciente as any).ansiedadAlimentaria;
+    if (aa) {
+      const aaTexto = typeof aa === "string"
+        ? labels[aa] || aa
+        : aa.activo ? `${aa.vecesSemana} veces/semana` : "No presenta";
+      y = lineaConSalto(doc, margin, y, `Ansiedad alimentaria: ${aaTexto}`, contentW, pageW);
     }
-    if ((paciente as any).calidadSueno) {
-      y = lineaConSalto(doc, margin, y, `Calidad de sueño: ${labels[(paciente as any).calidadSueno] || (paciente as any).calidadSueno}`, contentW, pageW);
+    const cs = (paciente as any).calidadSueno;
+    if (cs) {
+      const csTexto = typeof cs === "string"
+        ? labels[cs] || cs
+        : cs.calidad ? `${labels[cs.calidad] || cs.calidad} (${cs.horas || "—"} hrs)` : "No registrada";
+      y = lineaConSalto(doc, margin, y, `Calidad de sue\u00f1o: ${csTexto}`, contentW, pageW);
     }
     y += 4;
   }
@@ -458,12 +466,11 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   }
 
   // Sección 7: Frecuencia de consumo
-  const tieneFrecAlimentos = frecuenciaClinicas?.frecuenciaAlimentos?.diasPorSemana;
-  const tieneProtDetalle = frecuenciaClinicas?.proteinasDetalle;
-  const tieneFrecMensual = frecuenciaClinicas?.frecuenciaMensual;
-  const tieneFreq = tieneFrecAlimentos || tieneProtDetalle || tieneFrecMensual;
+  const freqConsumo = pacienteClinico?.frecuenciaConsumo;
+  const freqAlimentos = pacienteClinico?.frecuenciaAlimentos;
+  const freqSource = freqConsumo?.diasPorSemana ? freqConsumo : freqAlimentos?.diasPorSemana ? freqAlimentos : null;
 
-  if (tieneFreq) {
+  if (freqSource) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
@@ -476,78 +483,65 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setTextColor(0, 0, 0);
 
     // Grupos generales (días/semana)
-    if (tieneFrecAlimentos) {
-      const freq = frecuenciaClinicas.frecuenciaAlimentos.diasPorSemana;
-      const cuales = frecuenciaClinicas.frecuenciaAlimentos.cualesPorGrupo || {};
-      const gruposConDatos = Object.entries(freq)
-        .filter(([_, v]) => (v as number) > 0)
-        .map(([grupo, dias]) => {
-          const label = grupo.replace(/_/g, " ");
-          return `${label}: ${dias}/7`;
-        });
+    const freq = freqSource.diasPorSemana || {};
+    const cuales = freqSource.cualesPorGrupo || {};
+    const gruposConDatos = Object.entries(freq)
+      .filter(([_, v]) => (v as number) > 0)
+      .map(([grupo, dias]) => {
+        const label = grupo.replace(/_/g, " ");
+        return `${label}: ${dias}/7`;
+      });
 
-      if (gruposConDatos.length > 0) {
-        y = lineaConSalto(doc, margin, y, gruposConDatos.join(" | "), contentW, pageW);
-      }
-      for (const [grupo, dias] of Object.entries(freq)) {
-        if ((dias as number) > 0 && (cuales[grupo])) {
-          const label = grupo.replace(/_/g, " ");
-          y = lineaConSalto(doc, margin + 5, y, `${label}: ${cuales[grupo]}`, contentW - 5, pageW);
-        }
-      }
+    if (gruposConDatos.length > 0) {
+      y = lineaConSalto(doc, margin, y, gruposConDatos.join(" | "), contentW, pageW);
     }
-
-    // Desglose de carnes (días/semana)
-    if (tieneProtDetalle) {
-      const carnes = frecuenciaClinicas.proteinasDetalle;
-      const labels: Record<string, string> = {
-        carne_roja: "Carne roja", pollo: "Pollo", huevo: "Huevo", cerdo: "Cerdo",
-      };
-      const carnesActivas = Object.entries(carnes)
-        .filter(([k, v]) => v > 0 && k !== "pescado")
-        .map(([k, v]) => `${labels[k] || k}: ${v}/7`);
-      if (carnesActivas.length > 0) {
-        y = lineaConSalto(doc, margin, y, "Proteínas: " + carnesActivas.join(" | "), contentW, pageW);
-      }
-    }
-
-    // Frecuencia mensual (pescado, legumbres x/30)
-    if (tieneFrecMensual) {
-      const mensual = frecuenciaClinicas.frecuenciaMensual;
-      const items: string[] = [];
-      if (mensual.pescado > 0) items.push(`Pescado: ${mensual.pescado}/30`);
-      if (mensual.legumbres > 0) items.push(`Legumbres: ${mensual.legumbres}/30`);
-      if (items.length > 0) {
-        y = lineaConSalto(doc, margin, y, "Frec. mensual: " + items.join(" | "), contentW, pageW);
+    for (const [grupo, dias] of Object.entries(freq)) {
+      if ((dias as number) > 0 && (cuales[grupo])) {
+        const label = grupo.replace(/_/g, " ");
+        y = lineaConSalto(doc, margin + 5, y, `${label}: ${cuales[grupo]}`, contentW - 5, pageW);
       }
     }
 
     y += 2;
   }
 
-  // Sección 7b: Detalle de frutas y verduras
-  if ((frecuenciaClinicas?.frutasFrecuentes?.length > 0) ||
-      (frecuenciaClinicas?.verdurasFrecuentes?.vecesSemana > 0 || frecuenciaClinicas?.verdurasFrecuentes?.cuales)) {
+  // Sección 7b: Resumen del día
+  const rd = pacienteClinico?.resumenDia;
+  if (rd && Object.keys(rd).length > 0) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
     doc.setTextColor(107, 0, 179);
-    doc.text("7b. Detalle de Frutas y Verduras", margin, y);
+    doc.text("7b. Resumen del d\u00eda", margin, y);
     y += 6;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
 
-    if (frecuenciaClinicas?.frutasFrecuentes?.length > 0) {
-      y = lineaConSalto(doc, margin, y, `Frutas frecuentes: ${frecuenciaClinicas.frutasFrecuentes.join(", ")}`, contentW, pageW);
+    const labels: Record<string, string> = {
+      cereales: "Cereales",
+      verduras_hoja: "Verduras de hoja",
+      verduras_color: "Verduras de color",
+      frutas: "Frutas",
+      carnes_bg: "Carnes BG",
+      carnes_ag: "Carnes AG",
+      legumbres: "Legumbres",
+      lacteos: "L\u00e1cteos",
+      grasas: "Aceites y grasas",
+      lipidos: "Alim. ricos en l\u00edpidos",
+      azucares: "Az\u00facares",
+    };
+    const n = (v: any) => { const x = typeof v === "string" ? parseFloat(v) : v; return isNaN(x) ? 0 : x; };
+    const partes = Object.entries(labels)
+      .map(([key, label]) => {
+        const val = n(rd[key]);
+        return val > 0 ? `${label}: ${val}` : null;
+      })
+      .filter(Boolean);
+    if (partes.length > 0) {
+      y = lineaConSalto(doc, margin, y, partes.join(" | "), contentW, pageW);
     }
-    if (frecuenciaClinicas?.verdurasFrecuentes?.vecesSemana > 0) {
-      y = lineaConSalto(doc, margin, y, `Verduras: ${frecuenciaClinicas.verdurasFrecuentes.vecesSemana} veces por semana`, contentW, pageW);
-    }
-    if (frecuenciaClinicas?.verdurasFrecuentes?.cuales) {
-      y = lineaConSalto(doc, margin, y, `Verduras consumidas: ${frecuenciaClinicas.verdurasFrecuentes.cuales}`, contentW, pageW);
-    }
-    y += 4;
+    y += 2;
   }
 
   // Sección 7c: Entorno del paciente
@@ -611,7 +605,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     }
     antro.push(`Diagnóstico antropométrico: ${registro.diagnosticoAntropometrico || "—"}`);
     if (registro.resumenConsulta) {
-      antro.push(`Cierre de consulta: ${registro.resumenConsulta}`);
+      antro.push(`Diagnóstico nutricional integrado: ${registro.resumenConsulta}`);
     }
     for (const a of antro) {
       y = lineaConSalto(doc, margin, y, a, contentW, pageW);

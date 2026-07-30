@@ -40,8 +40,6 @@ interface Habitos {
 interface Objetivo {
   id?: string;
   texto: string;
-  prioridad?: "alta" | "media" | "baja" | "";
-  fecha?: string;
 }
 
 interface Paciente {

@@ -522,7 +522,7 @@ const ListaAntropometria = () => {
                 {registro.resumenConsulta && (
                   <div className="rounded-xl bg-blue-50 p-4 dark:bg-blue-900/10">
                     <p className="text-sm text-navy-700 dark:text-white">
-                      <span className="font-bold">Resumen:</span> {registro.resumenConsulta}
+                      <span className="font-bold">Diagnóstico nutricional integrado:</span> {registro.resumenConsulta}
                     </p>
                   </div>
                 )}

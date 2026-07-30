@@ -518,10 +518,10 @@ const Antropometria = () => {
   useEffect(() => {
     const cb = parseFloat(datos.circunferenciaBraquial) || 0;
     const biceps = parseFloat(datos.maximaProtuberanciaBiceps) || 0;
-    if (cb > 0 && biceps > 0 && cb < biceps) {
+    if (cb > 0 && biceps > 0 && biceps < cb) {
       setResultados((prev) => ({
         ...prev,
-        alertaBicepsVsCB: `La circunferencia braquial (${cb} cm) es menor que la máxima protuberancia del bíceps (${biceps} cm). Posible disminución de masa muscular.`,
+        alertaBicepsVsCB: `La máxima protuberancia del bíceps (${biceps} cm) es menor que la circunferencia braquial (${cb} cm). Posible disminución de masa muscular.`,
       }));
     } else {
       setResultados((prev) => ({ ...prev, alertaBicepsVsCB: "" }));
@@ -561,7 +561,7 @@ const Antropometria = () => {
       if (resultados.clasificacionZScore) diagParts.push(resultados.clasificacionZScore);
       if (resultados.clasificacionTalla) diagParts.push(`Talla/Edad: ${resultados.clasificacionTalla}`);
       if (resultados.cinturaClasificacion) diagParts.push(`Cintura: ${resultados.cinturaClasificacion}`);
-      const diag = diagParts.length > 0 ? diagParts.join(" | ") : "Evaluación pediátrica pendiente";
+      const diag = diagParts.length > 0 ? diagParts.join(" | ") : "Evaluaci\u00f3n pedi\u00e1trica pendiente";
       setResultados((prev) => ({ ...prev, diagnosticoAntropometrico: diag }));
       return;
     }
@@ -606,20 +606,20 @@ const Antropometria = () => {
         diag = diag
           ? `${diag} | Reserva proteica (CB) disminuida`
           : "Reserva proteica (CB) disminuida";
-      } else if (cbClasif === "Límite") {
+      } else if (cbClasif === "L\u00edmite") {
         diag = diag
-          ? `${diag} | Reserva proteica (CB) en límite`
-          : "Reserva proteica (CB) en límite";
+          ? `${diag} | Reserva proteica (CB) en l\u00edmite`
+          : "Reserva proteica (CB) en l\u00edmite";
       }
 
       // Combinar con masa muscular (pantorrilla)
       if (pantClasif === "Reducida") {
         diag = diag
           ? `${diag} | Masa muscular (pantorrilla) reducida`
-          : "Masa muscular reducida según pantorrilla";
+          : "Masa muscular reducida seg\u00fan pantorrilla";
       }
 
-      // Estado óptimo
+      // Estado \u00f3ptimo
       if (
         !diag &&
         imc >= 18.5 &&
@@ -627,11 +627,11 @@ const Antropometria = () => {
         cbClasif === "Adecuada" &&
         pantClasif === "Adecuada"
       ) {
-        diag = "Estado nutricional óptimo";
+        diag = "Estado nutricional \u00f3ptimo";
       } else if (!diag && imc >= 18.5 && imc < 25) {
         diag = "Estado nutricional adecuado";
       } else if (!diag) {
-        diag = "Requiere evaluación completa";
+        diag = "Requiere evaluaci\u00f3n completa";
       }
 
       setResultados((prev) => ({ ...prev, diagnosticoAntropometrico: diag }));
@@ -1160,7 +1160,7 @@ const Antropometria = () => {
               <div className="mb-3 flex items-center gap-2">
                 <MdAssignment className="h-6 w-6 text-brand-500" />
                 <h5 className="text-lg font-semibold text-navy-700 dark:text-white">
-                  Cierre de Consulta
+                  Diagnóstico Nutricional Integrado
                 </h5>
               </div>
               <div className="space-y-3">
