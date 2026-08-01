@@ -87,6 +87,7 @@ interface Resultados {
   clasificacionContextura: string;
   esPediatrico: boolean;
   esAdultoMayorFlag: boolean;
+  edadMeses: number;
   plieguesCalculados: boolean;
   // Campos Z-score pediátrico
   zScorePrincipal?: number;
@@ -156,6 +157,7 @@ const estadoInicialResultados = (): Resultados => ({
   clasificacionContextura: "",
   esPediatrico: false,
   esAdultoMayorFlag: false,
+  edadMeses: 0,
   plieguesCalculados: false,
   zScorePrincipal: undefined,
   clasificacionZScore: undefined,
@@ -277,13 +279,40 @@ const Antropometria = () => {
 
   // Detectar pediátrico y adulto mayor
   useEffect(() => {
-    const edadNum = parseInt(datos.edad, 10);
+    let edadEfectiva = parseInt(datos.edad, 10);
+    if (datos.fechaNacimiento) {
+      const nac = new Date(datos.fechaNacimiento + "T00:00:00");
+      if (!isNaN(nac.getTime())) {
+        const ahora = new Date();
+        let anios = ahora.getFullYear() - nac.getFullYear();
+        const m = ahora.getMonth() - nac.getMonth();
+        if (m < 0 || (m === 0 && ahora.getDate() < nac.getDate())) anios--;
+        edadEfectiva = anios >= 0 ? anios : parseInt(datos.edad, 10) || 0;
+      }
+    }
     setResultados((prev) => ({
       ...prev,
-      esPediatrico: esPediatricoRegla(edadNum),
-      esAdultoMayorFlag: esAdultoMayor(edadNum),
+      esPediatrico: esPediatricoRegla(edadEfectiva),
+      esAdultoMayorFlag: esAdultoMayor(edadEfectiva),
     }));
-  }, [datos.edad]);
+  }, [datos.edad, datos.fechaNacimiento]);
+
+  // Auto-calcular edad desde fecha de nacimiento
+  useEffect(() => {
+    if (!datos.fechaNacimiento) return;
+    const nac = new Date(datos.fechaNacimiento + "T00:00:00");
+    if (isNaN(nac.getTime())) return;
+    const ahora = new Date();
+    let anios = ahora.getFullYear() - nac.getFullYear();
+    const m = ahora.getMonth() - nac.getMonth();
+    if (m < 0 || (m === 0 && ahora.getDate() < nac.getDate())) anios--;
+    if (anios >= 0) {
+      setDatos((prev) => ({ ...prev, edad: String(anios) }));
+    }
+    // Calcular meses exactos para indicadores pediátricos
+    const mesesExactos = calcularEdadMeses(datos.fechaNacimiento);
+    setResultados((prev) => ({ ...prev, edadMeses: mesesExactos }));
+  }, [datos.fechaNacimiento]);
 
   // Calcular composición corporal IDEAL (FFMI × talla²) - independiente de pliegues
   useEffect(() => {
@@ -974,7 +1003,7 @@ const Antropometria = () => {
                 <>
                   <p className="mb-3 text-xs text-gray-500">
                     En pacientes pediátricos solo se registra la circunferencia de cintura.
-                    {parseInt(datos.edad, 10) < 2 && " Para menores de 2 años también se registra la circunferencia cefálica."}
+                    {resultados.edadMeses > 0 && resultados.edadMeses < 24 && " Para menores de 2 años también se registra la circunferencia cefálica."}
                   </p>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
@@ -991,7 +1020,7 @@ const Antropometria = () => {
                         step="0.1"
                       />
                     </div>
-                    {parseInt(datos.edad, 10) < 2 && (
+                    {resultados.edadMeses > 0 && resultados.edadMeses < 24 && (
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
                           Circunferencia Cefálica (Perímetro Cefálico)

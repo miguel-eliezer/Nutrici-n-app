@@ -581,7 +581,9 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
 
-    const esPedi = !!registro.esPediatrico;
+    const edadRegistro = parseInt(registro.edad || "0", 10) || 0;
+    const edadPaciente = parseInt(paciente.edad || "0", 10) || 0;
+    const esPedi = registro.esPediatrico === true || (edadRegistro > 0 && edadRegistro < 20) || (edadPaciente > 0 && edadPaciente < 20);
 
     const antro: string[] = [
       `Peso: ${registro.peso} kg`,
@@ -604,9 +606,6 @@ export async function generarPDFConsulta(pacienteId: string | number) {
       antro.push(`Masa muscular (pantorrilla): ${registro.masaMuscularPantorrilla || "—"}`);
     }
     antro.push(`Diagnóstico antropométrico: ${registro.diagnosticoAntropometrico || "—"}`);
-    if (registro.resumenConsulta) {
-      antro.push(`Diagnóstico nutricional integrado: ${registro.resumenConsulta}`);
-    }
     for (const a of antro) {
       y = lineaConSalto(doc, margin, y, a, contentW, pageW);
     }
@@ -678,6 +677,22 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
     y = lineaConSalto(doc, margin, y, paciente.proximaConsulta, contentW, pageW);
+    y += 4;
+  }
+
+  // Sección 12: Cierre de Consulta
+  if (registro?.resumenConsulta) {
+    y += 4;
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("12. Cierre de Consulta", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+    y = lineaConSalto(doc, margin, y, registro.resumenConsulta, contentW, pageW);
     y += 4;
   }
 

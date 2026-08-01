@@ -57,6 +57,12 @@ function obtenerUltimoPlan(pacienteId: string): PlanNutricionalData | undefined 
   )[0];
 }
 
+function getVariabilidadString(v: any): string {
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) return v.map((b: any) => b.contenido || b.titulo || "").filter(Boolean).join("\n");
+  return "";
+}
+
 function horaToInput(hora: string): string {
   if (!hora) return "";
   const m = hora.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
@@ -1082,7 +1088,7 @@ const PlanNutricional = () => {
           {modoEdicion ? (
             <>
               <textarea
-                value={plan.pagina4.variabilidad}
+                value={getVariabilidadString(plan.pagina4.variabilidad)}
                 onChange={(e) => {
                   if (e.target.value.length <= 350) actualizarVariabilidad(e.target.value);
                 }}
@@ -1092,13 +1098,13 @@ const PlanNutricional = () => {
                 className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
               />
               <p className="mt-1 text-right text-xs text-gray-400">
-                {plan.pagina4.variabilidad.length}/350
+                {getVariabilidadString(plan.pagina4.variabilidad).length}/350
               </p>
             </>
           ) : (
             <div className="rounded-xl border border-gray-200 p-4">
               <p className="whitespace-pre-line text-sm text-navy-700 leading-relaxed">
-                {plan.pagina4.variabilidad || "—"}
+                {getVariabilidadString(plan.pagina4.variabilidad) || "—"}
               </p>
             </div>
           )}

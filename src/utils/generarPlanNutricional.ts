@@ -899,7 +899,8 @@ function reemplazarPagina4ConBloqueLimpio(
   if (sliceInicio !== undefined && sliceFin !== undefined) {
     puntos = puntos.slice(sliceInicio, sliceFin);
   }
-  const variabilidad = mostrarVariabilidad === false ? "" : (pagina4?.variabilidad || "").trim();
+  const rawVar: any = pagina4?.variabilidad || "";
+  const variabilidad = mostrarVariabilidad === false ? "" : (typeof rawVar === "string" ? rawVar.trim() : Array.isArray(rawVar) ? (rawVar as any[]).map((b: any) => typeof b.contenido === "string" ? b.contenido : "").filter(Boolean).join("\n") : "");
 
   const wrapper = document.createElement("div");
   wrapper.style.position = "absolute";
