@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import React, { useEffect, useState, useRef } from "react";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import {
   MdArrowBack,
@@ -83,6 +83,12 @@ const formatearFechaCorta = (iso: string): string => {
 const AnamnesisAlimentaria = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromSeguimiento = (location.state as any)?.from === "seguimiento";
+  const fechaFiltroRef = useRef((location.state as any)?.fecha || null);
+  if ((location.state as any)?.fecha && !fechaFiltroRef.current) {
+    fechaFiltroRef.current = (location.state as any)?.fecha;
+  }
   const [nombrePaciente, setNombrePaciente] = useState("Cargando...");
   const [historial, setHistorial] = useState<AnamnesisData[]>([]);
   const [indiceSeleccionado, setIndiceSeleccionado] = useState<number>(-1);
@@ -213,8 +219,22 @@ const AnamnesisAlimentaria = () => {
     setHistorial(lista);
 
     if (lista.length > 0) {
-      setData(lista[0]);
-      setIndiceSeleccionado(0);
+      const fechaFiltro = fechaFiltroRef.current;
+      let idxSeleccionado = 0;
+      let exacto = true;
+      if (fechaFiltro) {
+        const encontrado = lista.findIndex((h) => {
+          try { return new Date(h.fecha).toLocaleDateString("sv-SE") === fechaFiltro; } catch { return false; }
+        });
+        if (encontrado >= 0) {
+          idxSeleccionado = encontrado;
+        } else {
+          setCargado(true);
+          return; // No hay registro para esta fecha, dejar vacío
+        }
+      }
+      setData(lista[idxSeleccionado]);
+      setIndiceSeleccionado(idxSeleccionado);
       setEsNuevo(false);
     } else {
       setData(estadoInicial(id));
@@ -301,7 +321,7 @@ const AnamnesisAlimentaria = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate(`/admin/paciente/${id}`)}
+            onClick={() => navigate(fromSeguimiento ? "/admin/seguimiento" : `/admin/paciente/${id}`)}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
           >
             <MdArrowBack className="h-6 w-6" />

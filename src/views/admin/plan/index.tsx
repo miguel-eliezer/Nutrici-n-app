@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
@@ -86,6 +86,12 @@ function inputToHora(val: string): string {
 const PlanNutricional = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromSeguimiento = (location.state as any)?.from === "seguimiento";
+  const fechaFiltroRef = useRef((location.state as any)?.fecha || null);
+  if ((location.state as any)?.fecha && !fechaFiltroRef.current) {
+    fechaFiltroRef.current = (location.state as any)?.fecha;
+  }
   const { paciente, antropometria, anamnesis, loading, error } = usePlanPaciente(id);
 
   const [plan, setPlan] = useState<PlanNutricionalData | null>(null);
@@ -107,7 +113,26 @@ const PlanNutricional = () => {
   useEffect(() => {
     if (!paciente || !id) return;
 
-    const ultimo = obtenerUltimoPlan(id);
+    const fechaFiltro = fechaFiltroRef.current;
+    let ultimo = obtenerUltimoPlan(id);
+    let planEncontradoPorFecha = false;
+    if (fechaFiltro) {
+      const raw = localStorage.getItem(STORAGE_KEY(id));
+      if (raw) {
+        const planes = JSON.parse(raw);
+        if (Array.isArray(planes)) {
+          ultimo = planes.find((p: any) => {
+            try { return new Date(p.fecha).toLocaleDateString("sv-SE") === fechaFiltro; } catch { return false; }
+          });
+          planEncontradoPorFecha = !!ultimo;
+        }
+      }
+      if (!planEncontradoPorFecha) {
+        setPlan(null);
+        setModoEdicion(false);
+        return;
+      }
+    }
     if (ultimo) {
       let planCargado: PlanNutricionalData = JSON.parse(JSON.stringify(ultimo));
       if (!planCargado.pagina4) {
@@ -593,7 +618,7 @@ const PlanNutricional = () => {
       <div className="mb-4 flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate(`/admin/paciente/${id}`)}
+            onClick={() => navigate(fromSeguimiento ? "/admin/seguimiento" : `/admin/paciente/${id}`)}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
           >
             <MdArrowBack className="h-6 w-6" />

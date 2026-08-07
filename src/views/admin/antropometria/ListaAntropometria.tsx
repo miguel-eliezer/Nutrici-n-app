@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import {
   MdArrowBack,
@@ -80,6 +80,8 @@ interface RegistroAntropometrico {
 const ListaAntropometria = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromSeguimiento = (location.state as any)?.from === "seguimiento";
   const [nombrePaciente, setNombrePaciente] = useState("Cargando...");
   const [registros, setRegistros] = useState<RegistroAntropometrico[]>([]);
   const progresoRef = useRef<HTMLDivElement>(null);
@@ -106,7 +108,14 @@ const ListaAntropometria = () => {
         (a: RegistroAntropometrico, b: RegistroAntropometrico) =>
           new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
       );
-      setRegistros(registrosPaciente);
+      const fechaFiltro = (location.state as any)?.fecha;
+      if (fechaFiltro) {
+        setRegistros(registrosPaciente.filter((r: RegistroAntropometrico) => {
+          try { return new Date(r.fecha).toLocaleDateString("sv-SE") === fechaFiltro; } catch { return false; }
+        }));
+      } else {
+        setRegistros(registrosPaciente);
+      }
     }
   }, [id]);
 
@@ -155,7 +164,7 @@ const ListaAntropometria = () => {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate(`/admin/paciente/${id}`)}
+            onClick={() => navigate(fromSeguimiento ? "/admin/seguimiento" : `/admin/paciente/${id}`)}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
           >
             <MdArrowBack className="h-6 w-6" />

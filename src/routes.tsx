@@ -13,6 +13,8 @@ import Antropometria from "views/admin/antropometria";
 import ListaAntropometria from "views/admin/antropometria/ListaAntropometria";
 import AnamnesisAlimentaria from "views/admin/anamnesis";
 import PlanNutricional from "views/admin/plan";
+import Seguimiento from "views/admin/seguimiento";
+import SeguimientoSelector from "views/admin/seguimiento/selector";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -27,6 +29,7 @@ import {
   MdAssignment,
   MdAccessibility,
   MdRestaurantMenu,
+  MdTrackChanges,
 } from "react-icons/md";
 
 const routes = [
@@ -44,6 +47,14 @@ const routes = [
     path: "pacientes",
     icon: <MdPeople className="h-6 w-6" />,
     component: <Pacientes />,
+    secondary: true,
+  },
+  {
+    name: "Seguimiento",
+    layout: "/admin",
+    path: "seguimiento",
+    icon: <MdTrackChanges className="h-6 w-6" />,
+    component: <SeguimientoSelector />,
     secondary: true,
   },
   {
@@ -159,6 +170,15 @@ const routes = [
     icon: <MdRestaurantMenu className="h-6 w-6" />,
     component: <PlanNutricional />,
     display: false, // Oculto - accesible desde perfil de paciente
+  },
+
+  {
+    name: "Seguimiento",
+    layout: "/admin",
+    path: "paciente/seguimiento/:id",
+    icon: <MdTrackChanges className="h-6 w-6" />,
+    component: <Seguimiento />,
+    display: false,
   },
 
 ];
