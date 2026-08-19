@@ -1,30 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Card from "components/card";
+import ReactApexChart from "react-apexcharts";
 import {
   MdArrowBack,
-  MdPerson,
-  MdLocalHospital,
   MdRestaurantMenu,
   MdAssignment,
   MdTrackChanges,
   MdNote,
   MdCalendarToday,
   MdFitnessCenter,
-  MdPictureAsPdf,
 } from "react-icons/md";
-import {
-  Line,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  ComposedChart,
-} from "recharts";
-import { generarPDFSeguimiento } from "utils/generarPDFSeguimiento";
 
 interface HistoriaClinica {
   id: string | number;
@@ -69,6 +55,36 @@ interface PlanNutricional {
 
 type TabSeguimiento = "evolucion" | "antropometria" | "alimentacion" | "adherencia" | "objetivos" | "plan";
 
+const soloFecha = (iso: string): string => {
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso.slice(0, 10);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  } catch {
+    return iso.slice(0, 10);
+  }
+};
+
+const formatearFecha = (iso: string) => {
+  try {
+    return new Date(iso).toLocaleDateString("es-ES", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+};
+
+const num = (v: any): number => {
+  const n = parseFloat(String(v ?? ""));
+  return isNaN(n) ? 0 : n;
+};
+
 const Seguimiento = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -83,32 +99,68 @@ const Seguimiento = () => {
   const [mostrarCalendario, setMostrarCalendario] = useState(false);
   const [notasEvolucion, setNotasEvolucion] = useState<Record<string, string>>({});
   const [notasGuardadas, setNotasGuardadas] = useState(false);
+  const calendarioRef = useRef<HTMLDivElement>(null);
 
-  // Cargar notas guardadas al iniciar
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setCargado(true);
+      return;
+    }
     try {
-      const raw = localStorage.getItem(`notas_evolucion_${id}`);
-      if (raw) setNotasEvolucion(JSON.parse(raw));
+      const rawNotas = localStorage.getItem(`notas_evolucion_${id}`);
+      if (rawNotas) setNotasEvolucion(JSON.parse(rawNotas));
     } catch { /* ignore */ }
+
+    try {
+      const raw = localStorage.getItem("historiasClinicas");
+      if (raw) {
+        const historias = JSON.parse(raw);
+        const encontrado = Array.isArray(historias)
+          ? historias.find((p: any) => String(p.id) === String(id))
+          : null;
+        if (encontrado) setPaciente(encontrado);
+      }
+    } catch { /* ignore */ }
+
+    try {
+      const raw = localStorage.getItem("registrosAntropometria");
+      if (raw) {
+        const todos = JSON.parse(raw);
+        const delPaciente = Array.isArray(todos)
+          ? todos.filter((r: any) => String(r.pacienteId) === String(id))
+          : [];
+        delPaciente.sort(
+          (a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
+        );
+        setRegistros(delPaciente);
+      }
+    } catch { /* ignore */ }
+
+    try {
+      const raw = localStorage.getItem("anamnesisAlimentariaHistorial_" + id);
+      if (raw) {
+        const lista = JSON.parse(raw);
+        if (Array.isArray(lista)) {
+          lista.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+          setAnamnesisHistorial(lista);
+        }
+      }
+    } catch { /* ignore */ }
+
+    try {
+      const raw = localStorage.getItem("planesNutricionales_" + id);
+      if (raw) {
+        const lista = JSON.parse(raw);
+        if (Array.isArray(lista)) {
+          lista.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+          setPlanesHistorial(lista);
+        }
+      }
+    } catch { /* ignore */ }
+
+    setCargado(true);
   }, [id]);
 
-  const notaActual = notasEvolucion[fechaSeleccionada] || "";
-  const setNotaActual = (texto: string) => {
-    const nuevas = { ...notasEvolucion, [fechaSeleccionada]: texto };
-    setNotasEvolucion(nuevas);
-  };
-  const guardarNotas = () => {
-    if (!id) return;
-    localStorage.setItem(`notas_evolucion_${id}`, JSON.stringify(notasEvolucion));
-    setNotasGuardadas(true);
-    setTimeout(() => setNotasGuardadas(false), 2500);
-  };
-  // Inicializar con la fecha más reciente de todas
-  const calendarioRef = useRef<HTMLDivElement>(null);
-  const contenidoRef = useRef<HTMLDivElement>(null);
-
-  // Cerrar calendario al hacer clic fuera
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       if (calendarioRef.current && !calendarioRef.current.contains(e.target as Node)) {
@@ -125,104 +177,27 @@ const Seguimiento = () => {
     return edad > 0 && edad < 20;
   }, [paciente]);
 
-  // Cargar datos del paciente
-  useEffect(() => {
-    if (!id) return;
-    try {
-      const raw = localStorage.getItem("historiasClinicas");
-      if (!raw) return;
-      const historias = JSON.parse(raw);
-      const encontrado = Array.isArray(historias)
-        ? historias.find((p: any) => String(p.id) === String(id))
-        : null;
-      if (encontrado) setPaciente(encontrado);
-    } catch { /* ignore */ }
-  }, [id]);
-
-  // Cargar registros antropométricos
-  useEffect(() => {
-    if (!id) return;
-    try {
-      const raw = localStorage.getItem("registrosAntropometria");
-      if (!raw) return;
-      const registros = JSON.parse(raw);
-      const delPaciente = Array.isArray(registros)
-        ? registros.filter((r: any) => String(r.pacienteId) === String(id))
-        : [];
-      delPaciente.sort((a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
-      setRegistros(delPaciente);
-    } catch { /* ignore */ }
-  }, [id]);
-
-  // Cargar historial de anamnesis
-  useEffect(() => {
-    if (!id) return;
-    try {
-      const raw = localStorage.getItem("anamnesisAlimentariaHistorial_" + id);
-      if (!raw) return;
-      const lista = JSON.parse(raw);
-      if (Array.isArray(lista)) {
-        lista.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
-        setAnamnesisHistorial(lista);
-      }
-    } catch { /* ignore */ }
-  }, [id]);
-
-  // Cargar historial de planes
-  useEffect(() => {
-    if (!id) return;
-    try {
-      const raw = localStorage.getItem("planesNutricionales_" + id);
-      if (!raw) return;
-      const lista = JSON.parse(raw);
-      if (Array.isArray(lista)) {
-        lista.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
-        setPlanesHistorial(lista);
-      }
-    } catch { /* ignore */ }
-    setCargado(true);
-  }, [id]);
-
-  const soloFecha = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleDateString("sv-SE");
-    } catch {
-      return iso;
-    }
-  };
-
-  // Combinar todas las fechas únicas de los 3 historiales
   const fechasUnicas = useMemo(() => {
     const seen = new Set<string>();
-    const todas: { fecha: string; tipo: string }[] = [];
+    const todas: { fecha: string }[] = [];
     [...registros, ...anamnesisHistorial, ...planesHistorial].forEach((r: any) => {
       const f = soloFecha(r.fecha);
       if (f && !seen.has(f)) {
         seen.add(f);
-        todas.push({ fecha: f, tipo: "antropometria" });
+        todas.push({ fecha: f });
       }
     });
     return todas.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
   }, [registros, anamnesisHistorial, planesHistorial]);
 
-  // Auto-guardar notas al cambiar de fecha
-  const fechaAnteriorRef2 = useRef(fechaSeleccionada);
+  const fechaAnteriorRef = useRef(fechaSeleccionada);
   useEffect(() => {
-    if (fechaAnteriorRef2.current && fechaAnteriorRef2.current !== fechaSeleccionada && id) {
+    if (fechaAnteriorRef.current && fechaAnteriorRef.current !== fechaSeleccionada && id) {
       localStorage.setItem(`notas_evolucion_${id}`, JSON.stringify(notasEvolucion));
     }
-    fechaAnteriorRef2.current = fechaSeleccionada;
-  }, [fechaSeleccionada]);
+    fechaAnteriorRef.current = fechaSeleccionada;
+  }, [fechaSeleccionada, id, notasEvolucion]);
 
-  // Inicializar con la fecha más reciente
-  useEffect(() => {
-    if (fechasUnicas.length > 0 && !fechaSeleccionada) {
-      setFechaSeleccionada(fechasUnicas[0].fecha);
-      setMesCalendario(fechasUnicas[0].fecha);
-    }
-  }, [fechasUnicas, fechaSeleccionada]);
-
-  // Inicializar con la fecha más reciente de todas
   useEffect(() => {
     if (fechasUnicas.length > 0 && !fechaSeleccionada) {
       setFechaSeleccionada(fechasUnicas[0].fecha);
@@ -232,49 +207,100 @@ const Seguimiento = () => {
 
   const registroActual = useMemo(() => {
     if (!fechaSeleccionada || registros.length === 0) return null;
-    const idx = registros.findIndex((r) => soloFecha(r.fecha) === fechaSeleccionada);
-    return idx >= 0 ? registros[idx] : null;
+    return registros.find((r) => soloFecha(r.fecha) === fechaSeleccionada) || null;
   }, [registros, fechaSeleccionada]);
 
   const registroAnterior = useMemo(() => {
-    if (!registroActual || registros.length === 0) return null;
+    if (!registroActual || registros.length < 2) return null;
     const idx = registros.findIndex((r) => r.id === registroActual.id);
     return idx >= 0 && idx + 1 < registros.length ? registros[idx + 1] : null;
   }, [registros, registroActual]);
 
-  const indiceSeleccionado = useMemo(() => {
-    if (!fechaSeleccionada || fechasUnicas.length === 0) return 0;
-    const idx = fechasUnicas.findIndex((f) => f.fecha === fechaSeleccionada);
-    return idx >= 0 ? idx : 0;
-  }, [fechasUnicas, fechaSeleccionada]);
-
   const anamnesisActual = useMemo(() => {
     if (!fechaSeleccionada || anamnesisHistorial.length === 0) return null;
-    const idx = anamnesisHistorial.findIndex((a) => {
-      try { return new Date(a.fecha).toLocaleDateString("sv-SE") === fechaSeleccionada; } catch { return false; }
-    });
-    return idx >= 0 ? anamnesisHistorial[idx] : null;
+    return (
+      anamnesisHistorial.find((a) => soloFecha(a.fecha) === fechaSeleccionada) || null
+    );
   }, [anamnesisHistorial, fechaSeleccionada]);
 
   const planActual = useMemo(() => {
     if (!fechaSeleccionada || planesHistorial.length === 0) return null;
-    const idx = planesHistorial.findIndex((p) => {
-      try { return new Date(p.fecha).toLocaleDateString("sv-SE") === fechaSeleccionada; } catch { return false; }
-    });
-    return idx >= 0 ? planesHistorial[idx] : null;
+    return planesHistorial.find((p) => soloFecha(p.fecha) === fechaSeleccionada) || null;
   }, [planesHistorial, fechaSeleccionada]);
 
-  const formatearFecha = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleDateString("es-ES", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      });
-    } catch {
-      return iso;
-    }
+  const notaActual = notasEvolucion[fechaSeleccionada] || "";
+  const setNotaActual = (texto: string) => {
+    setNotasEvolucion((prev) => ({ ...prev, [fechaSeleccionada]: texto }));
   };
+  const guardarNotas = () => {
+    if (!id) return;
+    localStorage.setItem(`notas_evolucion_${id}`, JSON.stringify(notasEvolucion));
+    setNotasGuardadas(true);
+    setTimeout(() => setNotasGuardadas(false), 2500);
+  };
+
+  // Datos del gráfico (máx 12 puntos, orden cronológico)
+  const chartSeries = useMemo(() => {
+    const datos = [...registros]
+      .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime())
+      .slice(-12);
+
+    if (datos.length < 2) return null;
+
+    const categorias = datos.map((r) =>
+      new Date(r.fecha).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" }),
+    );
+
+    if (esPediatrico) {
+      return {
+        categorias,
+        series: [
+          { name: "Peso (kg)", data: datos.map((r) => num(r.peso)) },
+          { name: "Talla (cm)", data: datos.map((r) => num(r.talla)) },
+          { name: "IMC", data: datos.map((r) => num(r.imc)) },
+        ],
+        colors: ["#2563eb", "#0f766e", "#818cf8"],
+      };
+    }
+
+    return {
+      categorias,
+      series: [
+        { name: "IMC", data: datos.map((r) => num(r.imc)) },
+        { name: "FFMI", data: datos.map((r) => num(r.ffmi)) },
+        { name: "% Grasa", data: datos.map((r) => num(r.grasaCorporal)) },
+      ],
+      colors: ["#818cf8", "#6ee7b7", "#fda4af"],
+    };
+  }, [registros, esPediatrico]);
+
+  const chartOptions: ApexCharts.ApexOptions = useMemo(
+    () => ({
+      chart: {
+        toolbar: { show: false },
+        zoom: { enabled: false },
+        fontFamily: "inherit",
+        animations: { enabled: false },
+      },
+      colors: chartSeries?.colors || [],
+      dataLabels: { enabled: false },
+      stroke: { curve: "smooth", width: 2.5 },
+      markers: { size: 4, strokeWidth: 2, hover: { size: 6 } },
+      xaxis: {
+        categories: chartSeries?.categorias || [],
+        labels: { style: { fontSize: "11px", colors: "#94a3b8" } },
+        axisBorder: { show: false },
+        axisTicks: { show: false },
+      },
+      yaxis: {
+        labels: { style: { fontSize: "11px", colors: "#94a3b8" } },
+      },
+      grid: { borderColor: "#e2e8f0", strokeDashArray: 4 },
+      legend: { fontSize: "12px", position: "top" },
+      tooltip: { theme: "light" },
+    }),
+    [chartSeries],
+  );
 
   const tabs: { id: TabSeguimiento; label: string; icon: React.ReactNode }[] = esPediatrico
     ? [
@@ -294,7 +320,7 @@ const Seguimiento = () => {
         { id: "plan", label: "Plan", icon: <MdNote /> },
       ];
 
-  if (!cargado || !paciente) {
+  if (!cargado) {
     return (
       <div className="flex w-full items-center justify-center p-10">
         <div className="text-lg font-semibold text-gray-600">Cargando...</div>
@@ -302,9 +328,37 @@ const Seguimiento = () => {
     );
   }
 
+  if (!paciente) {
+    return (
+      <div className="flex w-full flex-col items-center justify-center gap-4 p-10">
+        <p className="text-lg font-semibold text-gray-600">Paciente no encontrado</p>
+        <button
+          onClick={() => navigate("/admin/seguimiento")}
+          className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-bold text-white"
+        >
+          Volver al listado
+        </button>
+      </div>
+    );
+  }
+
+  const mesRef = mesCalendario || fechaSeleccionada || soloFecha(new Date().toISOString());
+  const [cmAnio, cmMes] = mesRef.split("-").map(Number);
+  const primerDia = new Date(cmAnio, cmMes - 1, 1).getDay();
+  const diasEnMes = new Date(cmAnio, cmMes, 0).getDate();
+  const meses = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+  const ds = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa"];
+  const disponibles = new Set(fechasUnicas.map((f) => f.fecha));
+
+  const irMes = (delta: number) => {
+    const d = new Date(cmAnio, cmMes - 1 + delta, 1);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    setMesCalendario(`${y}-${m}-01`);
+  };
+
   return (
-    <div className="flex w-full flex-col gap-5 p-5" ref={contenidoRef}>
-      {/* Header */}
+    <div className="flex w-full flex-col gap-5 p-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <button
@@ -314,7 +368,7 @@ const Seguimiento = () => {
             <MdArrowBack className="h-6 w-6" />
           </button>
           <div>
-            <h2 className="text-2xl font-bold text-navy-700 dark:text-white uppercase">
+            <h2 className="text-2xl font-bold uppercase text-navy-700 dark:text-white">
               {paciente.nombre}
             </h2>
             <p className="text-sm text-gray-600">
@@ -323,17 +377,8 @@ const Seguimiento = () => {
             </p>
           </div>
         </div>
-        {/* PDF por ahora deshabilitado
-        <button
-          onClick={() => generarPDFSeguimiento(id!, contenidoRef.current)}
-          className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-red-600"
-        >
-          <MdPictureAsPdf className="h-4 w-4" /> Descargar PDF
-        </button>
-        */}
       </div>
 
-      {/* Selector de fecha compacto + popup calendario */}
       <Card extra="w-full p-4">
         <div className="relative inline-block" ref={calendarioRef}>
           <button
@@ -341,58 +386,69 @@ const Seguimiento = () => {
             className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 hover:border-brand-300 dark:border-white/10 dark:bg-navy-700 dark:text-white"
           >
             <MdCalendarToday className="h-5 w-5 text-brand-500" />
-            <span className="font-semibold">{fechaSeleccionada ? formatearFecha(fechaSeleccionada) : "Seleccionar fecha"}</span>
+            <span className="font-semibold">
+              {fechaSeleccionada ? formatearFecha(fechaSeleccionada) : "Seleccionar fecha"}
+            </span>
             <span className="text-xs text-gray-400">({fechasUnicas.length} registros)</span>
           </button>
           {mostrarCalendario && (
             <div className="absolute left-0 top-full z-50 mt-1 rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
-              {(() => {
-                const hoy = new Date();
-                const mesRef = mesCalendario || fechaSeleccionada || soloFecha(hoy.toISOString());
-                const [cmAnio, cmMes] = mesRef.split("-").map(Number);
-                const primerDia = new Date(cmAnio, cmMes - 1, 1).getDay();
-                const diasEnMes = new Date(cmAnio, cmMes, 0).getDate();
-                const meses = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-                const ds = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa"];
-                const disponibles = new Set(fechasUnicas.map((f) => f.fecha));
-                return (
-                  <div style={{ width: 224 }}>
-                    <div className="mb-2 flex items-center justify-between">
-                      <button onClick={() => { const d = new Date(cmAnio, cmMes - 2, 1); setMesCalendario(soloFecha(d.toISOString())); }} className="rounded px-2 py-0.5 text-xs hover:bg-gray-100">←</button>
-                      <span className="text-xs font-semibold text-navy-700">{meses[cmMes - 1]} {cmAnio}</span>
-                      <button onClick={() => { const d = new Date(cmAnio, cmMes, 1); setMesCalendario(soloFecha(d.toISOString())); }} className="rounded px-2 py-0.5 text-xs hover:bg-gray-100">→</button>
+              <div style={{ width: 224 }}>
+                <div className="mb-2 flex items-center justify-between">
+                  <button onClick={() => irMes(-1)} className="rounded px-2 py-0.5 text-xs hover:bg-gray-100">
+                    ←
+                  </button>
+                  <span className="text-xs font-semibold text-navy-700">
+                    {meses[cmMes - 1]} {cmAnio}
+                  </span>
+                  <button onClick={() => irMes(1)} className="rounded px-2 py-0.5 text-xs hover:bg-gray-100">
+                    →
+                  </button>
+                </div>
+                <div className="grid grid-cols-7 gap-0.5 text-center">
+                  {ds.map((d) => (
+                    <div key={d} className="py-0.5 text-[10px] font-semibold text-gray-400">
+                      {d}
                     </div>
-                    <div className="grid grid-cols-7 gap-0.5 text-center">
-                      {ds.map((d) => <div key={d} className="text-[10px] font-semibold text-gray-400 py-0.5">{d}</div>)}
-                      {Array.from({ length: primerDia }).map((_, i) => <div key={"e" + i} />)}
-                      {Array.from({ length: diasEnMes }).map((_, i) => {
-                        const dia = i + 1;
-                        const fecha = `${String(cmAnio).padStart(4, "0")}-${String(cmMes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
-                        const ok = disponibles.has(fecha);
-                        const sel = fecha === fechaSeleccionada;
-                        return (
-                          <button
-                            key={dia}
-                            onClick={() => { if (ok) { setFechaSeleccionada(fecha); setMesCalendario(fecha); setMostrarCalendario(false); } }}
-                            disabled={!ok}
-                            className={`rounded text-[11px] py-1 font-medium ${
-                              sel ? "bg-brand-500 text-white" : ok ? "hover:bg-green-50 text-green-700" : "text-gray-300 cursor-default"
-                            }`}
-                          >
-                            {dia}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
+                  ))}
+                  {Array.from({ length: primerDia }).map((_, i) => (
+                    <div key={"e" + i} />
+                  ))}
+                  {Array.from({ length: diasEnMes }).map((_, i) => {
+                    const dia = i + 1;
+                    const fecha = `${String(cmAnio).padStart(4, "0")}-${String(cmMes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+                    const ok = disponibles.has(fecha);
+                    const sel = fecha === fechaSeleccionada;
+                    return (
+                      <button
+                        key={dia}
+                        onClick={() => {
+                          if (ok) {
+                            setFechaSeleccionada(fecha);
+                            setMesCalendario(fecha);
+                            setMostrarCalendario(false);
+                          }
+                        }}
+                        disabled={!ok}
+                        className={`rounded py-1 text-[11px] font-medium ${
+                          sel
+                            ? "bg-brand-500 text-white"
+                            : ok
+                              ? "text-green-700 hover:bg-green-50"
+                              : "cursor-default text-gray-300"
+                        }`}
+                      >
+                        {dia}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
         </div>
       </Card>
 
-      {/* Tabs */}
       <div className="flex flex-wrap gap-1 rounded-xl bg-gray-100 p-1 dark:bg-navy-700">
         {tabs.map((tab) => (
           <button
@@ -409,7 +465,6 @@ const Seguimiento = () => {
         ))}
       </div>
 
-      {/* Contenido según tab */}
       <Card extra="w-full p-6">
         {tabActiva === "evolucion" && (
           <div>
@@ -419,24 +474,22 @@ const Seguimiento = () => {
             {registroActual ? (
               <div className="space-y-4">
                 {(() => {
-                  const n = (v: any) => parseFloat(v as string) || 0;
                   const act = registroActual;
                   const ant = registroAnterior;
-
                   const metricas = esPediatrico
                     ? [
-                        { label: "Peso", actual: n(act.peso), anterior: ant ? n(ant.peso) : 0, unidad: "kg", mejor: "down" as const },
-                        { label: "Talla", actual: n(act.talla), anterior: ant ? n(ant.talla) : 0, unidad: "cm", mejor: "up" as const },
-                        { label: "IMC", actual: n(act.imc), anterior: ant ? n(ant.imc) : 0, unidad: "", mejor: "stable" as const },
-                        { label: "Cintura", actual: n(act.cintura), anterior: ant ? n(ant.cintura) : 0, unidad: "cm", mejor: "down" as const },
+                        { label: "Peso", actual: num(act.peso), anterior: ant ? num(ant.peso) : 0, unidad: "kg", mejor: "down" as const },
+                        { label: "Talla", actual: num(act.talla), anterior: ant ? num(ant.talla) : 0, unidad: "cm", mejor: "up" as const },
+                        { label: "IMC", actual: num(act.imc), anterior: ant ? num(ant.imc) : 0, unidad: "", mejor: "stable" as const },
+                        { label: "Cintura", actual: num(act.cintura), anterior: ant ? num(ant.cintura) : 0, unidad: "cm", mejor: "down" as const },
                       ]
                     : [
-                        { label: "Peso", actual: n(act.peso), anterior: ant ? n(ant.peso) : 0, unidad: "kg", mejor: "down" as const },
-                        { label: "IMC", actual: n(act.imc), anterior: ant ? n(ant.imc) : 0, unidad: "", mejor: "down" as const },
-                        { label: "% Grasa corporal", actual: n(act.grasaCorporal), anterior: ant ? n(ant.grasaCorporal) : 0, unidad: "%", mejor: "down" as const },
-                        { label: "Masa magra", actual: n(act.masaMagra), anterior: ant ? n(ant.masaMagra) : 0, unidad: "kg", mejor: "up" as const },
-                        { label: "Cintura", actual: n(act.cintura), anterior: ant ? n(ant.cintura) : 0, unidad: "cm", mejor: "down" as const },
-                        { label: "FFMI", actual: n(act.ffmi), anterior: ant ? n(ant.ffmi) : 0, unidad: "", mejor: "up" as const },
+                        { label: "Peso", actual: num(act.peso), anterior: ant ? num(ant.peso) : 0, unidad: "kg", mejor: "down" as const },
+                        { label: "IMC", actual: num(act.imc), anterior: ant ? num(ant.imc) : 0, unidad: "", mejor: "down" as const },
+                        { label: "% Grasa corporal", actual: num(act.grasaCorporal), anterior: ant ? num(ant.grasaCorporal) : 0, unidad: "%", mejor: "down" as const },
+                        { label: "Masa magra", actual: num(act.masaMagra), anterior: ant ? num(ant.masaMagra) : 0, unidad: "kg", mejor: "up" as const },
+                        { label: "Cintura", actual: num(act.cintura), anterior: ant ? num(ant.cintura) : 0, unidad: "cm", mejor: "down" as const },
+                        { label: "FFMI", actual: num(act.ffmi), anterior: ant ? num(ant.ffmi) : 0, unidad: "", mejor: "up" as const },
                       ];
 
                   return (
@@ -446,7 +499,6 @@ const Seguimiento = () => {
                         const absDiff = Math.abs(diff);
                         const sinCambio = !ant || absDiff < 0.01;
                         const mejora = m.mejor === "up" ? diff > 0 : m.mejor === "down" ? diff < 0 : false;
-                        const empeora = !sinCambio && !mejora;
                         return (
                           <div
                             key={m.label}
@@ -454,8 +506,8 @@ const Seguimiento = () => {
                               sinCambio
                                 ? "border-gray-200 bg-white"
                                 : mejora
-                                ? "border-green-200 bg-green-50"
-                                : "border-red-200 bg-red-50"
+                                  ? "border-green-200 bg-green-50"
+                                  : "border-red-200 bg-red-50"
                             }`}
                           >
                             <div className="flex items-center justify-between">
@@ -472,12 +524,15 @@ const Seguimiento = () => {
                             </div>
                             <div className="mt-1 flex items-baseline gap-2">
                               <span className="text-2xl font-bold text-navy-700">
-                                {m.actual.toFixed(m.unidad ? 1 : 2)}{m.unidad ? ` ${m.unidad}` : ""}
+                                {m.actual.toFixed(m.unidad ? 1 : 2)}
+                                {m.unidad ? ` ${m.unidad}` : ""}
                               </span>
                             </div>
                             {ant && !sinCambio && (
                               <p className={`mt-1 text-xs ${mejora ? "text-green-600" : "text-red-600"}`}>
-                                {diff > 0 ? "+" : ""}{diff.toFixed(m.unidad ? 1 : 2)}{m.unidad ? ` ${m.unidad}` : ""} desde la consulta anterior
+                                {diff > 0 ? "+" : ""}
+                                {diff.toFixed(m.unidad ? 1 : 2)}
+                                {m.unidad ? ` ${m.unidad}` : ""} desde la consulta anterior
                               </p>
                             )}
                           </div>
@@ -489,77 +544,63 @@ const Seguimiento = () => {
                 {!registroAnterior && (
                   <p className="text-xs italic text-gray-400">Sin consulta anterior para comparar.</p>
                 )}
-                {/* Gráfico de tendencia */}
+
                 {registros.length >= 2 && (
                   <div className="mt-4">
                     <h4 className="mb-3 text-sm font-bold text-navy-700">Tendencia de peso (últimas consultas)</h4>
                     <div className="space-y-2">
-                      {registros.slice(0, Math.min(8, registros.length)).reverse().map((r, i) => {
-                        const peso = parseFloat(r.peso as string) || 0;
-                        const maxPeso = Math.max(...registros.slice(0, 8).map((x) => parseFloat(x.peso as string) || 0));
-                        const pct = maxPeso > 0 ? (peso / maxPeso) * 100 : 0;
-                        const sel = registroActual && r.id === registroActual.id;
-                        return (
-                          <div key={r.id} className="flex items-center gap-2">
-                            <span className="w-20 text-right text-[10px] text-gray-400">{formatearFecha(r.fecha)}</span>
-                            <div className="flex-1 h-5 rounded bg-gray-100 overflow-hidden">
-                              <div
-                                className={`h-full rounded transition-all ${sel ? "bg-brand-500" : "bg-brand-300"}`}
-                                style={{ width: `${Math.max(pct, 2)}%` }}
-                              />
+                      {[...registros]
+                        .slice(0, Math.min(8, registros.length))
+                        .reverse()
+                        .map((r) => {
+                          const peso = num(r.peso);
+                          const maxPeso = Math.max(
+                            ...registros.slice(0, 8).map((x) => num(x.peso)),
+                            1,
+                          );
+                          const pct = (peso / maxPeso) * 100;
+                          const sel = registroActual && r.id === registroActual.id;
+                          return (
+                            <div key={r.id} className="flex items-center gap-2">
+                              <span className="w-20 text-right text-[10px] text-gray-400">
+                                {formatearFecha(r.fecha)}
+                              </span>
+                              <div className="h-5 flex-1 overflow-hidden rounded bg-gray-100">
+                                <div
+                                  className={`h-full rounded ${sel ? "bg-brand-500" : "bg-brand-300"}`}
+                                  style={{ width: `${Math.max(pct, 2)}%` }}
+                                />
+                              </div>
+                              <span
+                                className={`w-14 text-xs font-bold ${sel ? "text-brand-700" : "text-gray-500"}`}
+                              >
+                                {peso.toFixed(1)} kg
+                              </span>
                             </div>
-                            <span className={`text-xs font-bold w-14 ${sel ? "text-brand-700" : "text-gray-500"}`}>
-                              {peso.toFixed(1)} kg
-                            </span>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
                     </div>
                   </div>
                 )}
-                {/* Gráfico de curvas con Recharts */}
-                {(() => {
-                  const datos = registros.slice(0, Math.min(8, registros.length)).reverse();
-                  const n = (v: any) => parseFloat(v as string) || 0;
-                  const chartData = datos.map((r) => {
-                    const imcRaw = parseFloat(r.imc as string);
-                    const ffmiRaw = parseFloat(r.ffmi as string);
-                    const grasaRaw = parseFloat(r.grasaCorporal as string);
-                    return {
-                      fecha: new Date(r.fecha).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" }),
-                      imc: !isNaN(imcRaw) ? imcRaw : null,
-                      ffmi: !isNaN(ffmiRaw) ? ffmiRaw : null,
-                      grasa: !isNaN(grasaRaw) ? grasaRaw : null,
-                    };
-                  });
-                  if (chartData.length < 2) return null;
-                  return (
-                    <div className="mt-6 rounded-xl border border-gray-200 bg-white p-4">
-                      <h4 className="mb-3 text-sm font-bold text-navy-700">Tendencia: IMC, FFMI y % Grasa</h4>
-                      <div style={{ width: "100%", height: 280 }}>
-                        <ResponsiveContainer>
-                          <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                            <XAxis dataKey="fecha" tick={{ fontSize: 10, fill: "#94a3b8" }} />
-                            <YAxis yAxisId="left" tick={{ fontSize: 10, fill: "#94a3b8" }} />
-                            <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10, fill: "#94a3b8" }} />
-                            <Tooltip />
-                            <Legend wrapperStyle={{ fontSize: 11 }} />
-                            {/* Áreas sombreadas */}
-                            <Area yAxisId="left" type="monotone" dataKey="imc" fill="rgba(129,140,248,0.12)" stroke="none" />
-                            <Area yAxisId="left" type="monotone" dataKey="ffmi" fill="rgba(110,231,183,0.12)" stroke="none" />
-                            <Area yAxisId="right" type="monotone" dataKey="grasa" fill="rgba(253,164,175,0.12)" stroke="none" />
-                            {/* Líneas */}
-                            <Line yAxisId="left" type="monotone" dataKey="imc" stroke="#818cf8" strokeWidth={2.5} name="IMC" dot={{ r: 4, fill: "#818cf8" }} connectNulls />
-                            <Line yAxisId="left" type="monotone" dataKey="ffmi" stroke="#6ee7b7" strokeWidth={2.5} name="FFMI" dot={{ r: 4, fill: "#6ee7b7" }} connectNulls />
-                            <Line yAxisId="right" type="monotone" dataKey="grasa" stroke="#fda4af" strokeWidth={2.5} name="% Grasa" dot={{ r: 4, fill: "#fda4af" }} connectNulls />
-                          </ComposedChart>
-                        </ResponsiveContainer>
-                      </div>
+
+                {chartSeries && (
+                  <div className="mt-6 rounded-xl border border-gray-200 bg-white p-4">
+                    <h4 className="mb-3 text-sm font-bold text-navy-700">
+                      {esPediatrico
+                        ? "Tendencia: Peso, Talla e IMC"
+                        : "Tendencia: IMC, FFMI y % Grasa"}
+                    </h4>
+                    <div className="h-[300px] w-full">
+                      <ReactApexChart
+                        type="line"
+                        height={300}
+                        options={chartOptions}
+                        series={chartSeries.series}
+                      />
                     </div>
-                  );
-                })()}
-                {/* Notas */}
+                  </div>
+                )}
+
                 <div className="mt-4">
                   <h4 className="mb-2 text-sm font-bold text-navy-700">Notas de evolución</h4>
                   <textarea
@@ -577,7 +618,7 @@ const Seguimiento = () => {
                       Guardar notas
                     </button>
                     {notasGuardadas && (
-                      <span className="text-xs text-green-600 font-medium">✓ Guardado</span>
+                      <span className="text-xs font-medium text-green-600">✓ Guardado</span>
                     )}
                   </div>
                 </div>
@@ -597,50 +638,90 @@ const Seguimiento = () => {
                   {[
                     { label: "Peso", valor: registroActual.peso, unidad: "kg" },
                     { label: "Talla", valor: registroActual.talla, unidad: "cm" },
-                    { label: "IMC", valor: `${registroActual.imc || "—"} — ${registroActual.clasificacionIMC || ""}`, unidad: "" },
+                    {
+                      label: "IMC",
+                      valor: `${registroActual.imc || "—"} — ${registroActual.clasificacionIMC || ""}`,
+                      unidad: "",
+                    },
                     { label: "Cintura", valor: registroActual.cintura, unidad: "cm" },
-                    ...(registroActual.circunferenciaCefalica ? [{ label: "Circunferencia Cefálica", valor: registroActual.circunferenciaCefalica, unidad: "cm" }] : []),
-                    ...(!esPediatrico ? [
-                      { label: "Circunferencia Braquial (CB)", valor: registroActual.circunferenciaBraquial || registroActual.brazo, unidad: "cm" },
-                      { label: "Pantorrilla", valor: registroActual.pantorrilla, unidad: "cm" },
-                      { label: "Muslo", valor: registroActual.muslo, unidad: "cm" },
-                      { label: "Cadera", valor: registroActual.cadera, unidad: "cm" },
-                      { label: "% Grasa corporal", valor: registroActual.grasaCorporal, unidad: "%" },
-                      { label: "Masa magra", valor: registroActual.masaMagra, unidad: "kg" },
-                      { label: "FFMI", valor: registroActual.ffmi, unidad: "" },
-                      { label: "Reserva proteica (CB)", valor: registroActual.reservaProteica, unidad: "" },
-                      { label: "Masa muscular (pantorrilla)", valor: registroActual.masaMuscularPantorrilla, unidad: "" },
-                    ] : []),
+                    ...(registroActual.circunferenciaCefalica
+                      ? [
+                          {
+                            label: "Circunferencia Cefálica",
+                            valor: registroActual.circunferenciaCefalica,
+                            unidad: "cm",
+                          },
+                        ]
+                      : []),
+                    ...(!esPediatrico
+                      ? [
+                          {
+                            label: "Circunferencia Braquial (CB)",
+                            valor: registroActual.circunferenciaBraquial || registroActual.brazo,
+                            unidad: "cm",
+                          },
+                          { label: "Pantorrilla", valor: registroActual.pantorrilla, unidad: "cm" },
+                          { label: "Muslo", valor: registroActual.muslo, unidad: "cm" },
+                          { label: "Cadera", valor: registroActual.cadera, unidad: "cm" },
+                          { label: "% Grasa corporal", valor: registroActual.grasaCorporal, unidad: "%" },
+                          { label: "Masa magra", valor: registroActual.masaMagra, unidad: "kg" },
+                          { label: "FFMI", valor: registroActual.ffmi, unidad: "" },
+                          {
+                            label: "Reserva proteica (CB)",
+                            valor: registroActual.reservaProteica,
+                            unidad: "",
+                          },
+                          {
+                            label: "Masa muscular (pantorrilla)",
+                            valor: registroActual.masaMuscularPantorrilla,
+                            unidad: "",
+                          },
+                        ]
+                      : []),
                   ].map((d) => (
                     <div key={d.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3">
                       <p className="text-xs text-gray-500">{d.label}</p>
-                      <p className="text-lg font-bold text-navy-700">{d.valor || "—"} {d.unidad}</p>
+                      <p className="text-lg font-bold text-navy-700">
+                        {d.valor || "—"} {d.unidad}
+                      </p>
                     </div>
                   ))}
                 </div>
                 {registroActual.diagnosticoAntropometrico && (
                   <div className="rounded-xl border border-brand-200 bg-brand-50 p-4">
-                    <p className="mb-1 text-xs font-bold uppercase text-brand-700">Diagnóstico Antropométrico</p>
+                    <p className="mb-1 text-xs font-bold uppercase text-brand-700">
+                      Diagnóstico Antropométrico
+                    </p>
                     <p className="text-sm text-navy-700">{registroActual.diagnosticoAntropometrico}</p>
                   </div>
                 )}
                 {registroActual.resumenConsulta && (
                   <div className="rounded-xl border border-purple-200 bg-purple-50 p-4">
-                    <p className="mb-1 text-xs font-bold uppercase text-purple-700">Diagnóstico Nutricional Integrado</p>
-                    <p className="whitespace-pre-line text-sm text-navy-700">{registroActual.resumenConsulta}</p>
+                    <p className="mb-1 text-xs font-bold uppercase text-purple-700">
+                      Diagnóstico Nutricional Integrado
+                    </p>
+                    <p className="whitespace-pre-line text-sm text-navy-700">
+                      {registroActual.resumenConsulta}
+                    </p>
                   </div>
                 )}
               </div>
             ) : (
-              <p className="text-sm italic text-gray-400">No hay datos antropométricos para esta fecha.</p>
+              <p className="text-sm italic text-gray-400">
+                No hay datos antropométricos para esta fecha.
+              </p>
             )}
             {registroActual && (
-            <button
-              onClick={() => navigate(`/admin/paciente/antropometria/${id}`, { state: { from: "seguimiento", fecha: fechaSeleccionada } })}
-              className="mt-4 flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-200"
-            >
-              <MdFitnessCenter className="h-3 w-3" /> Ver antropometría completa
-            </button>
+              <button
+                onClick={() =>
+                  navigate(`/admin/paciente/antropometria/${id}`, {
+                    state: { from: "seguimiento", fecha: fechaSeleccionada },
+                  })
+                }
+                className="mt-4 flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-200"
+              >
+                <MdFitnessCenter className="h-3 w-3" /> Ver antropometría completa
+              </button>
             )}
           </div>
         )}
@@ -652,12 +733,17 @@ const Seguimiento = () => {
               <div className="space-y-2">
                 {anamnesisActual.recordatorio24h.map((t: any) => (
                   <div key={t.id} className="rounded-xl border border-gray-200 bg-gray-50 p-3">
-                    <p className="text-sm font-bold text-navy-700">{t.nombre}{t.hora ? ` (${t.hora})` : ""}</p>
+                    <p className="text-sm font-bold text-navy-700">
+                      {t.nombre}
+                      {t.hora ? ` (${t.hora})` : ""}
+                    </p>
                     {t.items?.length > 0 ? (
                       <ul className="mt-1 space-y-1">
                         {t.items.map((it: any) => (
                           <li key={it.id} className="text-xs text-gray-600">
-                            • {it.nombre}{it.cantidad ? ` — ${it.cantidad}` : ""}{it.preparacion ? ` (${it.preparacion})` : ""}
+                            • {it.nombre}
+                            {it.cantidad ? ` — ${it.cantidad}` : ""}
+                            {it.preparacion ? ` (${it.preparacion})` : ""}
                           </li>
                         ))}
                       </ul>
@@ -671,19 +757,25 @@ const Seguimiento = () => {
               <p className="text-sm italic text-gray-400">No hay anamnesis para esta fecha.</p>
             )}
             {anamnesisActual && (
-            <button
-              onClick={() => navigate(`/admin/paciente/anamnesis/${id}`, { state: { from: "seguimiento", fecha: fechaSeleccionada } })}
-              className="mt-4 flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-200"
-            >
-              <MdRestaurantMenu className="h-3 w-3" /> Ver anamnesis completa
-            </button>
+              <button
+                onClick={() =>
+                  navigate(`/admin/paciente/anamnesis/${id}`, {
+                    state: { from: "seguimiento", fecha: fechaSeleccionada },
+                  })
+                }
+                className="mt-4 flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-200"
+              >
+                <MdRestaurantMenu className="h-3 w-3" /> Ver anamnesis completa
+              </button>
             )}
           </div>
         )}
 
         {tabActiva === "adherencia" && (
           <div>
-            <h3 className="mb-4 text-lg font-bold text-navy-700">Adherencia</h3>
+            <h3 className="mb-4 text-lg font-bold text-navy-700">
+              {esPediatrico ? "Entorno y hábitos" : "Adherencia"}
+            </h3>
             <p className="text-sm italic text-gray-400">Funcionalidad en desarrollo.</p>
           </div>
         )}
@@ -700,11 +792,13 @@ const Seguimiento = () => {
             <h3 className="mb-4 text-lg font-bold text-navy-700">Plan Nutricional</h3>
             {planActual ? (
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-                <p className="text-sm text-navy-700">
-                  Plan del {formatearFecha(planActual.fecha)}
-                </p>
+                <p className="text-sm text-navy-700">Plan del {formatearFecha(planActual.fecha)}</p>
                 <button
-                  onClick={() => navigate(`/admin/paciente/plan/${id}`, { state: { from: "seguimiento", fecha: fechaSeleccionada } })}
+                  onClick={() =>
+                    navigate(`/admin/paciente/plan/${id}`, {
+                      state: { from: "seguimiento", fecha: fechaSeleccionada },
+                    })
+                  }
                   className="mt-2 flex items-center gap-1 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600"
                 >
                   <MdNote /> Ver plan completo
