@@ -721,79 +721,278 @@ const PlanNutricional = () => {
             </Card>
           )}
 
-          {/* Porciones por grupo */}
-          <Card extra="p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h4 className="flex items-center gap-2 text-lg font-bold text-navy-700">
-                <MdRestaurantMenu className="text-brand-500" /> Porciones por grupo
-              </h4>
-              {/* {modoEdicion && (
-                <button
-                  onClick={aplicarSugerenciaPorciones}
-                  className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
-                >
-                  <MdLightbulb className="h-4 w-4" /> Sugerir porciones
-                </button>
-              )} */}
-            </div>
-            <div className="space-y-3">
-              {plan.porciones.map((porcion, index) =>
-                modoEdicion ? (
-                  <div key={porcion.id} className="flex items-center gap-3">
-                    <span className="flex-1 text-sm font-medium text-navy-700">{porcion.nombre}</span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      value={porcion.cantidad}
-                      onChange={(e) =>
-                        actualizarPorcion(index, "cantidad", parseFloat(e.target.value) || 0)
-                      }
-                      className="w-24 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-center outline-none focus:border-brand-500"
-                    />
-                  </div>
-                ) : (
-                  <div key={porcion.id} className="flex justify-between border-b border-gray-100 pb-2">
-                    <span className="text-sm text-gray-500">{porcion.nombre}</span>
-                    <span className="text-sm font-bold text-navy-700">{porcion.cantidad}</span>
-                  </div>
-                )
-              )}
-            </div>
-          </Card>
-          {/* <details className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-500">
-            <summary className="cursor-pointer text-xs font-semibold text-gray-400 hover:text-gray-600">
-              Fórmula usada para sugerir porciones
-            </summary>
-            <div className="mt-2 space-y-1 leading-relaxed">
-              <p><b>1.</b> Requerimiento energético por Mifflin-St Jeor (peso, talla, edad, sexo).</p>
-              <p><b>2.</b> Distribución: 25% proteína, 50% carbohidrato, 25% lípidos → gramos.</p>
-              <p><b>3.</b> Verduras fijas (color: 3-4, hoja: 2-3, fruta: 2-3 según IMC).</p>
-              <p><b>4.</b> Proteína restante → carnes BG (65%), carnes AG (≤1-3 según cintura), legumbres (20%), lácteos BG.</p>
-              <p><b>5.</b> Carbohidrato restante → cereales.</p>
-              <p><b>6.</b> Grasa restante → aceites + lípidos.</p>
-            </div>
-          </details> */}
         </div>
 
         {/* Right column */}
         <div className="lg:col-span-2 space-y-6">
 
-      {/* Diagnóstico y requerimiento nutricional */}
+      {/* Requerimiento calórico y macronutrientes */}
+      <Card extra="p-6">
+        <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
+          <MdAssignment className="text-brand-500" /> Requerimiento calórico y macronutrientes
+        </h3>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            { label: "Energía (Kcal)", campo: "energia" as const, pct: undefined },
+            { label: "Proteínas (g)", campo: "proteinas" as const, pct: "pctProteinas" as const },
+            { label: "Carbohidratos (g)", campo: "carbohidratos" as const, pct: "pctCarbohidratos" as const },
+            { label: "Lípidos (g)", campo: "lipidos" as const, pct: "pctLipidos" as const },
+          ].map((m) => (
+            <div key={m.campo}>
+              <p className="mb-1 text-xs text-gray-500">
+                {m.label}
+              </p>
+              {modoEdicion ? (
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={plan.pagina2.macronutrientes[m.campo]}
+                    onChange={(e) =>
+                      actualizarMacro(m.campo, parseFloat(e.target.value) || 0)
+                    }
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                  />
+                  {m.pct && (
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={(plan.pagina2.macronutrientes as any)[m.pct] ?? ""}
+                      onChange={(e) =>
+                        actualizarPorcentajeMacro(m.pct!, parseFloat(e.target.value) || 0)
+                      }
+                      className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500"
+                      title="Porcentaje"
+                    />
+                  )}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-gray-200 p-3 text-sm font-semibold text-navy-700">
+                  {plan.pagina2.macronutrientes[m.campo] || "—"}
+                  {m.pct && (plan.pagina2.macronutrientes as any)[m.pct] != null
+                    ? ` (${(plan.pagina2.macronutrientes as any)[m.pct]}%)`
+                    : ""}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-[11px] italic text-gray-400 leading-relaxed">
+          Fórmula Mifflin-St Jeor: TMB (Tasa Metabólica Basal) = 10 × peso(kg) + 6.25 × talla(cm) − 5 × edad(años)
+          {plan.datosPaciente?.sexo?.toLowerCase() === "masculino" ? " + 5" : " − 161"}.
+          GET (Gasto Energético Total) = TMB × 1.375.{" "}
+          {(() => {
+            const p = plan.datosPaciente;
+            const a = plan.datosAntropometricos;
+            if (p && a) {
+              const peso = Number(a.peso) || 0;
+              const talla = Number(a.talla) || 0;
+              const edad = parseInt(p.edad || "0", 10);
+              if (peso && talla && edad) {
+                const ajuste = p.sexo?.toLowerCase() === "masculino" ? 5 : -161;
+                const bmr = 10 * peso + 6.25 * talla - 5 * edad + ajuste;
+                const tdee = Math.round(bmr * 1.375);
+                const imc = peso / ((talla / 100) * (talla / 100));
+                const deficit = imc >= 25 ? 500 : 0;
+                return `Datos: peso ${peso}kg, talla ${talla}cm, edad ${edad} años, sexo ${p.sexo?.toLowerCase() === "masculino" ? "masculino" : "femenino"}. → TMB = ${Math.round(bmr)} Kcal → GET = ${tdee} Kcal${deficit ? ` − déficit ${deficit} Kcal` : ""} = ${tdee - deficit} Kcal.`;
+              }
+            }
+            return "";
+          })()}
+        </p>
+      </Card>
+
+      {/* Prescripción dietética */}
       <Card extra="p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
-            <MdAssignment className="text-brand-500" /> Diagnóstico y requerimiento nutricional
+            <MdAssignment className="text-brand-500" /> Prescripción dietética
           </h3>
           {modoEdicion && (
             <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={aplicarSugerenciaRequerimientos}
+                onClick={agregarObjetivo}
+                className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
+              >
+                <MdAdd className="h-4 w-4" /> Agregar prescripción
+              </button>
+              <button
+                onClick={aplicarSugerenciaObjetivos}
                 className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
               >
-                <MdLightbulb className="h-4 w-4" /> Sugerir requerimientos
+                <MdLightbulb className="h-4 w-4" /> Sugerir prescripción
               </button>
             </div>
+          )}
+        </div>
+        <div className="space-y-4">
+          {plan.pagina2.objetivos.map((obj, index) => (
+            <div
+              key={index}
+              className="rounded-xl border border-gray-200 p-4"
+            >
+              {modoEdicion ? (
+                <>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-navy-700">
+                      Prescripción {index + 1}
+                    </h4>
+                    <button
+                      onClick={() => eliminarObjetivo(index)}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50"
+                    >
+                      <MdDelete className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <textarea
+                    value={obj.titulo}
+                    onChange={(e) =>
+                      actualizarObjetivo(index, "titulo", e.target.value)
+                    }
+                    rows={2}
+                    placeholder="Título de la prescripción"
+                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500"
+                  />
+                  <textarea
+                    value={obj.ejemplo}
+                    onChange={(e) =>
+                      actualizarObjetivo(index, "ejemplo", e.target.value)
+                    }
+                    rows={3}
+                    placeholder="Descripción. Puedes usar viñetas al inicio de cada línea (• o -) para mostrar subpuntos."
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                  />
+                </>
+              ) : (
+                <>
+                  <h4 className="text-sm font-bold text-navy-700">
+                    {index + 1}. {obj.titulo || "—"}
+                  </h4>
+                  {obj.ejemplo && (
+                    <p className="mt-1 whitespace-pre-line text-sm text-gray-600 leading-relaxed">
+                      {obj.ejemplo}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* Porciones por grupo */}
+      <Card extra="p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h4 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdRestaurantMenu className="text-brand-500" /> Porciones por grupo
+          </h4>
+        </div>
+        <div className="space-y-3">
+          {plan.porciones.map((porcion, index) =>
+            modoEdicion ? (
+              <div key={porcion.id} className="flex items-center gap-3">
+                <span className="flex-1 text-sm font-medium text-navy-700">{porcion.nombre}</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={porcion.cantidad}
+                  onChange={(e) =>
+                    actualizarPorcion(index, "cantidad", parseFloat(e.target.value) || 0)
+                  }
+                  className="w-24 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-center outline-none focus:border-brand-500"
+                />
+              </div>
+            ) : (
+              <div key={porcion.id} className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="text-sm text-gray-500">{porcion.nombre}</span>
+                <span className="text-sm font-bold text-navy-700">{porcion.cantidad}</span>
+              </div>
+            )
+          )}
+        </div>
+      </Card>
+
+      {/* Distribución por tiempo de comida */}
+      <Card extra="p-6">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdRestaurantMenu className="text-brand-500" /> Distribución por tiempo de comida
+          </h3>
+          {modoEdicion && (
+            <button
+              onClick={aplicarSugerenciaDistribucion}
+              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+            >
+              <MdLightbulb className="h-4 w-4" /> Sugerir distribución
+            </button>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-brand-500 text-white text-xs uppercase tracking-wide">
+                <th className="px-3 py-2.5 text-left font-bold">Grupo</th>
+                {comidasOrden.map((comida) => (
+                  <th key={comida} className="px-3 py-2.5 text-center font-bold">
+                    {nombresComida[comida]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {gruposDistribucion.map((grupo) => (
+                <tr key={grupo} className="border-b border-gray-100">
+                  <td className="px-3 py-2.5 font-semibold text-navy-700 text-sm">
+                    {nombresGrupoDistribucion[grupo]}
+                  </td>
+                  {comidasOrden.map((comida) => (
+                    <td key={`${grupo}-${comida}`} className="px-2 py-1 text-center">
+                      {modoEdicion ? (
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          value={plan.distribucion[comida]?.[grupo] ?? ""}
+                          onChange={(e) =>
+                            actualizarDistribucion(comida, grupo, e.target.value)
+                          }
+                          placeholder={
+                            grupo === "aceites"
+                              ? "Ej: 0.5"
+                              : "Ej: 1"
+                          }
+                          className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center outline-none focus:border-brand-500"
+                        />
+                      ) : (
+                        <span className="font-semibold text-navy-700">
+                          {formatearCantidadDistribucion(plan.distribucion[comida]?.[grupo]) || "—"}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Diagnóstico nutricional */}
+      <Card extra="p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdAssignment className="text-brand-500" /> Diagnóstico nutricional
+          </h3>
+          {modoEdicion && (
+            <button
+              onClick={aplicarSugerenciaRequerimientos}
+              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+            >
+              <MdLightbulb className="h-4 w-4" /> Sugerir requerimientos
+            </button>
           )}
         </div>
 
@@ -865,162 +1064,6 @@ const PlanNutricional = () => {
                 </p>
               </div>
             )}
-          </div>
-
-          {/* Macronutrientes */}
-          <div>
-            <p className="mb-2 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
-              Requerimiento calórico y macronutrientes
-            </p>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {[
-                { label: "Energía (Kcal)", campo: "energia" as const, pct: undefined },
-                { label: "Proteínas (g)", campo: "proteinas" as const, pct: "pctProteinas" as const },
-                { label: "Carbohidratos (g)", campo: "carbohidratos" as const, pct: "pctCarbohidratos" as const },
-                { label: "Lípidos (g)", campo: "lipidos" as const, pct: "pctLipidos" as const },
-              ].map((m) => (
-                <div key={m.campo}>
-                  <p className="mb-1 text-xs text-gray-500">
-                    {m.label}
-                  </p>
-                  {modoEdicion ? (
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={plan.pagina2.macronutrientes[m.campo]}
-                        onChange={(e) =>
-                          actualizarMacro(m.campo, parseFloat(e.target.value) || 0)
-                        }
-                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                      />
-                      {m.pct && (
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={(plan.pagina2.macronutrientes as any)[m.pct] ?? ""}
-                          onChange={(e) =>
-                            actualizarPorcentajeMacro(m.pct!, parseFloat(e.target.value) || 0)
-                          }
-                          className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500"
-                          title="Porcentaje"
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <p className="rounded-xl border border-gray-200 p-3 text-sm font-semibold text-navy-700">
-                      {plan.pagina2.macronutrientes[m.campo] || "—"}
-                      {m.pct && (plan.pagina2.macronutrientes as any)[m.pct] != null
-                        ? ` (${(plan.pagina2.macronutrientes as any)[m.pct]}%)`
-                        : ""}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-[11px] italic text-gray-400 leading-relaxed">
-              Fórmula Mifflin-St Jeor: TMB (Tasa Metabólica Basal) = 10 × peso(kg) + 6.25 × talla(cm) − 5 × edad(años)
-              {plan.datosPaciente?.sexo?.toLowerCase() === "masculino" ? " + 5" : " − 161"}.
-              GET (Gasto Energético Total) = TMB × 1.375.{" "}
-              {(() => {
-                const p = plan.datosPaciente;
-                const a = plan.datosAntropometricos;
-                if (p && a) {
-                  const peso = Number(a.peso) || 0;
-                  const talla = Number(a.talla) || 0;
-                  const edad = parseInt(p.edad || "0", 10);
-                  if (peso && talla && edad) {
-                    const ajuste = p.sexo?.toLowerCase() === "masculino" ? 5 : -161;
-                    const bmr = 10 * peso + 6.25 * talla - 5 * edad + ajuste;
-                    const tdee = Math.round(bmr * 1.375);
-                    const imc = peso / ((talla / 100) * (talla / 100));
-                    const deficit = imc >= 25 ? 500 : 0;
-                    return `Datos: peso ${peso}kg, talla ${talla}cm, edad ${edad} años, sexo ${p.sexo?.toLowerCase() === "masculino" ? "masculino" : "femenino"}. → TMB = ${Math.round(bmr)} Kcal → GET = ${tdee} Kcal${deficit ? ` − déficit ${deficit} Kcal` : ""} = ${tdee - deficit} Kcal.`;
-                  }
-                }
-                return "";
-              })()}
-            </p>
-          </div>
-
-          {/* Prescripción dietética */}
-          <div className="pt-2">
-            <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-sm font-bold text-navy-700">
-                Prescripción dietética
-              </h4>
-              {modoEdicion && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={agregarObjetivo}
-                    className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
-                  >
-                    <MdAdd className="h-4 w-4" /> Agregar objetivo
-                  </button>
-                  <button
-                    onClick={aplicarSugerenciaObjetivos}
-                    className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
-                  >
-                    <MdLightbulb className="h-4 w-4" /> Sugerir prescripción
-                  </button>
-                </div>
-              )}
-            </div>
-            <div className="space-y-4">
-              {plan.pagina2.objetivos.map((obj, index) => (
-                <div
-                  key={index}
-                  className="rounded-xl border border-gray-200 p-4"
-                >
-                  {modoEdicion ? (
-                    <>
-                      <div className="mb-2 flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-navy-700">
-                          Objetivo {index + 1}
-                        </h4>
-                        <button
-                          onClick={() => eliminarObjetivo(index)}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50"
-                        >
-                          <MdDelete className="h-4 w-4" />
-                        </button>
-                      </div>
-                      <textarea
-                        value={obj.titulo}
-                        onChange={(e) =>
-                          actualizarObjetivo(index, "titulo", e.target.value)
-                        }
-                        rows={2}
-                        placeholder="Título del objetivo"
-                        className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500"
-                      />
-                      <textarea
-                        value={obj.ejemplo}
-                        onChange={(e) =>
-                          actualizarObjetivo(index, "ejemplo", e.target.value)
-                        }
-                        rows={3}
-                        placeholder="Descripción. Puedes usar viñetas al inicio de cada línea (• o -) para mostrar subpuntos."
-                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <h4 className="text-sm font-bold text-navy-700">
-                        {index + 1}. {obj.titulo || "—"}
-                      </h4>
-                      {obj.ejemplo && (
-                        <p className="mt-1 whitespace-pre-line text-sm text-gray-600 leading-relaxed">
-                          {obj.ejemplo}
-                        </p>
-                      )}
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       </Card>
@@ -1133,71 +1176,6 @@ const PlanNutricional = () => {
               </p>
             </div>
           )}
-        </div>
-      </Card>
-
-      {/* Distribución por tiempo de comida */}
-      <Card extra="p-6">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
-            <MdRestaurantMenu className="text-brand-500" /> Distribución por tiempo de comida
-          </h3>
-          {modoEdicion && (
-            <button
-              onClick={aplicarSugerenciaDistribucion}
-              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
-            >
-              <MdLightbulb className="h-4 w-4" /> Sugerir distribución
-            </button>
-          )}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-brand-500 text-white text-xs uppercase tracking-wide">
-                <th className="px-3 py-2.5 text-left font-bold">Grupo</th>
-                {comidasOrden.map((comida) => (
-                  <th key={comida} className="px-3 py-2.5 text-center font-bold">
-                    {nombresComida[comida]}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {gruposDistribucion.map((grupo) => (
-                <tr key={grupo} className="border-b border-gray-100">
-                  <td className="px-3 py-2.5 font-semibold text-navy-700 text-sm">
-                    {nombresGrupoDistribucion[grupo]}
-                  </td>
-                  {comidasOrden.map((comida) => (
-                    <td key={`${grupo}-${comida}`} className="px-2 py-1 text-center">
-                      {modoEdicion ? (
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          value={plan.distribucion[comida]?.[grupo] ?? ""}
-                          onChange={(e) =>
-                            actualizarDistribucion(comida, grupo, e.target.value)
-                          }
-                          placeholder={
-                            grupo === "aceites"
-                              ? "Ej: 0.5"
-                              : "Ej: 1"
-                          }
-                          className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center outline-none focus:border-brand-500"
-                        />
-                      ) : (
-                        <span className="font-semibold text-navy-700">
-                          {formatearCantidadDistribucion(plan.distribucion[comida]?.[grupo]) || "—"}
-                        </span>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </Card>
 

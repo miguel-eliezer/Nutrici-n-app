@@ -10,7 +10,9 @@ import {
   MdNote,
   MdCalendarToday,
   MdFitnessCenter,
+  MdPictureAsPdf,
 } from "react-icons/md";
+import { generarPDFSeguimiento } from "utils/generarPDFSeguimiento";
 
 interface HistoriaClinica {
   id: string | number;
@@ -100,6 +102,7 @@ const Seguimiento = () => {
   const [notasEvolucion, setNotasEvolucion] = useState<Record<string, string>>({});
   const [notasGuardadas, setNotasGuardadas] = useState(false);
   const calendarioRef = useRef<HTMLDivElement>(null);
+  const evolucionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!id) {
@@ -302,23 +305,16 @@ const Seguimiento = () => {
     [chartSeries],
   );
 
-  const tabs: { id: TabSeguimiento; label: string; icon: React.ReactNode }[] = esPediatrico
-    ? [
-        { id: "evolucion", label: "Evolución", icon: <MdTrackChanges /> },
-        { id: "antropometria", label: "Antropometría", icon: <MdFitnessCenter /> },
-        { id: "alimentacion", label: "Alimentación", icon: <MdRestaurantMenu /> },
-        { id: "adherencia", label: "Entorno y hábitos", icon: <MdAssignment /> },
-        { id: "objetivos", label: "Objetivos", icon: <MdTrackChanges /> },
-        { id: "plan", label: "Plan", icon: <MdNote /> },
-      ]
-    : [
-        { id: "evolucion", label: "Evolución", icon: <MdTrackChanges /> },
-        { id: "antropometria", label: "Antropometría", icon: <MdFitnessCenter /> },
-        { id: "alimentacion", label: "Alimentación", icon: <MdRestaurantMenu /> },
-        { id: "adherencia", label: "Adherencia", icon: <MdAssignment /> },
-        { id: "objetivos", label: "Objetivos", icon: <MdTrackChanges /> },
-        { id: "plan", label: "Plan", icon: <MdNote /> },
-      ];
+  const tabs: { id: TabSeguimiento; label: string; icon: React.ReactNode }[] = [
+    { id: "evolucion", label: "Evolución", icon: <MdTrackChanges /> },
+    { id: "antropometria", label: "Antropometría", icon: <MdFitnessCenter /> },
+    { id: "alimentacion", label: "Alimentación", icon: <MdRestaurantMenu /> },
+    /* TODO: adherencia y objetivos por implementar
+    { id: "adherencia", label: esPediatrico ? "Entorno y hábitos" : "Adherencia", icon: <MdAssignment /> },
+    { id: "objetivos", label: "Objetivos", icon: <MdTrackChanges /> },
+    */
+    { id: "plan", label: "Plan", icon: <MdNote /> },
+  ];
 
   if (!cargado) {
     return (
@@ -377,6 +373,14 @@ const Seguimiento = () => {
             </p>
           </div>
         </div>
+        {tabActiva === "evolucion" && registroActual && (
+          <button
+            onClick={() => generarPDFSeguimiento(id!, evolucionRef.current)}
+            className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-red-600"
+          >
+            <MdPictureAsPdf className="h-4 w-4" /> Descargar PDF
+          </button>
+        )}
       </div>
 
       <Card extra="w-full p-4">
@@ -467,9 +471,9 @@ const Seguimiento = () => {
 
       <Card extra="w-full p-6">
         {tabActiva === "evolucion" && (
-          <div>
+          <div ref={evolucionRef} data-pdf-evolucion="true">
             <h3 className="mb-4 text-lg font-bold text-navy-700">
-              Evolución {registroAnterior ? `(vs. ${formatearFecha(registroAnterior.fecha)})` : ""}
+              Resumen de su progreso
             </h3>
             {registroActual ? (
               <div className="space-y-4">
@@ -532,7 +536,7 @@ const Seguimiento = () => {
                               <p className={`mt-1 text-xs ${mejora ? "text-green-600" : "text-red-600"}`}>
                                 {diff > 0 ? "+" : ""}
                                 {diff.toFixed(m.unidad ? 1 : 2)}
-                                {m.unidad ? ` ${m.unidad}` : ""} desde la consulta anterior
+                                {m.unidad ? ` ${m.unidad}` : ""} {m.label} desde la última consulta
                               </p>
                             )}
                           </div>

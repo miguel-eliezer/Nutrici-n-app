@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from "react";
 import Card from "components/card";
+import ConfirmModal from "components/ConfirmModal";
 import {
   MdPerson,
   MdDelete,
   MdVisibility,
   MdSearch,
   MdChildCare,
+  MdViewModule,
+  MdViewList,
 } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 import { esPediatrico } from "config/antropometriaReglas";
@@ -76,6 +79,11 @@ const Pacientes = () => {
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>("todos");
   const [filtroConvenio, setFiltroConvenio] = useState<string>("todos");
+  const [vista, setVista] = useState<"grid" | "lista">("grid");
+  const [modalEliminar, setModalEliminar] = useState<{ abierto: boolean; id: number | null }>({
+    abierto: false,
+    id: null,
+  });
 
   const navigate = useNavigate();
 
@@ -123,12 +131,17 @@ const Pacientes = () => {
   }, [busqueda, pacientes, filtroTipo, filtroConvenio]);
 
   const eliminarPaciente = (id: number) => {
-    if (window.confirm("¿Estás seguro de eliminar este paciente?")) {
-      const nuevosPacientes = pacientes.filter((p) => p.id !== id);
+    setModalEliminar({ abierto: true, id });
+  };
+
+  const confirmarEliminar = () => {
+    if (modalEliminar.id !== null) {
+      const nuevosPacientes = pacientes.filter((p) => p.id !== modalEliminar.id);
       localStorage.setItem("historiasClinicas", JSON.stringify(nuevosPacientes));
       setPacientes(nuevosPacientes);
       setBusqueda("");
     }
+    setModalEliminar({ abierto: false, id: null });
   };
 
   const verDetalles = (paciente: Paciente) => {
@@ -159,6 +172,30 @@ const Pacientes = () => {
           PACIENTES
         </h2>
         <p className="text-sm text-gray-500">Lista de historias clínicas guardadas</p>
+        <div className="mt-1 flex items-center gap-1 rounded-lg bg-gray-100 p-1 dark:bg-navy-700">
+          <button
+            onClick={() => setVista("grid")}
+            className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              vista === "grid"
+                ? "bg-white text-brand-600 shadow dark:bg-navy-800"
+                : "text-gray-500 hover:text-gray-700 dark:text-gray-400"
+            }`}
+            title="Vista cuadrícula"
+          >
+            <MdViewModule className="h-4 w-4" /> Cuadrícula
+          </button>
+          <button
+            onClick={() => setVista("lista")}
+            className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              vista === "lista"
+                ? "bg-white text-brand-600 shadow dark:bg-navy-800"
+                : "text-gray-500 hover:text-gray-700 dark:text-gray-400"
+            }`}
+            title="Vista lista"
+          >
+            <MdViewList className="h-4 w-4" /> Lista
+          </button>
+        </div>
       </div>
 
       <Card extra="w-full p-4">
@@ -262,72 +299,155 @@ const Pacientes = () => {
           </div>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className={vista === "grid"
+          ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          : "flex w-full flex-col gap-3"
+        }>
           {pacientesFiltrados.map((paciente) => {
             const esPedi = esPediatrico(parseInt(paciente.edad, 10));
             return (
               <Card
                 key={paciente.id}
-                extra="p-5 flex flex-col items-center text-center hover:shadow-lg transition-all duration-300 border border-transparent hover:border-brand-200 group"
+                extra={vista === "grid"
+                  ? "p-5 flex flex-col items-center text-center hover:shadow-lg transition-all duration-300 border border-transparent hover:border-brand-200 group"
+                  : "p-0 hover:shadow-lg transition-all duration-300 border border-gray-100 hover:border-brand-200 group rounded-2xl overflow-hidden"
+                }
               >
-                <div className="relative mb-3">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-lightPrimary text-brand-500 dark:bg-navy-700">
-                    <span className="text-xl font-bold">
-                      {paciente.nombre.charAt(0)}
-                    </span>
-                  </div>
-                  <span
-                    className={`absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full text-white ${
-                      esPedi ? "bg-orange-500" : "bg-blue-500"
-                    }`}
-                    title={esPedi ? "Pediátrico" : "Adulto"}
-                  >
-                    {esPedi ? (
-                      <MdChildCare className="h-3 w-3" />
-                    ) : (
-                      <MdPerson className="h-3 w-3" />
-                    )}
-                  </span>
-                </div>
+                {vista === "grid" ? (
+                  <>
+                    <div className="relative mb-3">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-lightPrimary text-brand-500 dark:bg-navy-700">
+                        <span className="text-xl font-bold">
+                          {paciente.nombre.charAt(0)}
+                        </span>
+                      </div>
+                      <span
+                        className={`absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full text-white ${
+                          esPedi ? "bg-orange-500" : "bg-blue-500"
+                        }`}
+                        title={esPedi ? "Pediátrico" : "Adulto"}
+                      >
+                        {esPedi ? (
+                          <MdChildCare className="h-3 w-3" />
+                        ) : (
+                          <MdPerson className="h-3 w-3" />
+                        )}
+                      </span>
+                    </div>
 
-                <h4 className="mb-2 w-full truncate text-lg font-bold text-navy-700 dark:text-white">
-                  {paciente.nombre}
-                </h4>
+                    <h4 className="mb-2 w-full truncate text-lg font-bold text-navy-700 dark:text-white">
+                      {paciente.nombre}
+                    </h4>
 
-                <div className="mt-2 flex w-full justify-around border-t border-gray-100 pt-4 dark:border-white/10">
-                  <div className="flex flex-col items-center">
-                    <p className="text-xs uppercase tracking-wider text-gray-400">Edad</p>
-                    <p className="text-sm font-bold text-navy-700 dark:text-white">
-                      {paciente.edad} años
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-center">
-                    <p className="text-xs uppercase tracking-wider text-gray-400">Cédula</p>
-                    <p className="text-sm font-bold text-navy-700 dark:text-white">
-                      {paciente.cedula}
-                    </p>
-                  </div>
-                </div>
+                    <div className="mt-2 flex w-full justify-around border-t border-gray-100 pt-4 dark:border-white/10">
+                      <div className="flex flex-col items-center">
+                        <p className="text-xs uppercase tracking-wider text-gray-400">Edad</p>
+                        <p className="text-sm font-bold text-navy-700 dark:text-white">
+                          {paciente.edad} años
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-center">
+                        <p className="text-xs uppercase tracking-wider text-gray-400">Cédula</p>
+                        <p className="text-sm font-bold text-navy-700 dark:text-white">
+                          {paciente.cedula}
+                        </p>
+                      </div>
+                    </div>
 
-                <div className="mt-5 flex w-full gap-2">
-                  <button
-                    onClick={() => verDetalles(paciente)}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand-50 py-2 text-sm font-bold text-brand-500 transition hover:bg-brand-100 active:bg-brand-200 dark:bg-white/5"
-                  >
-                    <MdVisibility className="h-4 w-4" /> Ver Detalles
-                  </button>
-                  <button
-                    onClick={() => eliminarPaciente(paciente.id)}
-                    className="flex items-center justify-center rounded-xl bg-red-50 p-2 text-red-500 transition hover:bg-red-100 active:bg-red-200 dark:bg-red-500/10"
-                  >
-                    <MdDelete className="h-5 w-5" />
-                  </button>
-                </div>
+                    <div className="mt-5 flex w-full gap-2">
+                      <button
+                        onClick={() => verDetalles(paciente)}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand-50 py-2 text-sm font-bold text-brand-500 transition hover:bg-brand-100 active:bg-brand-200 dark:bg-white/5"
+                      >
+                        <MdVisibility className="h-4 w-4" /> Ver Detalles
+                      </button>
+                      <button
+                        onClick={() => eliminarPaciente(paciente.id)}
+                        className="flex items-center justify-center rounded-xl bg-red-50 p-2 text-red-500 transition hover:bg-red-100 active:bg-red-200 dark:bg-red-500/10"
+                      >
+                        <MdDelete className="h-5 w-5" />
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-row items-center gap-5 px-5 py-4">
+                    {/* Avatar */}
+                    <div className="relative flex-shrink-0">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-lightPrimary text-brand-500 dark:bg-navy-700">
+                        <span className="text-lg font-bold">
+                          {paciente.nombre.charAt(0).toUpperCase()}
+                        </span>
+                      </div>
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full text-white ${
+                          esPedi ? "bg-orange-500" : "bg-blue-500"
+                        }`}
+                        title={esPedi ? "Pediátrico" : "Adulto"}
+                      >
+                        {esPedi ? (
+                          <MdChildCare className="h-2.5 w-2.5" />
+                        ) : (
+                          <MdPerson className="h-2.5 w-2.5" />
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Info */}
+                    <div className="flex flex-1 items-center gap-6 min-w-0">
+                      <h4 className="truncate text-base font-bold text-navy-700 dark:text-white min-w-0">
+                        {paciente.nombre}
+                      </h4>
+
+                      <div className="hidden sm:flex items-center gap-6">
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Edad</p>
+                          <p className="text-sm font-bold text-navy-700 dark:text-white">{paciente.edad} años</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Cédula</p>
+                          <p className="text-sm font-bold text-navy-700 dark:text-white">{paciente.cedula}</p>
+                        </div>
+                        {paciente.telefono && (
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Teléfono</p>
+                            <p className="text-sm font-bold text-navy-700 dark:text-white">{paciente.telefono}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Botones */}
+                    <div className="flex flex-shrink-0 items-center gap-2">
+                      <button
+                        onClick={() => verDetalles(paciente)}
+                        className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-brand-600 active:bg-brand-700"
+                      >
+                        <MdVisibility className="h-4 w-4" /> Ver
+                      </button>
+                      <button
+                        onClick={() => eliminarPaciente(paciente.id)}
+                        className="flex items-center justify-center rounded-xl bg-red-50 p-2.5 text-red-500 transition hover:bg-red-100 active:bg-red-200 dark:bg-red-500/10"
+                      >
+                        <MdDelete className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </Card>
             );
           })}
         </div>
       )}
+
+      <ConfirmModal
+        abierto={modalEliminar.abierto}
+        titulo="Eliminar paciente"
+        mensaje="¿Estás seguro de que quieres eliminar este paciente? Esta acción no se puede deshacer y se perderán todos los datos asociados."
+        textoConfirmar="Eliminar"
+        textoCancelar="Cancelar"
+        onConfirmar={confirmarEliminar}
+        onCancelar={() => setModalEliminar({ abierto: false, id: null })}
+      />
     </div>
   );
 };

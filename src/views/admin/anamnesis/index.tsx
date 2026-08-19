@@ -22,7 +22,6 @@ import {
 import Recordatorio24h from "./Recordatorio24h";
 import { TiempoComidaData } from "./components/TiempoComida";
 import FrecuenciaConsumo, { FrecuenciaConsumoData } from "./FrecuenciaConsumo";
-import { calcularMacronutrientes } from "views/admin/plan/utils/planDefaults";
 
 interface CategoriaResumen {
   id: string;
@@ -42,6 +41,7 @@ export interface AnamnesisData {
   fecha: string;
   recordatorio24h: TiempoComidaData[];
   resumenDia?: ResumenDiaData;
+  resumenDiaRecomendado?: ResumenDiaData;
   frecuenciaConsumo?: FrecuenciaConsumoData;
   entorno?: {
     quienCocina: string;
@@ -58,6 +58,7 @@ const estadoInicial = (pacienteId: string): AnamnesisData => ({
   fecha: new Date().toISOString(),
   recordatorio24h: [],
   resumenDia: {},
+  resumenDiaRecomendado: {},
   frecuenciaConsumo: {
     diasPorSemana: {},
     frutas: { tipos: [], presupuesto: "", comentario: "" },
@@ -96,73 +97,6 @@ const AnamnesisAlimentaria = () => {
   const [esNuevo, setEsNuevo] = useState<boolean>(false);
   const [guardado, setGuardado] = useState(false);
   const [cargado, setCargado] = useState(false);
-  const [recomendados, setRecomendados] = useState<Record<string, number>>({});
-  const [caloriasRecomendadas, setCaloriasRecomendadas] = useState(0);
-
-  useEffect(() => {
-    if (!id) return;
-
-    // Calcular recomendaciones desde el plan nutricional
-    const historiasRaw = localStorage.getItem("historiasClinicas");
-    const registrosRaw = localStorage.getItem("registrosAntropometria");
-    if (historiasRaw && id) {
-      try {
-        const historias = JSON.parse(historiasRaw);
-        const paciente = Array.isArray(historias)
-          ? historias.find((p: any) => String(p.id) === String(id))
-          : null;
-        if (paciente) {
-          // Leer antropometría desde registrosAntropometria (igual que usePlanPaciente)
-          let peso = 0, talla = 0, imc = 0, cintura = 0;
-          if (registrosRaw) {
-            try {
-              const registros = JSON.parse(registrosRaw);
-              const delPaciente = Array.isArray(registros)
-                ? registros.filter((r: any) => String(r.pacienteId) === String(id))
-                    .sort((a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
-                : [];
-              if (delPaciente.length > 0) {
-                const ultimo = delPaciente[0];
-                peso = Number(ultimo.peso) || 0;
-                talla = Number(ultimo.talla) || 0;
-                imc = Number(ultimo.imc) || 0;
-                cintura = Number(ultimo.cintura) || 0;
-              }
-            } catch { /* ignore */ }
-          }
-          const antropometria = { peso, talla, imc, cintura };
-          const calc = calcularMacronutrientes(
-            { edad: paciente.edad || "30", sexo: paciente.sexo || "masculino" },
-            antropometria,
-          );
-          const energia = calc?.energia || 0;
-          setCaloriasRecomendadas(energia);
-
-          // Reparto de intercambios estándar basado en energía
-          const factor = energia > 0 ? energia / 1633 : 1;
-          const redondear = (val: number) => Math.max(1, Math.round(val * factor));
-          const totalCarnes = redondear(5);
-          const grasasBase = energia >= 2000 ? 4 : 3;
-          const lipidosBase = Math.max(1, Math.round(grasasBase * 0.4));
-          const aceitesBase = grasasBase - lipidosBase;
-          const recomendadosMap: Record<string, number> = {
-            cereales: redondear(6),
-            verduras_hoja: redondear(2),
-            verduras_color: redondear(2),
-            frutas: redondear(3),
-            carnes_bg: Math.max(1, Math.round(totalCarnes * 0.8)),
-            carnes_ag: Math.max(0, Math.round(totalCarnes * 0.2)),
-            legumbres: Math.max(1, Math.round(1 * factor)),
-            lacteos: redondear(2),
-            grasas: aceitesBase,
-            lipidos: lipidosBase,
-            azucares: 0,
-          };
-          setRecomendados(recomendadosMap);
-        }
-      } catch { /* ignore */ }
-    }
-  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -479,16 +413,15 @@ const AnamnesisAlimentaria = () => {
           return (
             <div>
               <p className="mb-3 text-xs text-gray-500">
-                Ingresa las porciones que consumiste <strong>hoy</strong> de cada grupo. 
-                La columna <strong>Recomendado</strong> muestra las porciones/día sugeridas según tus datos.
+                Ingresa las porciones que consumiste <strong>hoy</strong> de cada grupo y las porciones <strong>recomendadas</strong>.
               </p>
               <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-white/10">
               {/* Encabezados */}
-              <div className="grid grid-cols-[auto_1fr_auto_auto] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 text-xs font-bold uppercase text-gray-500 dark:border-white/10 dark:bg-navy-700">
+              <div className="grid grid-cols-[auto_1fr_100px_100px] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 text-xs font-bold uppercase text-gray-500 dark:border-white/10 dark:bg-navy-700">
                 <div className="w-8" />
                 <div>Alimento</div>
-                <div className="text-center min-w-[80px]">Consumido</div>
-                <div className="text-center min-w-[80px]">Recomendado</div>
+                <div className="text-center">Consumido</div>
+                <div className="text-center">Recomendado</div>
               </div>
 
               {/* Filas */}
@@ -497,11 +430,14 @@ const AnamnesisAlimentaria = () => {
                 const tieneValor = cat.id in rd;
                 const rawVal = tieneValor ? rd[cat.id] : "";
                 const mostrarValor = typeof rawVal === "string" ? rawVal : rawVal;
-                const recomendado = recomendados[cat.id] ?? 0;
+                const rdRec = data.resumenDiaRecomendado || {};
+                const tieneRec = cat.id in rdRec;
+                const rawRec = tieneRec ? rdRec[cat.id] : "";
+                const mostrarRec = typeof rawRec === "string" ? rawRec : rawRec;
                 return (
                   <div
                     key={cat.id}
-                    className="grid grid-cols-[auto_1fr_auto_auto] gap-4 border-b border-gray-100 px-4 py-2.5 last:border-b-0 items-center dark:border-white/5"
+                    className="grid grid-cols-[auto_1fr_100px_100px] gap-4 border-b border-gray-100 px-4 py-2.5 last:border-b-0 items-center dark:border-white/5"
                   >
                     <div className={`flex h-8 w-8 items-center justify-center rounded-full ${cat.bgColor} ${cat.iconColor}`}>
                       {cat.icon}
@@ -510,13 +446,18 @@ const AnamnesisAlimentaria = () => {
                       <p className="text-sm font-semibold text-navy-700 dark:text-white">{cat.label}</p>
                       <p className="text-xs text-gray-400">{cat.unidad}</p>
                     </div>
-                    <div className="min-w-[80px]">
+                    <div>
                       <input
                         type="text" inputMode="decimal"
                         value={mostrarValor}
                         placeholder="0"
+                        onKeyDown={(e) => {
+                          if (!/[0-9.]/.test(e.key) && !["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
                         onChange={(e) => {
-                          const val = e.target.value;
+                          const val = e.target.value.replace(/[^0-9.]/g, "");
                           if (val === "" || val === "-") {
                             const next = { ...(data.resumenDia || {}) };
                             delete next[cat.id];
@@ -530,8 +471,31 @@ const AnamnesisAlimentaria = () => {
                         className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
                       />
                     </div>
-                    <div className="flex min-w-[80px] items-center justify-center">
-                      <span className="text-sm font-bold text-green-600">{recomendado % 1 === 0 ? recomendado : recomendado.toFixed(1)}</span>
+                    <div>
+                      <input
+                        type="text" inputMode="decimal"
+                        value={mostrarRec}
+                        placeholder="—"
+                        onKeyDown={(e) => {
+                          if (!/[0-9.]/.test(e.key) && !["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/[^0-9.]/g, "");
+                          const nextRec = { ...(data.resumenDiaRecomendado || {}) };
+                          if (val === "" || val === "-") {
+                            delete nextRec[cat.id];
+                          } else if (val === "." || val === "0.") {
+                            nextRec[cat.id] = val;
+                          } else {
+                            const num = Math.round(Math.max(0, parseFloat(val)) * 10) / 10;
+                            nextRec[cat.id] = isNaN(num) ? val : num;
+                          }
+                          setData({ ...data, resumenDiaRecomendado: nextRec });
+                        }}
+                        className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-green-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                      />
                     </div>
                   </div>
                 );
@@ -565,25 +529,34 @@ const AnamnesisAlimentaria = () => {
                     n(rd.lipidos) * 100 +
                     n(rd.azucares) * 40;
                   if (bruta <= 0) return "0 kcal";
-                  const base = (recomendados.cereales ?? 6) * 80
-                    + (recomendados.verduras_hoja ?? 2) * 25
-                    + (recomendados.verduras_color ?? 2) * 25
-                    + (recomendados.frutas ?? 3) * 60
-                    + (recomendados.carnes_bg ?? 4) * 75
-                    + (recomendados.carnes_ag ?? 1) * 120
-                    + (recomendados.legumbres ?? 1) * 120
-                    + (recomendados.lacteos ?? 2) * 110
-                    + (recomendados.grasas ?? 1) * 45
-                    + (recomendados.lipidos ?? 1) * 100
-                    + (recomendados.azucares ?? 0) * 40;
-                  const factor = base > 0 && caloriasRecomendadas > 0 ? caloriasRecomendadas / base : 1;
-                  return `${Math.round(bruta * factor)} kcal`;
+                  return `${Math.round(bruta)} kcal`;
                 })()}
               </p>
             </div>
             <div>
               <p className="text-xs font-semibold text-purple-700 dark:text-purple-300">Calorías recomendadas</p>
-              <p className="text-xl font-bold text-purple-900 dark:text-purple-100">{caloriasRecomendadas > 0 ? `${caloriasRecomendadas} kcal` : "-- kcal"}</p>
+              <p className="text-xl font-bold text-purple-900 dark:text-purple-100">
+                {(() => {
+                  const rdRec = data.resumenDiaRecomendado || {};
+                  const tieneRec = Object.keys(rdRec).length > 0;
+                  if (!tieneRec) return "-- kcal";
+                  const n = (v: any) => { const x = typeof v === "string" ? parseFloat(v) : v; return isNaN(x) ? 0 : x; };
+                  const base =
+                    n(rdRec.cereales) * 80 +
+                    n(rdRec.verduras_hoja) * 25 +
+                    n(rdRec.verduras_color) * 25 +
+                    n(rdRec.frutas) * 60 +
+                    n(rdRec.carnes_bg) * 75 +
+                    n(rdRec.carnes_ag) * 120 +
+                    n(rdRec.legumbres) * 120 +
+                    n(rdRec.lacteos) * 110 +
+                    n(rdRec.grasas) * 45 +
+                    n(rdRec.lipidos) * 100 +
+                    n(rdRec.azucares) * 40;
+                  if (base <= 0) return "-- kcal";
+                  return `${Math.round(base)} kcal`;
+                })()}
+              </p>
             </div>
           </div>
         </div>
