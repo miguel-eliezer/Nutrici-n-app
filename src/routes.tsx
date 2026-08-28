@@ -15,6 +15,7 @@ import AnamnesisAlimentaria from "views/admin/anamnesis";
 import PlanNutricional from "views/admin/plan";
 import Seguimiento from "views/admin/seguimiento";
 import SeguimientoSelector from "views/admin/seguimiento/selector";
+import Calendario from "views/admin/calendario";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -30,6 +31,7 @@ import {
   MdAccessibility,
   MdRestaurantMenu,
   MdTrackChanges,
+  MdEvent,
 } from "react-icons/md";
 
 const routes = [
@@ -57,6 +59,15 @@ const routes = [
     component: <SeguimientoSelector />,
     secondary: true,
   },
+  {
+    name: "Calendario",
+    layout: "/admin",
+    path: "calendario",
+    icon: <MdEvent className="h-6 w-6" />,
+    component: <Calendario />,
+    secondary: true,
+  },
+
   {
     name: "Antropometría",
     layout: "/admin",

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { PlanNutricionalData, PorcionGrupo, Comida } from "views/admin/plan/types";
 import { comidasOrden, nombresComida, formatearFraccion } from "views/admin/plan/utils/planDefaults";
+import type { FilaComparacion } from "utils/comparacionPauta";
 
 export function parsearAversiones(aversionesRaw?: string): string[] {
   if (!aversionesRaw || aversionesRaw.trim() === "") return [];
@@ -476,4 +477,89 @@ export function renderizarPagina15(
   });
 
   filtrarSpansPorAversiones(page, aversiones);
+}
+
+// -----------------------------------------------------------------------------
+// Página comparación: consumido vs pauta
+// -----------------------------------------------------------------------------
+
+export function renderizarPaginaComparacion(
+  page: HTMLElement,
+  filas: FilaComparacion[]
+) {
+  const container = page.querySelector<HTMLElement>(".text-container");
+  if (!container) return;
+
+  container.textContent = "";
+
+  const headerSpan = document.createElement("span");
+  headerSpan.className = "t s3f";
+  headerSpan.setAttribute(
+    "style",
+    "position:absolute;left:27px;bottom:1170px;letter-spacing:0.18px;font-size:38px;"
+  );
+  headerSpan.textContent = "COMPARACION DE PORCIONES: CONSUMIDO VS PAUTA ";
+  container.appendChild(headerSpan);
+
+  const subSpan = document.createElement("span");
+  subSpan.className = "t s3g";
+  subSpan.setAttribute(
+    "style",
+    "position:absolute;left:27px;bottom:1125px;letter-spacing:-0.2px;font-size:22px;"
+  );
+  subSpan.textContent =
+    "Porciones consumidas (recordatorio 24h) frente a las porciones de la pauta ";
+  container.appendChild(subSpan);
+
+  const crearLinea = (
+    texto: string,
+    left: number,
+    bottom: number,
+    bold: boolean,
+    color?: string
+  ) => {
+    const span = document.createElement("span");
+    span.className = "t s3k";
+    const estiloColor = color ? `color:${color};` : "";
+    span.setAttribute(
+      "style",
+      `position:absolute;left:${left}px;bottom:${bottom}px;letter-spacing:-0.24px;font-size:${FONT_SIZE}px;${bold ? "font-weight:bold;" : ""}${estiloColor}white-space:pre;`
+    );
+    span.textContent = texto;
+    container.appendChild(span);
+  };
+
+  crearLinea("GRUPO DE ALIMENTO", 27, 1075, true, "#3A6265");
+  crearLinea("CONSUMIDO", 430, 1075, true, "#3A6265");
+  crearLinea("PAUTA", 600, 1075, true, "#3A6265");
+  crearLinea("DIFERENCIA", 760, 1075, true, "#3A6265");
+
+  let bottom = 1030;
+  filas.forEach((f) => {
+    if (f.consumido === 0 && f.pauta === 0) {
+      bottom -= 34;
+      return;
+    }
+    crearLinea(f.nombre, 27, bottom, true);
+    crearLinea(`${f.consumido} porc.`, 430, bottom, false);
+    crearLinea(`${f.pauta} porc.`, 600, bottom, false);
+    const diff =
+      f.diferencia > 0 ? `+${f.diferencia}` : f.diferencia;
+    const color =
+      f.diferencia === 0 ? "#2E7D32" : f.diferencia > 0 ? "#F57F17" : "#2C7BB6";
+    crearLinea(`${diff} porc.`, 760, bottom, true, color);
+    bottom -= 34;
+  });
+
+  if (bottom > 60) {
+    crearLinea(
+      "Diferencia positiva: consume MAS de lo recomendado en ese grupo. " +
+        "Diferencia negativa: consume MENOS. " +
+        "Se recomienda ajustar progresivamente hacia la pauta.",
+      27,
+      Math.max(bottom, 60),
+      false,
+      "#777777"
+    );
+  }
 }

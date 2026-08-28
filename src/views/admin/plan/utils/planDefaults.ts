@@ -13,6 +13,17 @@ import {
   generarResumenPagina3,
   lineasResumenPagina3PorDefecto,
 } from "utils/resumenAntropometria";
+import {
+  CONDICIONES_CLINICAS,
+  SITUACIONES_CLINICAS,
+  VALORACIONES_NUTRICIONALES,
+} from "data/condicionesClinicas";
+import { ParametroBioquimico } from "data/parametrosBioquimicos";
+import {
+  interpretarBioquimicosProteicos,
+  interpretarParametros,
+  esMarcadorProteico,
+} from "./condicionesClinicas";
 
 export const pagina4PorDefecto = (): Pagina4Plan => ({
   puntos: [{ titulo: "", descripcion: "" }],
@@ -110,6 +121,14 @@ function textoSexo(sexo: string, edad: string): string {
   return `${etapa}`;
 }
 
+export interface ContextoClinicoPlan {
+  condiciones?: string[];
+  situaciones?: string[];
+  valoraciones?: string[];
+  bioquimicos?: ParametroBioquimico[];
+  evaluarProtVisceral?: boolean;
+}
+
 export function generarDiagnosticoIntegrado(
   paciente: { nombre: string; edad: string; sexo: string },
   antropometria: {
@@ -117,17 +136,86 @@ export function generarDiagnosticoIntegrado(
     talla?: number | string;
     imc?: number | string;
     cintura?: number | string;
-  }
+  },
+  contextoClinico?: ContextoClinicoPlan
 ): string {
   const imc = Number(antropometria?.imc) || 0;
   const cintura = Number(antropometria?.cintura) || 0;
-  if (!imc || !cintura) return "";
-  const clasificacion = clasificarIMC(imc);
-  const riesgo = riesgoCintura(cintura, paciente.sexo);
-  const sexoTexto = textoSexo(paciente.sexo, paciente.edad);
-  return `Paciente ${sexoTexto} de ${paciente.edad} años de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
-}
+  let texto = "";
+  if (imc && cintura) {
+    const clasificacion = clasificarIMC(imc);
+    const riesgo = riesgoCintura(cintura, paciente.sexo);
+    const sexoTexto = textoSexo(paciente.sexo, paciente.edad);
+    texto = `Paciente ${sexoTexto} de ${paciente.edad} años de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
+  }
 
+  const partes: string[] = [];
+  const cl = contextoClinico || {};
+  const condiciones = Array.isArray(cl.condiciones) ? cl.condiciones : [];
+  const situaciones = Array.isArray(cl.situaciones) ? cl.situaciones : [];
+  const valoraciones = Array.isArray(cl.valoraciones) ? cl.valoraciones : [];
+  const bioquimicos = Array.isArray(cl.bioquimicos) ? cl.bioquimicos : [];
+
+  const etiquetaCond = (c: string) =>
+    CONDICIONES_CLINICAS.find((x) => x.clave === c)?.etiqueta || c;
+  const etiquetaSit = (s: string) =>
+    SITUACIONES_CLINICAS.find((x) => x.clave === s)?.etiqueta || s;
+  const etiquetaVal = (v: string) =>
+    VALORACIONES_NUTRICIONALES.find((x) => x.clave === v)?.etiqueta || v;
+
+  if (condiciones.length > 0) {
+    partes.push(
+      `Antecedentes clínicos: ${condiciones.map(etiquetaCond).join(", ")}.`
+    );
+  }
+  if (situaciones.length > 0) {
+    partes.push(
+      `Situación clínica actual: ${situaciones.map(etiquetaSit).join(", ")}.`
+    );
+  }
+  if (valoraciones.length > 0) {
+    partes.push(
+      `En la valoración nutricional se identifica: ${valoraciones
+        .map(etiquetaVal)
+        .join(", ")}.`
+    );
+  }
+
+  const parametrosRegistrados = bioquimicos.filter((b) => b.valor);
+  if (parametrosRegistrados.length > 0) {
+    const interpGeneral = interpretarParametros(parametrosRegistrados);
+    const lineasGeneral = interpGeneral
+      .filter((r) => r.resultado)
+      .map((r) => `${r.etiqueta}: ${r.valor} ${r.unidad} → ${r.resultado}`);
+    if (lineasGeneral.length > 0) {
+      partes.push(`Parámetros bioquímicos: ${lineasGeneral.join(" | ")}.`);
+    }
+    const proteicos = parametrosRegistrados.filter((b) =>
+      esMarcadorProteico(b.id)
+    );
+    if (proteicos.length > 0) {
+      const interp = interpretarBioquimicosProteicos(proteicos, {
+        condiciones,
+        situaciones,
+        valoraciones,
+      });
+      if (interp.advertencia) {
+        partes.push(interp.advertencia);
+      }
+      if (interp.interpretacionClinica) {
+        partes.push(`${interp.interpretacionClinica} Por ello, no se utiliza este marcador de forma aislada para establecer el diagnóstico.`);
+      }
+      interp.lineasIntegracion.forEach((l) => partes.push(l));
+    }
+  }
+  if (partes.length > 0) {
+    partes.push(
+      "El diagnóstico nutricional integrado se construye con la combinación de los diferentes dominios de valoración (antropometría, pérdida de peso, ingesta, masa muscular, situación clínica, inflamación y parámetros bioquímicos)."
+    );
+  }
+
+  return texto ? `${texto} ${partes.join(" ")}` : partes.join(" ");
+}
 const ABBREV_APP: Record<string, string> = {
   hipertension: "HTA",
   diabetes: "DM",
@@ -240,7 +328,8 @@ export function pagina2PorDefecto(
     imc?: number;
     cintura?: number;
   },
-  objetivos?: ObjetivoPlan[]
+  objetivos?: ObjetivoPlan[],
+  contextoClinico?: ContextoClinicoPlan
 ): Pagina2Plan {
   const macros =
     paciente && antropometria
@@ -250,7 +339,20 @@ export function pagina2PorDefecto(
   return {
     diagnosticoIntegrado:
       paciente && antropometria
-        ? generarDiagnosticoIntegrado(paciente, antropometria)
+        ? generarDiagnosticoIntegrado(
+            paciente,
+            antropometria,
+            contextoClinico
+          )
+        : contextoClinico?.condiciones?.length ||
+          contextoClinico?.situaciones?.length ||
+          contextoClinico?.valoraciones?.length ||
+          contextoClinico?.bioquimicos?.some((b) => b.valor)
+        ? generarDiagnosticoIntegrado(
+            { nombre: "", edad: "", sexo: "" },
+            {},
+            contextoClinico
+          )
         : "",
     odin: paciente ? generarODIN(paciente) : "",
     metaProximaSesion:
@@ -261,7 +363,6 @@ export function pagina2PorDefecto(
     macronutrientes: macros,
   };
 }
-
 export function migrarPagina2(
   plan: PlanNutricionalData,
   paciente: { nombre: string; edad: string; sexo: string },
@@ -287,9 +388,15 @@ export function migrarPagina2(
 export function completarPagina2SiVacio(
   plan: PlanNutricionalData,
   paciente: { nombre: string; edad: string; sexo: string },
-  antropometria: { peso?: number; talla?: number; imc?: number; cintura?: number }
+  antropometria: { peso?: number; talla?: number; imc?: number; cintura?: number },
+  contextoClinico?: ContextoClinicoPlan
 ): PlanNutricionalData {
-  const defaults = pagina2PorDefecto(paciente, antropometria, plan.pagina2.objetivos);
+  const defaults = pagina2PorDefecto(
+    paciente,
+    antropometria,
+    plan.pagina2.objetivos,
+    contextoClinico
+  );
   return {
     ...plan,
     pagina2: {
@@ -305,7 +412,6 @@ export function completarPagina2SiVacio(
     },
   };
 }
-
 export function crearPlanVacio(
   pacienteId: string,
   nombre: string,

@@ -143,6 +143,20 @@ const NFTMarketplace = () => {
     calidadSueno: { horas: "", calidad: "" },
     detallesSintomas: "",
     escalaBristol: "",
+    antecedentesClinicos: { condiciones: [] as string[], otras: "" },
+    situacionClinica: {
+      situaciones: [] as string[],
+      otras: "",
+      valoraciones: [] as string[],
+    },
+    parametrosBioquimicos: [] as {
+      id: string;
+      valor: string;
+      unidad: string;
+      fecha: string;
+    }[],
+    evaluarProtVisceral: false,
+    objetivoHbA1c: "",
   });
 
   const isDirty = paciente.nombre !== "" || paciente.cedula !== "";
@@ -303,6 +317,20 @@ const NFTMarketplace = () => {
       calidadSueno: { horas: "", calidad: "" },
       detallesSintomas: "",
       escalaBristol: "",
+      antecedentesClinicos: { condiciones: [] as string[], otras: "" },
+      situacionClinica: {
+        situaciones: [] as string[],
+        otras: "",
+        valoraciones: [] as string[],
+      },
+      parametrosBioquimicos: [] as {
+        id: string;
+        valor: string;
+        unidad: string;
+        fecha: string;
+      }[],
+      evaluarProtVisceral: false,
+    objetivoHbA1c: "",
     });
   };
 

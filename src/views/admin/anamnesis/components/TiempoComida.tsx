@@ -1,16 +1,31 @@
-import React from "react";
-import { MdDelete, MdRestaurant } from "react-icons/md";
+import React, { useMemo } from "react";
+import { MdDelete, MdFastfood, MdRestaurant } from "react-icons/md";
+import { ALIMENTOS, GRUPOS } from "data/alimentos";
+import type { GrupoAlimento } from "data/alimentos";
+import {
+  MEDIDAS_ETIQUETA,
+  MEDIDAS_KEY,
+  medidasParaGrupo,
+  equivalenciaPorAlimento,
+  calcularPorciones,
+} from "data/equivalenciasPorciones";
 
 export interface ItemComida {
   id: string;
   alimento: string;
+  alimentoId?: string;
+  grupoAlimento?: string;
   cantidad: string;
+  cantidadValor: string;
+  medida: string;
+  porciones: string;
   preparacion: string;
 }
 
 export interface TiempoComidaData {
   id: string;
   nombre: string;
+  observaciones: string;
   hora: string;
   items: ItemComida[];
 }
@@ -23,19 +38,31 @@ interface TiempoComidaProps {
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
+function nuevoItem(): ItemComida {
+  return {
+    id: generarId(),
+    alimento: "",
+    alimentoId: "",
+    grupoAlimento: "",
+    cantidad: "",
+    cantidadValor: "",
+    medida: "",
+    porciones: "",
+    preparacion: "",
+  };
+}
+
+function etiquetaMedida(medida: string): string {
+  return MEDIDAS_ETIQUETA[medida as MEDIDAS_KEY] || medida || "";
+}
+
 const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onEliminar }) => {
   const actualizarCampo = (campo: keyof TiempoComidaData, valor: string) => {
     onChange({ ...tiempo, [campo]: valor });
   };
 
   const agregarItem = () => {
-    onChange({
-      ...tiempo,
-      items: [
-        ...tiempo.items,
-        { id: generarId(), alimento: "", cantidad: "", preparacion: "" },
-      ],
-    });
+    onChange({ ...tiempo, items: [...tiempo.items, nuevoItem()] });
   };
 
   const actualizarItem = (itemId: string, campo: keyof ItemComida, valor: string) => {
@@ -47,12 +74,48 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
     });
   };
 
+  const cambiarAlimento = (itemId: string, texto: string) => {
+    const alim = ALIMENTOS.find((a) => a.nombre.toLowerCase() === texto.trim().toLowerCase());
+    updateItem(itemId, {
+      alimento: texto,
+      alimentoId: alim?.id || "",
+      grupoAlimento: alim?.grupo || "",
+    });
+  };
+
+  const updateItem = (itemId: string, cambios: Partial<ItemComida>) => {
+    onChange({
+      ...tiempo,
+      items: tiempo.items.map((it) =>
+        it.id === itemId ? { ...it, ...cambios } : it,
+      ),
+    });
+  };
+
+  const recalcularPorciones = (itemId: string, cambios: Partial<ItemComida>) => {
+    const it = tiempo.items.find((i) => i.id === itemId);
+    if (!it) return;
+    const final = { ...it, ...cambios };
+    const porc = calcularPorciones(
+      final.grupoAlimento,
+      final.medida,
+      final.cantidadValor,
+      final.alimentoId
+    );
+    const cantidadTexto = final.cantidadValor
+      ? `${final.cantidadValor} ${etiquetaMedida(final.medida)}`
+      : "";
+    updateItem(itemId, { ...cambios, porciones: porc > 0 ? String(porc) : "", cantidad: cantidadTexto });
+  };
+
   const eliminarItem = (itemId: string) => {
     onChange({
       ...tiempo,
       items: tiempo.items.filter((it) => it.id !== itemId),
     });
   };
+
+  const datalistId = useMemo(() => `dl-alimentos-${tiempo.id}`, [tiempo.id]);
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-navy-800">
@@ -91,44 +154,95 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
         </p>
       ) : (
         <div className="mb-3 space-y-2">
-          {tiempo.items.map((item) => (
-            <div
-              key={item.id}
-              className="grid grid-cols-1 gap-2 rounded-lg border border-gray-100 bg-gray-50 p-2 sm:grid-cols-12 dark:border-white/5 dark:bg-navy-700"
-            >
-              <input
-                type="text"
-                value={item.alimento}
-                onChange={(e) => actualizarItem(item.id, "alimento", e.target.value)}
-                placeholder="Alimento / Bebida"
-                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-4"
-              />
-              <input
-                type="text"
-                value={item.cantidad}
-                onChange={(e) => actualizarItem(item.id, "cantidad", e.target.value)}
-                placeholder="Cantidad (ej: 1 taza, 200g)"
-                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-3"
-              />
-              <input
-                type="text"
-                value={item.preparacion}
-                onChange={(e) => actualizarItem(item.id, "preparacion", e.target.value)}
-                placeholder="Preparación (ej: frito, hervido)"
-                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-4"
-              />
-              <button
-                type="button"
-                onClick={() => eliminarItem(item.id)}
-                className="flex items-center justify-center rounded-lg bg-red-50 px-2 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 sm:col-span-1"
-                title="Quitar alimento"
+          {tiempo.items.map((item) => {
+            const grupo = item.grupoAlimento as GrupoAlimento | undefined;
+            const medidas = medidasParaGrupo(grupo);
+            const especial = equivalenciaPorAlimento(item.alimentoId);
+            const medidaActual = item.medida || especial?.medida || medidas[0]?.medida || "";
+            return (
+              <div
+                key={item.id}
+                className="rounded-lg border border-gray-100 bg-gray-50 p-2 dark:border-white/5 dark:bg-navy-700"
               >
-                <MdDelete className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <div className="sm:col-span-5">
+                    <input
+                      list={datalistId}
+                      type="text"
+                      value={item.alimento ?? ""}
+                      onChange={(e) => cambiarAlimento(item.id, e.target.value)}
+                      placeholder="Alimento (ej: Harina de maíz, Arepa...)"
+                      className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                    />
+                    {grupo && (
+                      <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-brand-500">
+                        <MdFastfood className="h-3 w-3" />
+                        {GRUPOS[grupo]}
+                      </p>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={item.cantidadValor ?? ""}
+                    onChange={(e) => recalcularPorciones(item.id, { cantidadValor: e.target.value })}
+                    placeholder="Cantidad"
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-2"
+                  />
+                  <select
+                    value={medidaActual}
+                    onChange={(e) => recalcularPorciones(item.id, { medida: e.target.value })}
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-2"
+                  >
+                    {medidas.length === 0 && <option value="">Medida</option>}
+                    {medidas.map((m) => (
+                      <option key={m.medida} value={m.medida}>{m.etiqueta}</option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-1 sm:col-span-1">
+                    <label className="text-xs font-semibold text-gray-500">=</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={item.porciones ?? ""}
+                      onChange={(e) => updateItem(item.id, { porciones: e.target.value })}
+                      placeholder="Porc."
+                      className="w-full rounded-lg border border-brand-200 bg-brand-50 px-2 py-2 text-sm font-semibold text-brand-700 outline-none focus:border-brand-500 dark:border-brand-700 dark:bg-brand-900/20 dark:text-brand-300"
+                    />
+                  </div>
+                  <div className="flex items-center text-xs font-medium text-gray-600">
+                    porciones
+                  </div>
+                  <input
+                    type="text"
+                    value={item.preparacion ?? ""}
+                    onChange={(e) => actualizarItem(item.id, "preparacion", e.target.value)}
+                    placeholder="Preparación"
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:col-span-2"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => eliminarItem(item.id)}
+                    className="flex items-center justify-center rounded-lg bg-red-50 px-2 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 sm:col-span-1"
+                    title="Quitar alimento"
+                  >
+                    <MdDelete className="h-4 w-4" />
+                  </button>
+                </div>
+                {especial?.nota && (
+                  <p className="mt-1 text-[11px] italic text-gray-500">{especial.nota}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
+
+      <datalist id={datalistId}>
+        {ALIMENTOS.map((a) => (
+          <option key={a.id} value={a.nombre}>{GRUPOS[a.grupo]}</option>
+        ))}
+      </datalist>
 
       <button
         type="button"

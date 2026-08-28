@@ -9,28 +9,12 @@ import {
   MdHistory,
   MdAdd,
   MdCalendarToday,
-  MdEco,
-  MdSpa,
-  MdRestaurant,
-  MdFavorite,
-  MdSetMeal,
-  MdFastfood,
-  MdLocalDrink,
-  MdCake,
   MdDateRange,
 } from "react-icons/md";
 import Recordatorio24h from "./Recordatorio24h";
 import { TiempoComidaData } from "./components/TiempoComida";
 import FrecuenciaConsumo, { FrecuenciaConsumoData } from "./FrecuenciaConsumo";
 
-interface CategoriaResumen {
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-  bgColor: string;
-  iconColor: string;
-  unidad: string;
-}
 
 interface ResumenDiaData {
   [categoriaId: string]: number | string;
@@ -155,7 +139,6 @@ const AnamnesisAlimentaria = () => {
     if (lista.length > 0) {
       const fechaFiltro = fechaFiltroRef.current;
       let idxSeleccionado = 0;
-      let exacto = true;
       if (fechaFiltro) {
         const encontrado = lista.findIndex((h) => {
           try { return new Date(h.fecha).toLocaleDateString("sv-SE") === fechaFiltro; } catch { return false; }
@@ -343,6 +326,7 @@ const AnamnesisAlimentaria = () => {
         <Recordatorio24h
           tiempos={data.recordatorio24h}
           onChange={(tiempos) => setData({ ...data, recordatorio24h: tiempos })}
+          pacienteId={id || ""}
         />
 
         <div className="mt-6">
@@ -373,194 +357,7 @@ const AnamnesisAlimentaria = () => {
         </div>
       </Card>
 
-      <Card extra="w-full p-4">
-        <div className="mb-5 flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-100">
-            <MdRestaurant className="h-5 w-5 text-brand-600" />
-          </div>
-          <h4 className="text-lg font-bold text-navy-700 dark:text-white">
-            Resumen del día
-          </h4>
-        </div>
 
-        {/* Tabla de categorías */}
-        {(() => {
-          const CATEGORIAS: CategoriaResumen[] = [
-            { id: "cereales", label: "Cereales", icon: <MdEco />, bgColor: "bg-teal-100", iconColor: "text-teal-600", unidad: "porciones/día" },
-            { id: "verduras_hoja", label: "Verduras de hoja", icon: <MdSpa />, bgColor: "bg-lime-100", iconColor: "text-lime-600", unidad: "porciones/día" },
-            { id: "verduras_color", label: "Verduras de color", icon: <MdRestaurant />, bgColor: "bg-orange-100", iconColor: "text-orange-600", unidad: "porciones/día" },
-            { id: "frutas", label: "Frutas", icon: <MdFavorite />, bgColor: "bg-red-100", iconColor: "text-red-500", unidad: "porciones/día" },
-            { id: "carnes_bg", label: "Carnes BG (bajo graso)", icon: <MdSetMeal />, bgColor: "bg-blue-100", iconColor: "text-blue-600", unidad: "porciones/día" },
-            { id: "carnes_ag", label: "Carnes AG (alto graso)", icon: <MdFastfood />, bgColor: "bg-indigo-100", iconColor: "text-indigo-600", unidad: "porciones/día" },
-            { id: "legumbres", label: "Legumbres", icon: <MdEco />, bgColor: "bg-purple-100", iconColor: "text-purple-600", unidad: "porciones/día" },
-            { id: "lacteos", label: "Lácteos", icon: <MdLocalDrink />, bgColor: "bg-emerald-100", iconColor: "text-emerald-600", unidad: "porciones/día" },
-            { id: "grasas", label: "Aceites y grasas", icon: <MdSpa />, bgColor: "bg-green-100", iconColor: "text-green-700", unidad: "porciones/día" },
-            { id: "lipidos", label: "Alimentos ricos en lípidos", icon: <MdSpa />, bgColor: "bg-amber-100", iconColor: "text-amber-600", unidad: "porciones/día" },
-            { id: "azucares", label: "Azúcares", icon: <MdCake />, bgColor: "bg-violet-100", iconColor: "text-violet-600", unidad: "porciones/día" },
-          ];
-
-          const handleConsumidoChange = (id: string, value: number | string) => {
-            const next = { ...(data.resumenDia || {}) };
-            if (typeof value === "string" && (value === "." || value === "0.")) {
-              next[id] = value;
-            } else {
-              const num = Math.round(Math.max(0, typeof value === "string" ? parseFloat(value) : value) * 10) / 10;
-              next[id] = num;
-            }
-            setData({ ...data, resumenDia: next });
-          };
-
-          return (
-            <div>
-              <p className="mb-3 text-xs text-gray-500">
-                Ingresa las porciones que consumiste <strong>hoy</strong> de cada grupo y las porciones <strong>recomendadas</strong>.
-              </p>
-              <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-white/10">
-              {/* Encabezados */}
-              <div className="grid grid-cols-[auto_1fr_100px_100px] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 text-xs font-bold uppercase text-gray-500 dark:border-white/10 dark:bg-navy-700">
-                <div className="w-8" />
-                <div>Alimento</div>
-                <div className="text-center">Consumido</div>
-                <div className="text-center">Recomendado</div>
-              </div>
-
-              {/* Filas */}
-              {CATEGORIAS.map((cat) => {
-                const rd = data.resumenDia || {};
-                const tieneValor = cat.id in rd;
-                const rawVal = tieneValor ? rd[cat.id] : "";
-                const mostrarValor = typeof rawVal === "string" ? rawVal : rawVal;
-                const rdRec = data.resumenDiaRecomendado || {};
-                const tieneRec = cat.id in rdRec;
-                const rawRec = tieneRec ? rdRec[cat.id] : "";
-                const mostrarRec = typeof rawRec === "string" ? rawRec : rawRec;
-                return (
-                  <div
-                    key={cat.id}
-                    className="grid grid-cols-[auto_1fr_100px_100px] gap-4 border-b border-gray-100 px-4 py-2.5 last:border-b-0 items-center dark:border-white/5"
-                  >
-                    <div className={`flex h-8 w-8 items-center justify-center rounded-full ${cat.bgColor} ${cat.iconColor}`}>
-                      {cat.icon}
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-navy-700 dark:text-white">{cat.label}</p>
-                      <p className="text-xs text-gray-400">{cat.unidad}</p>
-                    </div>
-                    <div>
-                      <input
-                        type="text" inputMode="decimal"
-                        value={mostrarValor}
-                        placeholder="0"
-                        onKeyDown={(e) => {
-                          if (!/[0-9.]/.test(e.key) && !["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-                            e.preventDefault();
-                          }
-                        }}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/[^0-9.]/g, "");
-                          if (val === "" || val === "-") {
-                            const next = { ...(data.resumenDia || {}) };
-                            delete next[cat.id];
-                            setData({ ...data, resumenDia: next });
-                          } else if (val === "." || val === "0.") {
-                            handleConsumidoChange(cat.id, val);
-                          } else {
-                            handleConsumidoChange(cat.id, val);
-                          }
-                        }}
-                        className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <input
-                        type="text" inputMode="decimal"
-                        value={mostrarRec}
-                        placeholder="—"
-                        onKeyDown={(e) => {
-                          if (!/[0-9.]/.test(e.key) && !["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-                            e.preventDefault();
-                          }
-                        }}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/[^0-9.]/g, "");
-                          const nextRec = { ...(data.resumenDiaRecomendado || {}) };
-                          if (val === "" || val === "-") {
-                            delete nextRec[cat.id];
-                          } else if (val === "." || val === "0.") {
-                            nextRec[cat.id] = val;
-                          } else {
-                            const num = Math.round(Math.max(0, parseFloat(val)) * 10) / 10;
-                            nextRec[cat.id] = isNaN(num) ? val : num;
-                          }
-                          setData({ ...data, resumenDiaRecomendado: nextRec });
-                        }}
-                        className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-green-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          );
-        })()}
-
-        {/* Footer lavanda con datos calóricos */}
-        <div className="mt-5 rounded-2xl bg-purple-50 px-5 py-4 dark:bg-purple-900/10">
-          <div className="flex items-center gap-6">
-            <div>
-              <p className="text-xs font-semibold text-purple-700 dark:text-purple-300">Calorías consumidas</p>
-              <p className="text-xl font-bold text-purple-900 dark:text-purple-100">
-                {(() => {
-                  const rd = data.resumenDia || {};
-                  const tieneDatos = Object.keys(rd).length > 0;
-                  if (!tieneDatos) return "-- kcal";
-                  const n = (v: any) => { const x = typeof v === "string" ? parseFloat(v) : v; return isNaN(x) ? 0 : x; };
-                  const bruta =
-                    n(rd.cereales) * 80 +
-                    n(rd.verduras_hoja) * 25 +
-                    n(rd.verduras_color) * 25 +
-                    n(rd.frutas) * 60 +
-                    n(rd.carnes_bg) * 75 +
-                    n(rd.carnes_ag) * 120 +
-                    n(rd.legumbres) * 120 +
-                    n(rd.lacteos) * 110 +
-                    n(rd.grasas) * 45 +
-                    n(rd.lipidos) * 100 +
-                    n(rd.azucares) * 40;
-                  if (bruta <= 0) return "0 kcal";
-                  return `${Math.round(bruta)} kcal`;
-                })()}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-purple-700 dark:text-purple-300">Calorías recomendadas</p>
-              <p className="text-xl font-bold text-purple-900 dark:text-purple-100">
-                {(() => {
-                  const rdRec = data.resumenDiaRecomendado || {};
-                  const tieneRec = Object.keys(rdRec).length > 0;
-                  if (!tieneRec) return "-- kcal";
-                  const n = (v: any) => { const x = typeof v === "string" ? parseFloat(v) : v; return isNaN(x) ? 0 : x; };
-                  const base =
-                    n(rdRec.cereales) * 80 +
-                    n(rdRec.verduras_hoja) * 25 +
-                    n(rdRec.verduras_color) * 25 +
-                    n(rdRec.frutas) * 60 +
-                    n(rdRec.carnes_bg) * 75 +
-                    n(rdRec.carnes_ag) * 120 +
-                    n(rdRec.legumbres) * 120 +
-                    n(rdRec.lacteos) * 110 +
-                    n(rdRec.grasas) * 45 +
-                    n(rdRec.lipidos) * 100 +
-                    n(rdRec.azucares) * 40;
-                  if (base <= 0) return "-- kcal";
-                  return `${Math.round(base)} kcal`;
-                })()}
-              </p>
-            </div>
-          </div>
-        </div>
-      </Card>
 
       <Card extra="w-full p-4">
         <div className="mb-4 flex items-center gap-2">

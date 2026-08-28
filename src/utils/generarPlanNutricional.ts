@@ -10,11 +10,13 @@ import {
   renderizarPagina13,
   renderizarPagina14,
   renderizarPagina15,
+  renderizarPaginaComparacion,
 } from "./renderPorcionesPDF";
 import {
   buildContexto,
   aplicarReemplazosPagina3,
 } from "./resumenAntropometria";
+import { calcularComparacion } from "utils/comparacionPauta";
 
 function getPageDims(page: HTMLElement): { pxW: number; pxH: number } | null {
   const style = page.getAttribute("style") || "";
@@ -1056,6 +1058,19 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
         )[0]
     : undefined;
 
+
+  let anamnesisReciente: any = null;
+  try {
+    const rawAnam = localStorage.getItem("anamnesisAlimentariaHistorial_" + pacienteId);
+    if (rawAnam) {
+      const listaAnam = JSON.parse(rawAnam);
+      if (Array.isArray(listaAnam) && listaAnam.length > 0) {
+        listaAnam.sort((a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+        anamnesisReciente = listaAnam[0];
+      }
+    }
+  } catch { anamnesisReciente = null; }
+
   const ultimoPlan = planActual || obtenerUltimoPlan(pacienteId);
   const ctx = buildContexto(paciente, r, paciente.proximaConsulta);
 
@@ -1126,7 +1141,22 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     edad: edadPaciente,
     sexo: paciente.sexo || "masculino",
   };
-  const defaultPagina2 = pagina2PorDefecto(pacBase, antBase);
+  const contextoClinico = {
+    condiciones: Array.isArray(paciente?.antecedentesClinicos?.condiciones)
+      ? paciente.antecedentesClinicos.condiciones
+      : [],
+    situaciones: Array.isArray(paciente?.situacionClinica?.situaciones)
+      ? paciente.situacionClinica.situaciones
+      : [],
+    valoraciones: Array.isArray(paciente?.situacionClinica?.valoraciones)
+      ? paciente.situacionClinica.valoraciones
+      : [],
+    bioquimicos: Array.isArray(paciente?.parametrosBioquimicos)
+      ? paciente.parametrosBioquimicos
+      : [],
+    evaluarProtVisceral: !!paciente?.evaluarProtVisceral,
+  };
+  const defaultPagina2 = pagina2PorDefecto(pacBase, antBase, undefined, contextoClinico);
   const existingPagina2 = ultimoPlan?.pagina2;
   const pagina2Data: Pagina2Plan = {
     diagnosticoIntegrado: existingPagina2?.diagnosticoIntegrado || defaultPagina2.diagnosticoIntegrado,
@@ -1167,6 +1197,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     }
     const idx3 = pagesList.indexOf(allPages[3]);
     pagesList.splice(idx3 + 1, 0, ...paginasExtra);
+
   }
 
   // ── Renderizar páginas de porciones (11-15) con datos del plan y aversiones
@@ -1178,7 +1209,20 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   );
   planData.pagina2 = pagina2Data;
   planData.pagina4 = pagina4Data;
-
+  const comparacion = calcularComparacion(
+    anamnesisReciente?.recordatorio24h ?? [],
+    planData
+  );
+  let paginaComparacion: HTMLElement | null = null;
+  if (comparacion.some((f) => f.consumido > 0)) {
+    const tpl = allPages[10]?.outerHTML || "";
+    if (tpl) {
+      const wrapper2 = document.createElement("div");
+      wrapper2.innerHTML = tpl;
+      paginaComparacion = wrapper2.firstElementChild as HTMLElement;
+      pagesList.splice(pagesList.indexOf(allPages[10]) + 1, 0, paginaComparacion);
+    }
+  }
   const aversiones = parsearAversiones(paciente.aversiones);
 
   // Recolectar spans con data-plan-key (con posición y capacidad original)
@@ -1270,6 +1314,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
       renderizarPagina13(clone, planData.porciones, aversiones);
     }
     if (page === allPages[9]) renderizarPagina14(clone, planData, aversiones);
+    if (page === paginaComparacion) renderizarPaginaComparacion(clone, comparacion);
 
     const currentBatch = batches[batches.length - 1];
     const currentHeight = currentBatch
