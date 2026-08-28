@@ -7,7 +7,12 @@ import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import Checkbox from "components/checkbox";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
-import { MdAdd, MdDelete, MdLocalHospital } from "react-icons/md";
+import {
+  CONDICIONES_CLINICAS,
+  SITUACIONES_CLINICAS,
+  VALORACIONES_NUTRICIONALES,
+} from "data/condicionesClinicas";
+import { MdAdd, MdDelete, MdLocalHospital, MdAssignment } from "react-icons/md";
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
@@ -107,6 +112,12 @@ const NFTMarketplace = () => {
       enfermedadRenal: false,
       tca: false,
       somp: false,
+      enfermedadHepatica: false,
+      enfermedadCardiovascular: false,
+      anemia: false,
+      cancer: false,
+      insuficienciaCardiaca: false,
+      enfermedadesCronicasAvanzadas: false,
     },
     apf: {
       diabetes: false,
@@ -122,6 +133,12 @@ const NFTMarketplace = () => {
       enfermedadRenal: false,
       tca: false,
       somp: false,
+      enfermedadHepatica: false,
+      enfermedadCardiovascular: false,
+      anemia: false,
+      cancer: false,
+      insuficienciaCardiaca: false,
+      enfermedadesCronicasAvanzadas: false,
     },
     medicamentos: "",
     alergias: "",
@@ -192,6 +209,56 @@ const NFTMarketplace = () => {
     });
   };
 
+  const toggleCondicionClinica = (clave: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      antecedentesClinicos: {
+        ...prev.antecedentesClinicos,
+        condiciones: prev.antecedentesClinicos.condiciones.includes(clave)
+          ? prev.antecedentesClinicos.condiciones.filter((c) => c !== clave)
+          : [...prev.antecedentesClinicos.condiciones, clave],
+      },
+    }));
+  };
+
+  const cambiarOtrasCondicionesClinicas = (valor: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      antecedentesClinicos: { ...prev.antecedentesClinicos, otras: valor },
+    }));
+  };
+
+  const toggleSituacionClinica = (clave: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      situacionClinica: {
+        ...prev.situacionClinica,
+        situaciones: prev.situacionClinica.situaciones.includes(clave)
+          ? prev.situacionClinica.situaciones.filter((s) => s !== clave)
+          : [...prev.situacionClinica.situaciones, clave],
+      },
+    }));
+  };
+
+  const cambiarOtrasSituacionesClinicas = (valor: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      situacionClinica: { ...prev.situacionClinica, otras: valor },
+    }));
+  };
+
+  const toggleValoracionNutricional = (clave: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      situacionClinica: {
+        ...prev.situacionClinica,
+        valoraciones: prev.situacionClinica.valoraciones.includes(clave)
+          ? prev.situacionClinica.valoraciones.filter((v) => v !== clave)
+          : [...prev.situacionClinica.valoraciones, clave],
+      },
+    }));
+  };
+
   const handleHabitoChange = (habito: string, field: string, value: string | boolean) => {
     setPaciente((prev) => ({
       ...prev,
@@ -200,6 +267,59 @@ const NFTMarketplace = () => {
         [habito]: { ...prev.habitos[habito as keyof typeof prev.habitos], [field]: value },
       },
     }));
+  };
+
+  const toggleCondicion = (clave: string) => {
+    setPaciente((prev) => {
+      const actual = prev.antecedentesClinicos.condiciones;
+      const nuevas = actual.includes(clave)
+        ? actual.filter((c) => c !== clave)
+        : [...actual, clave];
+      return {
+        ...prev,
+        antecedentesClinicos: { ...prev.antecedentesClinicos, condiciones: nuevas },
+      };
+    });
+  };
+
+  const cambiarOtrasCondiciones = (valor: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      antecedentesClinicos: { ...prev.antecedentesClinicos, otras: valor },
+    }));
+  };
+
+  const toggleSituacion = (clave: string) => {
+    setPaciente((prev) => {
+      const actual = prev.situacionClinica.situaciones;
+      const nuevas = actual.includes(clave)
+        ? actual.filter((s) => s !== clave)
+        : [...actual, clave];
+      return {
+        ...prev,
+        situacionClinica: { ...prev.situacionClinica, situaciones: nuevas },
+      };
+    });
+  };
+
+  const cambiarOtrasSituaciones = (valor: string) => {
+    setPaciente((prev) => ({
+      ...prev,
+      situacionClinica: { ...prev.situacionClinica, otras: valor },
+    }));
+  };
+
+  const toggleValoracion = (clave: string) => {
+    setPaciente((prev) => {
+      const actual = prev.situacionClinica.valoraciones;
+      const nuevas = actual.includes(clave)
+        ? actual.filter((v) => v !== clave)
+        : [...actual, clave];
+      return {
+        ...prev,
+        situacionClinica: { ...prev.situacionClinica, valoraciones: nuevas },
+      };
+    });
   };
 
   
@@ -281,6 +401,12 @@ const NFTMarketplace = () => {
         enfermedadRenal: false,
         tca: false,
         somp: false,
+        enfermedadHepatica: false,
+        enfermedadCardiovascular: false,
+        anemia: false,
+        cancer: false,
+        insuficienciaCardiaca: false,
+        enfermedadesCronicasAvanzadas: false,
       },
       apf: {
         diabetes: false,
@@ -296,6 +422,12 @@ const NFTMarketplace = () => {
         enfermedadRenal: false,
         tca: false,
         somp: false,
+        enfermedadHepatica: false,
+        enfermedadCardiovascular: false,
+        anemia: false,
+        cancer: false,
+        insuficienciaCardiaca: false,
+        enfermedadesCronicasAvanzadas: false,
       },
       medicamentos: "",
       alergias: "",
@@ -389,6 +521,12 @@ const NFTMarketplace = () => {
     { key: "enfermedadRenal", label: "Enfermedad renal" },
     { key: "tca", label: "TCA" },
     { key: "somp", label: "Síndrome Ovárico Metabólico Poliendocrino (SOMP)" },
+    { key: "enfermedadHepatica", label: "Enfermedad hepática" },
+    { key: "enfermedadCardiovascular", label: "Enfermedad cardiovascular" },
+    { key: "anemia", label: "Anemia" },
+    { key: "cancer", label: "Cáncer" },
+    { key: "insuficienciaCardiaca", label: "Insuficiencia cardíaca" },
+    { key: "enfermedadesCronicasAvanzadas", label: "Enfermedades crónicas avanzadas" },
   ];
 
   const handleAnsiedadChange = (field: string, value: any) => {
@@ -587,7 +725,7 @@ const NFTMarketplace = () => {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card extra="w-full p-4">
-          <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes Patológicos Personales (x)</h3>
+          <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes Patológicos Personales</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {condicionesMedicas.map((cond) => (
               <label key={cond.key} className="flex items-center gap-2 cursor-pointer">
@@ -599,7 +737,7 @@ const NFTMarketplace = () => {
         </Card>
 
         <Card extra="w-full p-4">
-          <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes Patológicos Familiares (x)</h3>
+          <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes Patológicos Familiares</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {condicionesMedicas.map((cond) => (
               <label key={cond.key} className="flex items-center gap-2 cursor-pointer">
@@ -610,6 +748,129 @@ const NFTMarketplace = () => {
           </div>
         </Card>
       </div>
+
+      {/* Situación clínica actual */}
+      <Card extra="w-full p-4">
+        <div className="mb-4 flex items-center gap-2">
+          <MdAssignment className="h-6 w-6 text-brand-500" />
+          <h3 className="text-xl font-bold text-brand-700">Situación clínica actual</h3>
+        </div>
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Situaciones clínicas</p>
+            <div className="flex flex-wrap gap-2">
+              {SITUACIONES_CLINICAS.map((s) => {
+                const activa = paciente.situacionClinica.situaciones.includes(s.clave);
+                return (
+                  <button
+                    key={s.clave}
+                    type="button"
+                    onClick={() => toggleSituacion(s.clave)}
+                    className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
+                  >
+                    {s.etiqueta}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <input
+            value={paciente.situacionClinica.otras}
+            onChange={(e) => cambiarOtrasSituaciones(e.target.value)}
+            placeholder="Otras situaciones clínicas relevantes..."
+            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+          />
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Valoración nutricional</p>
+            <div className="flex flex-wrap gap-2">
+              {VALORACIONES_NUTRICIONALES.map((v) => {
+                const activa = paciente.situacionClinica.valoraciones.includes(v.clave);
+                return (
+                  <button
+                    key={v.clave}
+                    type="button"
+                    onClick={() => toggleValoracion(v.clave)}
+                    className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
+                  >
+                    {v.etiqueta}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card extra="w-full p-4">
+        <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes / condiciones clínicas</h3>
+        <div className="mb-3 flex flex-wrap gap-2">
+          {CONDICIONES_CLINICAS.map((c) => {
+            const activa = paciente.antecedentesClinicos.condiciones.includes(c.clave);
+            return (
+              <button
+                key={c.clave}
+                type="button"
+                onClick={() => toggleCondicionClinica(c.clave)}
+                className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
+              >
+                {c.etiqueta}
+              </button>
+            );
+          })}
+        </div>
+        <input
+          value={paciente.antecedentesClinicos.otras}
+          onChange={(e) => cambiarOtrasCondicionesClinicas(e.target.value)}
+          placeholder="Otras condiciones clínicas relevantes..."
+          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+        />
+      </Card>
+
+      <Card extra="w-full p-4">
+        <h3 className="mb-4 text-lg font-bold text-brand-700">Situación clínica actual</h3>
+        <div>
+          <p className="mb-2 text-xs font-bold uppercase text-gray-500">Situaciones clínicas</p>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {SITUACIONES_CLINICAS.map((s) => {
+              const activa = paciente.situacionClinica.situaciones.includes(s.clave);
+              return (
+                <button
+                  key={s.clave}
+                  type="button"
+                  onClick={() => toggleSituacionClinica(s.clave)}
+                  className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
+                >
+                  {s.etiqueta}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <input
+          value={paciente.situacionClinica.otras}
+          onChange={(e) => cambiarOtrasSituacionesClinicas(e.target.value)}
+          placeholder="Otras situaciones clínicas relevantes..."
+          className="mb-3 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+        />
+        <div>
+          <p className="mb-2 text-xs font-bold uppercase text-gray-500">Valoración nutricional</p>
+          <div className="flex flex-wrap gap-2">
+            {VALORACIONES_NUTRICIONALES.map((v) => {
+              const activa = paciente.situacionClinica.valoraciones.includes(v.clave);
+              return (
+                <button
+                  key={v.clave}
+                  type="button"
+                  onClick={() => toggleValoracionNutricional(v.clave)}
+                  className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
+                >
+                  {v.etiqueta}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </Card>
 
       <Card extra="w-full p-4">
         <div className="grid grid-cols-1 gap-4">

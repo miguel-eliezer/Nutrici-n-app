@@ -183,6 +183,7 @@ const AnamnesisAlimentaria = () => {
           historias[idx] = {
             ...paciente,
             resumenDia: payload.resumenDia || {},
+            resumenDiaRecomendado: payload.resumenDiaRecomendado || {},
             frecuenciaConsumo: payload.frecuenciaConsumo || {},
           };
           localStorage.setItem("historiasClinicas", JSON.stringify(historias));
@@ -327,6 +328,8 @@ const AnamnesisAlimentaria = () => {
           tiempos={data.recordatorio24h}
           onChange={(tiempos) => setData({ ...data, recordatorio24h: tiempos })}
           pacienteId={id || ""}
+          recomendados={data.resumenDiaRecomendado}
+          onRecomendadosChange={(rec) => setData({ ...data, resumenDiaRecomendado: rec })}
         />
 
         <div className="mt-6">

@@ -1,3 +1,4 @@
+import { clasificarIMC } from "utils/clasificacionIMC";
 function formatearFecha(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString("es-ES", {
@@ -73,7 +74,11 @@ export function buildContexto(
   const sexo = paciente?.sexo === "femenino" ? "femenino" : "masculino";
   const edad = paciente?.edad ?? "—";
   const imc = registroAntropometria?.imc;
-  const clasifIMC = (registroAntropometria?.clasificacionIMC || "sobrepeso").toLowerCase();
+  const clasifIMC = (
+    imc && imc > 0
+      ? clasificarIMC(Number(imc), registroAntropometria.edad).clasificacion
+      : registroAntropometria?.clasificacionIMC || "sobrepeso"
+  ).toLowerCase();
   const cintura = registroAntropometria?.cintura;
   const grasa = registroAntropometria?.grasaCorporal;
   const subescapular = registroAntropometria?.subescapular;

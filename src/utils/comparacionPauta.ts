@@ -1,5 +1,5 @@
 import { PlanNutricionalData } from "views/admin/plan/types";
-import { GRUPOS } from "data/alimentos";
+import { GRUPOS, ALIMENTOS } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
 
 export interface FilaComparacion {
@@ -112,7 +112,23 @@ export function calcularComparacion(
   });
 }
 
-export function energiaEstimada(consumo: Record<string, number>): number {
+export function energiaEstimada(consumo: Record<string, number>, recordatorio?: any[]): number {
+  if (recordatorio && Array.isArray(recordatorio)) {
+    let total = 0;
+    recordatorio.forEach((tiempo: any) => {
+      const items = Array.isArray(tiempo?.items) ? tiempo.items : [];
+      items.forEach((item: any) => {
+        if (!item?.alimentoId || !item?.porciones) return;
+        const porciones = parseFloat(String(item.porciones).replace(",", "."));
+        if (isNaN(porciones) || porciones <= 0) return;
+        const alim = ALIMENTOS.find(a => a.id === item.alimentoId);
+        if (alim?.calorias) {
+          total += alim.calorias * porciones;
+        }
+      });
+    });
+    return Math.round(total);
+  }
   return GRUPOS_COMPARACION.reduce(
     (sum, c) => sum + (consumo[c] || 0) * (ENERGIA_POR_PORCION[c] || 0),
     0

@@ -86,7 +86,14 @@ export const porcionesPorDefecto: PorcionGrupo[] = [
 
 // ── Clasificación y requerimientos ──────────────────────────────────────────
 
-export function clasificarIMC(imc: number): string {
+export function clasificarIMC(imc: number, edad?: string | number): string {
+  const edadNum = parseInt(String(edad ?? "0"), 10);
+  const adultoMayor = !isNaN(edadNum) && edadNum >= 60;
+  if (adultoMayor) {
+    if (imc < 22) return "Bajo peso";
+    if (imc <= 27) return "Peso adecuado / eutrofia";
+    return "Sobrepeso";
+  }
   if (imc < 18.5) return "Bajo peso";
   if (imc < 25) return "Normopeso";
   if (imc < 30) return "Sobrepeso";
@@ -143,7 +150,7 @@ export function generarDiagnosticoIntegrado(
   const cintura = Number(antropometria?.cintura) || 0;
   let texto = "";
   if (imc && cintura) {
-    const clasificacion = clasificarIMC(imc);
+    const clasificacion = clasificarIMC(imc, paciente.edad);
     const riesgo = riesgoCintura(cintura, paciente.sexo);
     const sexoTexto = textoSexo(paciente.sexo, paciente.edad);
     texto = `Paciente ${sexoTexto} de ${paciente.edad} años de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
@@ -275,7 +282,7 @@ export function generarMetaProximaSesion(
   const targetIMC = Math.max(18.5, imc - delta);
   const tallaM = talla / 100;
   const targetPeso = targetIMC * tallaM * tallaM;
-  const targetClasificacion = clasificarIMC(targetIMC);
+  const targetClasificacion = clasificarIMC(targetIMC, paciente.edad);
 
   return `${formatearNumero(targetIMC, 1)} kg/mt2 (IMC)\n${formatearNumero(targetPeso, 2)} kg (Peso) -> ${targetClasificacion}`;
 }
@@ -837,7 +844,7 @@ export function sugerirObjetivos(
 ): ObjetivoPlan[] {
   const imc = Number(antropometria?.imc) || 0;
   const cintura = Number(antropometria?.cintura) || 0;
-  const clasificacion = clasificarIMC(imc);
+  const clasificacion = clasificarIMC(imc, paciente.edad);
   const riesgo = cintura ? riesgoCintura(cintura, paciente.sexo) : "";
   const sexoTexto = textoSexo(paciente.sexo, paciente.edad);
   const esFemenino = paciente.sexo?.toLowerCase() === "femenino";

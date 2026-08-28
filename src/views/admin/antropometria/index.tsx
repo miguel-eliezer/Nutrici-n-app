@@ -27,6 +27,7 @@ import {
   calcularDiagnosticoPediatricoWrapper as calcularDiagnosticoPediatrico,
 } from "config/antropometriaReglas";
 import { calcularEdadMeses, clasificarCintura, calcularRangoPesoIdealPediatrico } from "utils/zScoreCalculator";
+import { clasificarIMC } from "utils/clasificacionIMC";
 
 interface AntropometriaData {
   peso: string;
@@ -338,7 +339,7 @@ const Antropometria = () => {
 
       if (peso > 0 && talla > 0) {
         const imc = peso / (talla * talla);
-        const { clasificacion, color } = clasificarIMC(imc);
+        const { clasificacion, color } = clasificarIMC(imc, datos.edad);
 
         setResultados((prev) => ({
           ...prev,
@@ -757,15 +758,6 @@ const Antropometria = () => {
     datos.cintura,
   ]);
 
-  const clasificarIMC = (imc: number) => {
-    if (imc < 18.5) return { clasificacion: "Bajo peso", color: "text-blue-500" };
-    if (imc < 25) return { clasificacion: "Peso normal", color: "text-green-500" };
-    if (imc < 30) return { clasificacion: "Sobrepeso", color: "text-yellow-500" };
-    if (imc < 35)
-      return { clasificacion: "Obesidad Grado I", color: "text-orange-500" };
-    if (imc < 40) return { clasificacion: "Obesidad Grado II", color: "text-red-500" };
-    return { clasificacion: "Obesidad Grado III", color: "text-red-700" };
-  };
 
   const clasificarRelacionCC = (relacion: number, sexo: string) => {
     if (sexo === "masculino") {

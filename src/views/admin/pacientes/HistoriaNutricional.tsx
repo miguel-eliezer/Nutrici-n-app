@@ -19,10 +19,16 @@ import {
   MdPictureAsPdf,
   MdFitnessCenter,
   MdSchedule,
+  MdNotes,
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
 import { generarPDFConsulta } from "utils/generarPDFConsulta";
 import ProgresoAntropometria from "components/charts/ProgresoAntropometria";
+import {
+  CONDICIONES_CLINICAS,
+  SITUACIONES_CLINICAS,
+  VALORACIONES_NUTRICIONALES,
+} from "data/condicionesClinicas";
 
 interface HistoriaClinica {
   id: number;
@@ -58,6 +64,8 @@ interface HistoriaClinica {
   ansiedadAlimentaria?: string;
   calidadSueno?: string;
   escalaBristol?: string;
+  antecedentesClinicos?: { condiciones: string[]; otras: string };
+  situacionClinica?: { situaciones: string[]; otras: string; valoraciones: string[] };
 }
 
 interface Objetivo {
@@ -588,6 +596,51 @@ const HistoriaNutricional = () => {
                 <p className="text-xs font-bold text-gray-400 uppercase mb-2">Familiares (APF)</p>
                 <p className="text-sm text-navy-700 leading-relaxed">{renderCondiciones(paciente.apf)}</p>
               </div>
+            </div>
+          </Card>
+
+          {/* Antecedentes clínicos */}
+          <Card extra="p-6">
+            <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
+              <MdNotes className="text-brand-500" /> Antecedentes / Condiciones Clínicas
+            </h4>
+            <div className="rounded-xl border border-gray-200 p-4">
+              <ul className="list-disc space-y-1 pl-5 text-sm text-navy-700">
+                {(paciente.antecedentesClinicos?.condiciones?.length ?? 0) === 0 && !paciente.antecedentesClinicos?.otras ? (
+                  <p className="text-sm text-gray-400">Sin antecedentes registrados.</p>
+                ) : (
+                  <>
+                    {paciente.antecedentesClinicos?.condiciones.map((cl) => (
+                      <li key={cl}>{CONDICIONES_CLINICAS.find((x) => x.clave === cl)?.etiqueta || cl}</li>
+                    ))}
+                    {paciente.antecedentesClinicos?.otras && <li>{paciente.antecedentesClinicos.otras}</li>}
+                  </>
+                )}
+              </ul>
+            </div>
+          </Card>
+
+          {/* Situación clínica actual */}
+          <Card extra="p-6">
+            <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
+              <MdSchedule className="text-brand-500" /> Situación Clínica Actual
+            </h4>
+            <div className="rounded-xl border border-gray-200 p-4">
+              {(paciente.situacionClinica?.situaciones?.length ?? 0) === 0 &&
+              (paciente.situacionClinica?.valoraciones?.length ?? 0) === 0 &&
+              !paciente.situacionClinica?.otras ? (
+                <p className="text-sm text-gray-400">Sin situaciones clínicas registradas.</p>
+              ) : (
+                <ul className="list-disc space-y-1 pl-5 text-sm text-navy-700">
+                  {paciente.situacionClinica?.situaciones.map((cl) => (
+                    <li key={cl}>{SITUACIONES_CLINICAS.find((x) => x.clave === cl)?.etiqueta || cl}</li>
+                  ))}
+                  {paciente.situacionClinica?.valoraciones.map((cl) => (
+                    <li key={cl}>{VALORACIONES_NUTRICIONALES.find((x) => x.clave === cl)?.etiqueta || cl}</li>
+                  ))}
+                  {paciente.situacionClinica?.otras && <li>{paciente.situacionClinica.otras}</li>}
+                </ul>
+              )}
             </div>
           </Card>
 

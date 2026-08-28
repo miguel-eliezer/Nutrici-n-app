@@ -157,7 +157,6 @@ const Calendario: React.FC = () => {
   }, [eventos]);
 
   const guardarConsulta = () => {
-    console.log("pacienteSelect:", pacienteSelect, "fechaNueva:", fechaNueva);
     if (!pacienteSelect) {
       setEstadoModal("Selecciona un paciente de la lista.");
       return;

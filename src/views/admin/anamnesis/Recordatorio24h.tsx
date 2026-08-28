@@ -1,24 +1,28 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import {
   MdAdd,
   MdCheck,
   MdDelete,
   MdSchedule,
 } from "react-icons/md";
-import { ALIMENTOS } from "data/alimentos";
+import { ALIMENTOS, buscarAlimento } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
 import {
   MEDIDAS_ETIQUETA,
   MEDIDAS_KEY,
+  MEDIDA_DEFAULT_POR_GRUPO,
   medidasParaGrupo,
   equivalenciaPorAlimento,
   calcularPorciones,
+  cantidadDefaultPorMedida,
+  ETIQUETA_UNIDAD_POR_ALIMENTO,
 } from "data/equivalenciasPorciones";
 import {
   resumenDia,
   consumoPorGrupos,
   energiaEstimada,
   requerimientoEnergia,
+  ENERGIA_POR_PORCION,
   ICONO_GRUPO,
 } from "utils/comparacionPauta";
 import type { ItemComida, TiempoComidaData } from "./components/TiempoComida";
@@ -28,6 +32,8 @@ interface Recordatorio24hProps {
   tiempos: TiempoComidaData[];
   onChange: (tiempos: TiempoComidaData[]) => void;
   pacienteId?: string;
+  recomendados?: Record<string, number | string>;
+  onRecomendadosChange?: (rec: Record<string, number | string>) => void;
 }
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
@@ -88,7 +94,15 @@ function formatearNum(valor: number): string {
 }
 
 function opcionesCantidad(grupo?: string, item?: ItemComida): { label: string; value: string }[] {
-  const medidas = medidasParaGrupo(grupo);
+  const medidas = [...medidasParaGrupo(grupo)];
+  const esp = equivalenciaPorAlimento(item?.alimentoId);
+  if (esp && !medidas.some((m) => m.medida === esp.medida)) {
+    medidas.push({
+      medida: esp.medida,
+      etiqueta: MEDIDAS_ETIQUETA[esp.medida] || esp.medida,
+      cantidadPorPorcion: 1,
+    });
+  }
   const cantidades = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
   const opts: { label: string; value: string }[] = [];
   medidas.forEach((m) => {
@@ -113,8 +127,55 @@ function opcionesCantidad(grupo?: string, item?: ItemComida): { label: string; v
   return opts;
 }
 
-const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pacienteId }) => {
+const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pacienteId, recomendados, onRecomendadosChange }) => {
   const [tiempoSeleccionadoId, setTiempoSeleccionadoId] = useState<string>("");
+
+  // Backfill: completa grupoAlimento/alimentoId/porciones de items guardados
+  // que no traían esos campos, para que tanto la vista como los totales sean correctos.
+  useEffect(() => {
+    let cambio = false;
+    const nuevos = tiempos.map((t) => ({
+      ...t,
+      items: t.items.map((it) => {
+        if (it.grupoAlimento && it.alimentoId && it.porciones) return it;
+        const alim = buscarAlimento(it.alimento ?? "");
+        if (!alim) return it;
+        const esp = equivalenciaPorAlimento(alim.id);
+        const medida =
+          it.medida || (esp ? esp.medida : MEDIDA_DEFAULT_POR_GRUPO[alim.grupo]) || "";
+        const cant = it.cantidadValor || "";
+        const porc = cant
+          ? calcularPorciones(alim.grupo, medida, cant, alim.id)
+          : 0;
+        const porciones = porc > 0 ? String(porc) : it.porciones || "";
+        const cantidad =
+          cant && medida
+            ? `${cant} ${etiquetaMedida(medida).toLowerCase()}`
+            : it.cantidad;
+        const nuevo = {
+          ...it,
+          grupoAlimento: alim.grupo,
+          alimentoId: alim.id,
+          medida,
+          porciones,
+          cantidad,
+        };
+        if (
+          nuevo.grupoAlimento !== it.grupoAlimento ||
+          nuevo.alimentoId !== it.alimentoId ||
+          nuevo.medida !== it.medida ||
+          nuevo.porciones !== it.porciones ||
+          nuevo.cantidad !== it.cantidad
+        ) {
+          cambio = true;
+          return nuevo;
+        }
+        return it;
+      }),
+    }));
+    if (cambio) onChange(nuevos);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tiempos]);
 
   const tiempoActual =
     tiempos.find((t) => t.id === tiempoSeleccionadoId) || tiempos[0] || null;
@@ -138,7 +199,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
 
   const filasResumen = resumenDia(tiempos, planPorciones);
   const consumo = consumoPorGrupos(tiempos);
-  const energia = Math.round(energiaEstimada(consumo));
+  const energia = Math.round(energiaEstimada(consumo, tiempos));
   const requerimiento = pacienteId ? requerimientoEnergia(pacienteId) : null;
 
   const agregarTiempo = (nombreSugerido?: string, horaSugerida?: string) => {
@@ -174,13 +235,32 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
   };
 
   const cambiarAlimento = (idT: string, itemId: string, texto: string) => {
-    const alim = ALIMENTOS.find((a) => a.nombre.toLowerCase() === texto.trim().toLowerCase());
+    const alim = buscarAlimento(texto);
+    const especial = equivalenciaPorAlimento(alim?.id);
+    const medida =
+      alim && especial
+        ? especial.medida
+        : alim
+        ? MEDIDA_DEFAULT_POR_GRUPO[alim.grupo]
+        : "";
+    const cantidadValor = alim
+      ? String(cantidadDefaultPorMedida(alim.grupo, medida, alim.id))
+      : "";
+    const porc = calcularPorciones(alim?.grupo, medida, cantidadValor, alim?.id);
     actualizarItem(idT, itemId, {
       alimento: texto,
       alimentoId: alim?.id || "",
       grupoAlimento: alim?.grupo || "",
+      medida,
+      cantidadValor,
+      porciones: porc > 0 ? String(porc) : "",
+      cantidad:
+        cantidadValor && medida
+          ? `${cantidadValor} ${etiquetaMedida(medida).toLowerCase()}`
+          : "",
     });
   };
+
 
   const recalcularPorciones = (idT: string, itemId: string, cambios: Partial<ItemComida>) => {
     const t = tiempos.find((x) => x.id === idT);
@@ -200,11 +280,6 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
         ? `${final.cantidadValor} ${etiquetaMedida(final.medida).toLowerCase()}`
         : "",
     });
-  };
-
-  const elegirCantidad = (idT: string, itemId: string, valor: string) => {
-    const [cant, medida] = valor.split("|");
-    recalcularPorciones(idT, itemId, { cantidadValor: cant, medida });
   };
 
   const eliminarItem = (idT: string, itemId: string) => {
@@ -227,42 +302,59 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     const existe = tiempos.find(
       (t) => t.nombre.trim().toLowerCase() === sug.nombre.trim().toLowerCase()
     );
-    const activo = existe?.id === tiempoActual?.id;
     return (
       <button
         key={sug.nombre}
         type="button"
         onClick={() => {
-          if (existe) {
-            setTiempoSeleccionadoId(existe.id);
-          } else {
-            agregarTiempo(sug.nombre, sug.hora);
-          }
+          if (!existe) agregarTiempo(sug.nombre, sug.hora);
         }}
+        disabled={!!existe}
         className={
           "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition " +
-          (activo
-            ? "border-brand-500 bg-brand-500 text-white"
-            : existe
-              ? "border-green-400 bg-green-50 text-green-700 hover:bg-green-100"
-              : "border-gray-200 bg-white text-gray-600 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")
+          (existe
+            ? "cursor-default border-green-400 bg-green-50 text-green-700 dark:bg-green-500/10"
+            : "border-gray-200 bg-white text-gray-600 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")
         }
       >
-        {activo || existe ? <MdCheck className="h-3 w-3" /> : <MdAdd className="h-3 w-3" />}
+        {existe ? <MdCheck className="h-3 w-3" /> : <MdAdd className="h-3 w-3" />}
         {sug.nombre} {sug.hora ? `• ${sug.hora}` : "+"}
       </button>
     );
   };
 
   const renderItem = (idT: string, item: ItemComida) => {
-    const grupo = item.grupoAlimento as GrupoAlimento | undefined;
+    const alimRender = buscarAlimento(item.alimento ?? "");
+    const grupo = (item.grupoAlimento || alimRender?.grupo || "") as GrupoAlimento | undefined;
     const colores = grupo ? COLOR_GRUPO[grupo] : null;
-    const especial = equivalenciaPorAlimento(item.alimentoId);
+    const especial = equivalenciaPorAlimento(item.alimentoId || alimRender?.id);
     const medidas = medidasParaGrupo(grupo);
     const medidaActual = item.medida || especial?.medida || medidas[0]?.medida || "";
-    const porcNum = parseFloat(String(item.porciones ?? "").replace(",", "."));
-    const opciones = opcionesCantidad(grupo, item);
-    const valorCombo = item.cantidadValor && medidaActual ? `${item.cantidadValor}|${medidaActual}` : "";
+    const listaMedidas = [
+      ...medidas,
+      ...(especial && !medidas.some((m) => m.medida === especial.medida)
+        ? [
+            {
+              medida: especial.medida,
+              etiqueta: MEDIDAS_ETIQUETA[especial.medida] || especial.medida,
+              cantidadPorPorcion: 1,
+            },
+          ]
+        : []),
+    ];
+    const porcCalculada = calcularPorciones(
+      grupo,
+      medidaActual,
+      item.cantidadValor,
+      item.alimentoId || alimRender?.id
+    );
+    const porcNum = item.porciones
+      ? parseFloat(String(item.porciones).replace(",", "."))
+      : porcCalculada;
+    const kcalItem =
+      !isNaN(porcNum) && porcNum > 0
+        ? Math.round(porcNum * (ENERGIA_POR_PORCION[grupo] || 0))
+        : 0;
 
     return (
       <div
@@ -275,37 +367,94 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
               className="h-3.5 w-3.5 shrink-0 rounded-full"
               style={{ backgroundColor: colores?.dot || "#CCCCCC" }}
             />
-            <input
-              list={`dl-alim-${idT}`}
-              type="text"
-              value={item.alimento ?? ""}
-              onChange={(e) => cambiarAlimento(idT, item.id, e.target.value)}
-              placeholder="Alimento (ej: Arepa, Harina de maíz...)"
-              className="w-full rounded-lg border-0 bg-transparent px-0 py-1 text-sm font-semibold text-navy-700 outline-none placeholder:font-normal placeholder:text-gray-400 dark:text-white"
-            />
+            <div className="flex flex-col">
+              <input
+                list={`dl-alim-${idT}`}
+                type="text"
+                defaultValue={item.alimento ?? ""}
+                key={`${item.id}-food`}
+                onInput={(e) => {
+                  const val = (e.target as HTMLInputElement).value.trim();
+                  const alim = ALIMENTOS.find((a) => a.nombre.toLowerCase() === val.toLowerCase());
+                  if (alim) {
+                    const especial = equivalenciaPorAlimento(alim.id);
+                    const grupoMedidas = medidasParaGrupo(alim.grupo);
+                    const esNuevo = alim.id !== item.alimentoId;
+                    actualizarItem(idT, item.id, {
+                      alimento: (e.target as HTMLInputElement).value,
+                      alimentoId: alim.id,
+                      grupoAlimento: alim.grupo,
+                      medida: especial?.medida || grupoMedidas[0]?.medida || "",
+                      ...(esNuevo ? { cantidadValor: "", porciones: "" } : {}),
+                    });
+                  }
+                }}
+                placeholder="Alimento (ej: Arepa, Harina de maíz...)"
+                className="w-full rounded-lg border-0 bg-transparent px-0 py-1 text-sm font-semibold text-navy-700 outline-none placeholder:font-normal placeholder:text-gray-400 dark:text-white"
+              />
+              {item.alimentoId && (() => {
+                const alimInfo = ALIMENTOS.find(a => a.id === item.alimentoId);
+                if (alimInfo?.calorias) {
+                  return (
+                    <span className="text-[11px] text-gray-400 dark:text-gray-500">
+                      {alimInfo.calorias} kcal · {alimInfo.porcion || "porción típica"}
+                    </span>
+                  );
+                }
+                return null;
+              })()}
+            </div>
           </div>
           {especial?.nota && (
             <p className="ml-6 text-[11px] italic text-gray-400">{especial.nota}</p>
           )}
+          {kcalItem > 0 && (
+            <span className="ml-6 inline-flex w-fit items-center rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+              ≈ {kcalItem} kcal
+            </span>
+          )}
         </div>
 
-        <div className="sm:col-span-3">
-          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-400">
-            Cantidad consumida
-          </label>
-          <select
-            value={valorCombo}
-            onChange={(e) => elegirCantidad(idT, item.id, e.target.value)}
-            className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-          >
-            {opciones.length === 0 && <option value="">Seleccionar</option>}
-            {opciones.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+        <div className="flex gap-2 sm:col-span-4">
+          <div className="flex-1">
+            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-400">
+              Cantidad
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={item.cantidadValor ?? ""}
+              onChange={(e) => recalcularPorciones(idT, item.id, { cantidadValor: e.target.value })}
+              placeholder="0"
+              className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+            />
+          </div>
+          <div className="w-36">
+            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-400">
+              Medida
+            </label>
+            <select
+              value={medidaActual}
+              onChange={(e) => recalcularPorciones(idT, item.id, { medida: e.target.value })}
+              className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+            >
+              {listaMedidas.length === 0 && <option value="">—</option>}
+              {listaMedidas.map((m) => {
+                const etiquetaCustom = m.medida === "unidades" && (item.alimentoId || alimRender?.id)
+                  ? ETIQUETA_UNIDAD_POR_ALIMENTO[item.alimentoId || alimRender?.id || ""]
+                  : undefined;
+                return (
+                  <option key={m.medida} value={m.medida}>
+                    {etiquetaCustom || m.etiqueta}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
         </div>
 
-        <div className="sm:col-span-4">
+        <div className="sm:col-span-4 sm:border-l sm:border-gray-100 sm:pl-4 dark:sm:border-white/10">
           <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-gray-400">
             Equivalencias en porciones
           </label>
@@ -313,12 +462,39 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
             className="inline-flex flex-col rounded-lg px-3 py-1.5 text-xs"
             style={{ backgroundColor: colores?.bg || "#F3F4F6" }}
           >
-            <span className="font-bold" style={{ color: colores?.dot || "#6B7280" }}>
-              {isNaN(porcNum) || porcNum <= 0 ? "—" : `${formatearNum(porcNum)} porción`}
-            </span>
-            <span className="text-[10px] text-gray-600 dark:text-gray-300">
-              {grupo ? ETIQUETA_GRUPO_CORTO[grupo] || grupo : "Grupo no identificado"}
-            </span>
+            {item.alimentoId ? (() => {
+              const alimInfo = ALIMENTOS.find(a => a.id === item.alimentoId);
+              if (porcNum > 0) {
+                const kcal = alimInfo?.calorias ? Math.round(alimInfo.calorias * porcNum) : null;
+                return (
+                  <>
+                    <span className="font-bold" style={{ color: colores?.dot || "#6B7280" }}>
+                      {formatearNum(porcNum)} porción{porcNum !== 1 ? "es" : ""}
+                    </span>
+                    {kcal !== null && (
+                      <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                        {kcal.toLocaleString("es")} kcal
+                      </span>
+                    )}
+                    <span className="text-[10px] text-gray-600 dark:text-gray-300">
+                      {grupo ? ETIQUETA_GRUPO_CORTO[grupo] || grupo : ""}
+                    </span>
+                  </>
+                );
+              }
+              return (
+                <>
+                  <span className="font-bold text-gray-400">
+                    {alimInfo?.calorias ? `${alimInfo.calorias} kcal` : "—"}
+                  </span>
+                  <span className="text-[10px] text-gray-600 dark:text-gray-300">
+                    {alimInfo?.porcion || "Ingrese cantidad"}
+                  </span>
+                </>
+              );
+            })() : (
+              <span className="font-bold text-gray-400">—</span>
+            )}
           </div>
         </div>
 
@@ -346,94 +522,92 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_320px]">
       {/* Columna izquierda */}
       <div className="space-y-4">
-        {/* Tiempo de comida */}
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-navy-800">
-          <div className="mb-3 flex flex-wrap items-end gap-3">
-            <div className="flex-1">
-              <label className="mb-1 block text-xs font-bold text-navy-700 dark:text-white">
-                Tiempo de comida
-              </label>
-              <select
-                value={tiempoActual?.id || ""}
-                onChange={(e) => setTiempoSeleccionadoId(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-              >
-                {tiempos.length === 0 && <option value="">Sin tiempos registrados</option>}
-                {tiempos.map((t) => (
-                  <option key={t.id} value={t.id}>{t.nombre}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-navy-700 dark:text-white">
-                Hora
-              </label>
-              <input
-                type="time"
-                value={tiempoActual?.hora ?? ""}
-                onChange={(e) => tiempoActual && actualizarTiempoCampo(tiempoActual.id, "hora", e.target.value)}
-                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => tiempoActual && eliminarTiempo(tiempoActual.id)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10"
-              title="Eliminar tiempo de comida"
-            >
-              <MdDelete className="h-4 w-4" />
-            </button>
+        {/* Tiempos de comida (todos visibles y editables a la vez) */}
+        {tiempos.length === 0 && (
+          <p className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs italic text-gray-400">
+            Aún no hay tiempos de comida registrados. Use las sugerencias de abajo para agregar uno.
+          </p>
+        )}
 
-            <button
-              type="button"
-              onClick={() => agregarTiempo()}
-              className="flex items-center gap-1.5 rounded-lg bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-600 transition hover:bg-brand-100 dark:bg-white/5 dark:text-brand-300"
-            >
-              <MdAdd className="h-4 w-4" /> Agregar tiempo de comida
-            </button>
-          </div>
-
-          {tiempoActual && (
-            <>
-              <div className="mb-2 flex items-center justify-between">
-                <h4 className="text-sm font-bold text-navy-700 dark:text-white">
-                  Alimentos consumidos
-                </h4>
-              </div>
-
-              {tiempoActual.items.length === 0 ? (
-                <p className="mb-3 rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs italic text-gray-400">
-                  Aún no hay alimentos registrados para este tiempo.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {tiempoActual.items.map((item) => renderItem(tiempoActual.id, item))}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => agregarItem(tiempoActual.id)}
-                className="mt-3 flex items-center gap-1.5 rounded-lg border border-dashed border-brand-300 px-4 py-2 text-sm font-semibold text-brand-500 transition hover:bg-brand-50"
-              >
-                <MdAdd className="h-4 w-4" /> Agregar alimento
-              </button>
-
-              <div className="mt-4">
+        {tiempos.map((t) => (
+          <div key={t.id} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-navy-800">
+            <div className="mb-3 flex flex-wrap items-end gap-3">
+              <div className="flex-1">
                 <label className="mb-1 block text-xs font-bold text-navy-700 dark:text-white">
-                  Observaciones del tiempo de comida (opcional)
+                  Tiempo de comida
                 </label>
-                <textarea
-                  value={tiempoActual.observaciones ?? ""}
-                  onChange={(e) => actualizarTiempoCampo(tiempoActual.id, "observaciones", e.target.value)}
-                  rows={2}
-                  placeholder="Ej: Café negro sin azúcar..."
-                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+                <input
+                  type="text"
+                  list="dl-tiempos"
+                  value={t.nombre}
+                  onChange={(e) => actualizarTiempoCampo(t.id, "nombre", e.target.value)}
+                  placeholder="Ej: Desayuno"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
                 />
               </div>
-            </>
-          )}
-        </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-navy-700 dark:text-white">
+                  Hora
+                </label>
+                <input
+                  type="time"
+                  value={t.hora ?? ""}
+                  onChange={(e) => actualizarTiempoCampo(t.id, "hora", e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => eliminarTiempo(t.id)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10"
+                title="Eliminar tiempo de comida"
+              >
+                <MdDelete className="h-4 w-4" />
+              </button>
+            </div>
+
+            <h4 className="mb-2 text-sm font-bold text-navy-700 dark:text-white">
+              Alimentos consumidos
+            </h4>
+
+            {t.items.length === 0 ? (
+              <p className="mb-3 rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs italic text-gray-400">
+                Aún no hay alimentos registrados para este tiempo.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {t.items.map((item) => renderItem(t.id, item))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => agregarItem(t.id)}
+              className="mt-3 flex items-center gap-1.5 rounded-lg border border-dashed border-brand-300 px-4 py-2 text-sm font-semibold text-brand-500 transition hover:bg-brand-50"
+            >
+              <MdAdd className="h-4 w-4" /> Agregar alimento
+            </button>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-bold text-navy-700 dark:text-white">
+                Observaciones del tiempo de comida (opcional)
+              </label>
+              <textarea
+                value={t.observaciones ?? ""}
+                onChange={(e) => actualizarTiempoCampo(t.id, "observaciones", e.target.value)}
+                rows={2}
+                placeholder="Ej: Café negro sin azúcar..."
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+              />
+            </div>
+          </div>
+        ))}
+
+        <datalist id="dl-tiempos">
+          {TIEMPOS_SUGERIDOS.map((s) => (
+            <option key={s.nombre} value={s.nombre} />
+          ))}
+        </datalist>
 
         {/* Agregar otro tiempo de comida */}
         <div>
@@ -462,6 +636,8 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
 
           <div className="space-y-1">
             {filasResumen.map((f) => {
+              const valorGuardado = recomendados?.[f.clave];
+              const valorRecomendado = valorGuardado !== undefined ? Number(valorGuardado) : f.pauta;
               return (
                 <div
                   key={f.clave}
@@ -474,9 +650,19 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                   <span className="w-14 text-right text-xs text-navy-700 dark:text-gray-300">
                     {f.consumido || "0"}
                   </span>
-                  <span className="w-14 text-right text-xs text-navy-700 dark:text-gray-300">
-                    {f.pauta || "0"}
-                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={valorRecomendado ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value === "" ? 0 : parseFloat(e.target.value);
+                      if (onRecomendadosChange) {
+                        onRecomendadosChange({ ...recomendados, [f.clave]: val });
+                      }
+                    }}
+                    className="w-14 text-center text-xs font-bold text-green-600 rounded-lg border border-gray-200 bg-white px-1 py-1 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-green-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [-moz-appearance:textfield]"
+                  />
                 </div>
               );
             })}
@@ -505,6 +691,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                 </p>
               </div>
             </div>
+            {/* Ver detalle de macronutrientes (pendiente de implementar)
             <button
               type="button"
               onClick={() => {}}
@@ -512,6 +699,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
             >
               Ver detalle de macronutrientes <span aria-hidden="true">›</span>
             </button>
+            */}
           </div>
         </div>
       </div>

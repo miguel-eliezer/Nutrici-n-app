@@ -48,11 +48,6 @@ import {
 } from "react-icons/md";
 
 import {
-  CONDICIONES_CLINICAS,
-  SITUACIONES_CLINICAS,
-  VALORACIONES_NUTRICIONALES,
-} from "data/condicionesClinicas";
-import {
   PARAMETROS_BIOQUIMICOS_BASE,
   MARCADORES_PROTEICOS_VISCERALES,
   PCR_DEF,
@@ -90,12 +85,6 @@ function getVariabilidadString(v: any): string {
   return "";
 }
 
-
-function toggleEnLista(lista: string[], clave: string): string[] {
-  return lista.includes(clave)
-    ? lista.filter((x) => x !== clave)
-    : [...lista, clave];
-}
 
 function horaToInput(hora: string): string {
   if (!hora) return "";
@@ -313,7 +302,9 @@ const PlanNutricional = () => {
             ...historias[idx],
             objetivos: objetivosPlan,
             proximaConsulta: proximaConsultaPlan,
-            ...clinica,
+            parametrosBioquimicos: clinica.parametrosBioquimicos,
+            evaluarProtVisceral: clinica.evaluarProtVisceral,
+            objetivoHbA1c: clinica.objetivoHbA1c,
           };
           localStorage.setItem("historiasClinicas", JSON.stringify(historias));
         }
@@ -359,50 +350,6 @@ const PlanNutricional = () => {
       setPlan(JSON.parse(JSON.stringify(ultimo)));
       setModoEdicion(false);
     }
-  };
-
-  const toggleCondicion = (clave: string) => {
-    setClinica((prev) => ({
-      ...prev,
-      antecedentesClinicos: {
-        ...prev.antecedentesClinicos,
-        condiciones: toggleEnLista(prev.antecedentesClinicos.condiciones, clave),
-      },
-    }));
-  };
-
-  const cambiarOtrasCondiciones = (valor: string) => {
-    setClinica((prev) => ({
-      ...prev,
-      antecedentesClinicos: { ...prev.antecedentesClinicos, otras: valor },
-    }));
-  };
-
-  const toggleSituacion = (clave: string) => {
-    setClinica((prev) => ({
-      ...prev,
-      situacionClinica: {
-        ...prev.situacionClinica,
-        situaciones: toggleEnLista(prev.situacionClinica.situaciones, clave),
-      },
-    }));
-  };
-
-  const cambiarOtrasSituaciones = (valor: string) => {
-    setClinica((prev) => ({
-      ...prev,
-      situacionClinica: { ...prev.situacionClinica, otras: valor },
-    }));
-  };
-
-  const toggleValoracion = (clave: string) => {
-    setClinica((prev) => ({
-      ...prev,
-      situacionClinica: {
-        ...prev.situacionClinica,
-        valoraciones: toggleEnLista(prev.situacionClinica.valoraciones, clave),
-      },
-    }));
   };
 
   const setCampoParametro = (index: number, campo: keyof ParametroBioquimico, valor: string) => {
@@ -1304,483 +1251,14 @@ const PlanNutricional = () => {
         </div>
       </Card>
 
-      {/* Antecedentes / condiciones clínicas */}
-      <Card extra="p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
-            <MdAssignment className="text-brand-500" /> Antecedentes / condiciones clínicas
-          </h3>
-        </div>
-        {modoEdicion ? (
-          <div className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              {CONDICIONES_CLINICAS.map((c) => {
-                const activa = clinica.antecedentesClinicos.condiciones.includes(c.clave);
-                return (
-                  <button
-                    key={c.clave}
-                    type="button"
-                    onClick={() => toggleCondicion(c.clave)}
-                    className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-                  >
-                    {c.etiqueta}
-                  </button>
-                );
-              })}
-            </div>
-            <input
-              value={clinica.antecedentesClinicos.otras}
-              onChange={(e) => cambiarOtrasCondiciones(e.target.value)}
-              placeholder="Otras condiciones clínicas relevantes..."
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-            />
-          </div>
-        ) : (
-          <div className="rounded-xl border border-gray-200 p-4">
-            {clinica.antecedentesClinicos.condiciones.length === 0 && !clinica.antecedentesClinicos.otras ? (
-              <p className="text-sm text-gray-400">Sin antecedentes registrados.</p>
-            ) : (
-              <ul className="list-disc space-y-1 pl-5 text-sm text-navy-700">
-                {clinica.antecedentesClinicos.condiciones.map((cl) => (
-                  <li key={cl}>{CONDICIONES_CLINICAS.find((x) => x.clave === cl)?.etiqueta || cl}</li>
-                ))}
-                {clinica.antecedentesClinicos.otras && <li>{clinica.antecedentesClinicos.otras}</li>}
-              </ul>
-            )}
-          </div>
-        )}
-      </Card>
-
-      {/* Situación clínica actual */}
-      <Card extra="p-6">
-        <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
-          <MdAssignment className="text-brand-500" /> Situación clínica actual
-        </h3>
-        {modoEdicion ? (
-          <div className="space-y-4">
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Situaciones clínicas</p>
-              <div className="flex flex-wrap gap-2">
-                {SITUACIONES_CLINICAS.map((s) => {
-                  const activa = clinica.situacionClinica.situaciones.includes(s.clave);
-                  return (
-                    <button
-                      key={s.clave}
-                      type="button"
-                      onClick={() => toggleSituacion(s.clave)}
-                      className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-                    >
-                      {s.etiqueta}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <input
-              value={clinica.situacionClinica.otras}
-              onChange={(e) => cambiarOtrasSituaciones(e.target.value)}
-              placeholder="Otras situaciones clínicas relevantes..."
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-            />
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Valoración nutricional</p>
-              <div className="flex flex-wrap gap-2">
-                {VALORACIONES_NUTRICIONALES.map((v) => {
-                  const activa = clinica.situacionClinica.valoraciones.includes(v.clave);
-                  return (
-                    <button
-                      key={v.clave}
-                      type="button"
-                      onClick={() => toggleValoracion(v.clave)}
-                      className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-                    >
-                      {v.etiqueta}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-xl border border-gray-200 p-4">
-            {clinica.situacionClinica.situaciones.length === 0 &&
-            clinica.situacionClinica.valoraciones.length === 0 &&
-            !clinica.situacionClinica.otras ? (
-              <p className="text-sm text-gray-400">Sin situaciones clínicas registradas.</p>
-            ) : (
-              <ul className="list-disc space-y-1 pl-5 text-sm text-navy-700">
-                {clinica.situacionClinica.situaciones.map((cl) => (
-                  <li key={cl}>{SITUACIONES_CLINICAS.find((x) => x.clave === cl)?.etiqueta || cl}</li>
-                ))}
-                {clinica.situacionClinica.valoraciones.map((cl) => (
-                  <li key={cl}>{VALORACIONES_NUTRICIONALES.find((x) => x.clave === cl)?.etiqueta || cl}</li>
-                ))}
-                {clinica.situacionClinica.otras && <li>{clinica.situacionClinica.otras}</li>}
-              </ul>
-            )}
-          </div>
-        )}
-      </Card>
-
-      {/* Parámetros bioquímicos */}
+      {/* TODO: Parámetros bioquímicos (pendiente de integración)
       <Card extra="p-6">
         <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
           <MdAssignment className="text-brand-500" /> Parámetros bioquímicos
         </h3>
-        {modoEdicion ? (
-          <div className="space-y-5">
-            {gruposActivos.length > 0 && (
-              <div className="space-y-4">
-                <p className="text-xs font-bold uppercase text-gray-500">
-                  Parámetros según condición clínica
-                </p>
-                {gruposActivos.map((g) => (
-                  <div key={g.id} className="rounded-xl border border-gray-200 p-3">
-                    <div className="mb-2 flex items-center justify-between">
-                      <p className="text-sm font-bold text-navy-700">{g.etiqueta}</p>
-                      {g.opcional && (
-                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-gray-500">
-                          Opcional
-                        </span>
-                      )}
-                    </div>
-                    {g.id === "controlGlucemico" && (
-                      <div className="mb-3 flex items-center gap-2">
-                        <label className="text-xs font-semibold text-gray-600">
-                          Objetivo individual HbA1c (%):
-                        </label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={clinica.objetivoHbA1c}
-                          onChange={(e) => setObjetivoHbA1c(e.target.value)}
-                          placeholder="Ej: 7,0"
-                          className="w-24 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-brand-500"
-                        />
-                      </div>
-                    )}
-                    <div className="space-y-2">
-                      {g.parametros.map((pid) => {
-                        const def = getParametroDef(pid);
-                        if (!def) return null;
-                        const idx = clinica.parametrosBioquimicos.findIndex((x) => x.id === pid);
-                        const valorActual = idx >= 0 ? clinica.parametrosBioquimicos[idx].valor : "";
-                        const numero = parseFloat(valorActual.replace(",", "."));
-                        const clasif = !isNaN(numero) ? clasificarParametro(pid, numero) : null;
-                        return (
-                          <div key={pid} className="grid grid-cols-1 gap-2 md:grid-cols-[230px_120px_140px_160px]">
-                            <div className="flex items-center px-1 text-sm font-medium text-navy-700">
-                              {def.etiqueta}
-                              {def.opcional && (
-                                <span className="ml-1 rounded bg-gray-100 px-1 text-[9px] font-semibold uppercase text-gray-400">
-                                  op.
-                                </span>
-                              )}
-                            </div>
-                            <input
-                              value={valorActual}
-                              onChange={(e) => setParametroPorClave(pid, "valor", e.target.value)}
-                              placeholder="Valor"
-                              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                            />
-                            <input
-                              value={idx >= 0 ? clinica.parametrosBioquimicos[idx].unidad : def.unidad}
-                              onChange={(e) => setParametroPorClave(pid, "unidad", e.target.value)}
-                              placeholder="Unidad"
-                              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                            />
-                            <input
-                              type="date"
-                              value={idx >= 0 ? clinica.parametrosBioquimicos[idx].fecha : ""}
-                              onChange={(e) => setParametroPorClave(pid, "fecha", e.target.value)}
-                              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                            />
-                            {clasif && (
-                              <p className="text-xs text-gray-500 md:col-span-4">
-                                {def.etiqueta}: {def.unidad ? `${def.unidad} · ` : ""}
-                                {clasif.texto}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {g.id === "controlGlucemico" && interpretacionHbA1c.nota && (
-                      <p className="mt-3 rounded-lg border-l-4 border-brand-500 bg-gray-50 p-2 text-xs font-medium text-navy-700">
-                        HbA1c: {interpretacionHbA1c.nota}
-                      </p>
-                    )}
-                    {g.nota && (
-                      <p className="mt-3 text-xs italic text-gray-500">{g.nota}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Parámetros generales</p>
-              <div className="space-y-2">
-                {clinica.parametrosBioquimicos
-                  .filter((p) => !esMarcadorProteico(p.id))
-                  .map((p, idxFiltrado) => {
-                    const index = clinica.parametrosBioquimicos.findIndex(
-                      (x) => x === p
-                    );
-                    return (
-                      <div key={index} className="grid grid-cols-1 gap-2 md:grid-cols-[180px_130px_140px_160px_40px]">
-                        <select
-                          value={p.id}
-                          onChange={(e) => setUnidadPorDefecto(index, e.target.value)}
-                          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                        >
-                          <option value="">Seleccionar parámetro...</option>
-                          {PARAMETROS_BIOQUIMICOS_BASE.map((b) => (
-                            <option key={b.clave} value={b.clave}>{b.etiqueta}</option>
-                          ))}
-                        </select>
-                        <input
-                          value={p.valor}
-                          onChange={(e) => setCampoParametro(index, "valor", e.target.value)}
-                          placeholder="Valor"
-                          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                        />
-                        <input
-                          value={p.unidad}
-                          onChange={(e) => setCampoParametro(index, "unidad", e.target.value)}
-                          placeholder="Unidad"
-                          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                        />
-                        <input
-                          type="date"
-                          value={p.fecha}
-                          onChange={(e) => setCampoParametro(index, "fecha", e.target.value)}
-                          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => eliminarParametro(index)}
-                          className="flex items-center justify-center rounded-xl border border-gray-200 px-2 text-red-500 hover:bg-red-50"
-                        >
-                          <MdDelete className="h-4 w-4" />
-                        </button>
-                      </div>
-                    );
-                  })}
-              </div>
-              <button
-                type="button"
-                onClick={agregarParametro}
-                className="mt-2 flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
-              >
-                <MdAdd className="h-4 w-4" /> Agregar parámetro
-              </button>
-            </div>
-
-            {puedeEvaluarProteico && (
-              <div>
-                <label className="flex items-center gap-2 text-sm font-semibold text-navy-700">
-                  <input
-                    type="checkbox"
-                    checked={clinica.evaluarProtVisceral}
-                    onChange={(e) => setEvaluarProtVisceral(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300 text-brand-500"
-                  />
-                  Evaluar marcadores bioquímicos del estado proteico visceral
-                </label>
-                {clinica.evaluarProtVisceral && (
-                  <div className="mt-3 space-y-2">
-                    {MARCADORES_PROTEICOS_VISCERALES.map((m) => {
-                      const idx = clinica.parametrosBioquimicos.findIndex((x) => x.id === m.clave);
-                      return (
-                        <div key={m.clave} className="grid grid-cols-1 gap-2 md:grid-cols-[180px_130px_140px_160px]">
-                          <div className="flex items-center px-1 text-sm font-semibold text-navy-700">{m.etiqueta}</div>
-                          <input
-                            value={idx >= 0 ? clinica.parametrosBioquimicos[idx].valor : ""}
-                            onChange={(e) => setParametroPorClave(m.clave, "valor", e.target.value)}
-                            placeholder="Valor"
-                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                          />
-                          <input
-                            value={idx >= 0 ? clinica.parametrosBioquimicos[idx].unidad : m.unidad}
-                            onChange={(e) => setParametroPorClave(m.clave, "unidad", e.target.value)}
-                            placeholder="Unidad"
-                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                          />
-                          <input
-                            type="date"
-                            value={idx >= 0 ? clinica.parametrosBioquimicos[idx].fecha : ""}
-                            onChange={(e) => setParametroPorClave(m.clave, "fecha", e.target.value)}
-                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                          />
-                        </div>
-                      );
-                    })}
-                    <div className="grid grid-cols-1 gap-2 md:grid-cols-[180px_130px_140px_160px]">
-                      <div className="flex items-center px-1 text-sm font-semibold text-navy-700">{PCR_DEF.etiqueta}</div>
-                      <input
-                        value={
-                          clinica.parametrosBioquimicos.find((x) => x.id === PCR_DEF.clave)?.valor || ""
-                        }
-                        onChange={(e) => setParametroPorClave(PCR_DEF.clave, "valor", e.target.value)}
-                        placeholder="Valor"
-                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                      />
-                      <input
-                        value={
-                          clinica.parametrosBioquimicos.find((x) => x.id === PCR_DEF.clave)?.unidad ||
-                          PCR_DEF.unidad
-                        }
-                        onChange={(e) => setParametroPorClave(PCR_DEF.clave, "unidad", e.target.value)}
-                        placeholder="Unidad"
-                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                      />
-                      <input
-                        type="date"
-                        value={
-                          clinica.parametrosBioquimicos.find((x) => x.id === PCR_DEF.clave)?.fecha || ""
-                        }
-                        onChange={(e) => setParametroPorClave(PCR_DEF.clave, "fecha", e.target.value)}
-                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                      />
-                    </div>
-                    <p className="text-xs leading-relaxed text-gray-500">
-                      PCR/CRP: unidad mg/L. No se clasifica como marcador de reserva proteica; se utiliza como
-                      marcador de inflamación para contextualizar la interpretación de los marcadores proteicos.
-                    </p>
-                    <div className="overflow-x-auto rounded-xl border border-gray-200">
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="bg-gray-100 text-left text-gray-600 dark:bg-navy-800">
-                            <th className="px-3 py-2 font-semibold">Parámetro</th>
-                            <th className="px-3 py-2 font-semibold">Unidad</th>
-                            <th className="px-3 py-2 font-semibold">Normal / adecuado</th>
-                            <th className="px-3 py-2 font-semibold">Depleción leve</th>
-                            <th className="px-3 py-2 font-semibold">Depleción moderada</th>
-                            <th className="px-3 py-2 font-semibold">Depleción severa</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {MARCADORES_PROTEICOS_VISCERALES.map((m) => (
-                            <tr key={m.clave} className="border-t border-gray-200">
-                              <td className="px-3 py-2 font-medium text-navy-700">{m.etiqueta}</td>
-                              <td className="px-3 py-2 text-navy-700">{m.unidad}</td>
-                              <td className="px-3 py-2 text-navy-700">{m.rangosTexto.normal}</td>
-                              <td className="px-3 py-2 text-navy-700">{m.rangosTexto.leve}</td>
-                              <td className="px-3 py-2 text-navy-700">{m.rangosTexto.moderada}</td>
-                              <td className="px-3 py-2 text-navy-700">{m.rangosTexto.severa}</td>
-                            </tr>
-                          ))}
-                          <tr className="border-t border-gray-200">
-                            <td className="px-3 py-2 font-medium text-navy-700">{PCR_DEF.etiqueta}</td>
-                            <td className="px-3 py-2 text-navy-700">{PCR_DEF.unidad}</td>
-                            <td colSpan={4} className="px-3 py-2 italic text-gray-500">
-                              Marcador de inflamación; no se clasifica como reserva proteica.
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {clinica.evaluarProtVisceral &&
-              interpretacionProteica.resultadosBioquimicos.length > 0 && (
-                <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:bg-navy-800">
-                  <p className="mb-2 text-xs font-bold uppercase text-indigo-500">A. Resultado bioquímico</p>
-                  <div className="space-y-1">
-                    {interpretacionProteica.resultadosBioquimicos.map((r, i) => (
-                      <p key={i} className="text-sm text-navy-700">{r}</p>
-                    ))}
-                  </div>
-                  {interpretacionProteica.interpretacionClinica && (
-                    <>
-                      <p className="mb-2 mt-3 text-xs font-bold uppercase text-amber-600">B. Interpretación clínica</p>
-                      <p className="text-sm text-navy-700">{interpretacionProteica.interpretacionClinica}</p>
-                    </>
-                  )}
-                  {interpretacionProteica.advertencia && (
-                    <p className="mt-3 rounded-lg border-l-4 border-amber-500 bg-amber-50 p-3 text-sm font-medium text-amber-800">
-                      {interpretacionProteica.advertencia}
-                    </p>
-                  )}
-                  {interpretacionProteica.lineasIntegracion.length > 0 && (
-                    <>
-                      <p className="mb-2 mt-3 text-xs font-bold uppercase text-green-600">C. Interpretación integrada</p>
-                      <div className="space-y-1">
-                        {interpretacionProteica.lineasIntegracion.map((l, i) => (
-                          <p key={i} className="text-sm text-navy-700">{l}</p>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  <p className="mt-3 text-xs italic text-gray-500">
-                    El diagnóstico nutricional final debe construirse con la integración de la valoración
-                    antropométrica, de la ingesta, de la masa muscular, de la situación clínica y de los
-                    parámetros bioquímicos; ningún biomarcador se utiliza de forma aislada.
-                  </p>
-                </div>
-              )}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-gray-200 p-4">
-            {clinica.parametrosBioquimicos.filter((p) => p.valor).length === 0 ? (
-              <p className="text-sm text-gray-400">Sin parámetros bioquímicos registrados.</p>
-            ) : (
-              <div className="space-y-1">
-                {clinica.parametrosBioquimicos
-                  .filter((p) => p.valor)
-                  .map((p, i) => {
-                    const etiqueta =
-                      PARAMETROS_BIOQUIMICOS_BASE.find((b) => b.clave === p.id)?.etiqueta ||
-                      MARCADORES_PROTEICOS_VISCERALES.find((m) => m.clave === p.id)?.etiqueta ||
-                      (p.id === PCR_DEF.clave ? PCR_DEF.etiqueta : p.id);
-                    return (
-                      <p key={i} className="text-sm text-navy-700">
-                        <span className="font-semibold">{etiqueta}:</span> {p.valor} {p.unidad}
-                        {p.fecha ? ` (${p.fecha})` : ""}
-                      </p>
-                    );
-                  })}
-              </div>
-            )}
-            {clinica.evaluarProtVisceral &&
-              interpretacionProteica.resultadosBioquimicos.length > 0 && (
-                <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:bg-navy-800">
-                  <p className="mb-2 text-xs font-bold uppercase text-indigo-500">A. Resultado bioquímico</p>
-                  <div className="space-y-1">
-                    {interpretacionProteica.resultadosBioquimicos.map((r, i) => (
-                      <p key={i} className="text-sm text-navy-700">{r}</p>
-                    ))}
-                  </div>
-                  {interpretacionProteica.interpretacionClinica && (
-                    <>
-                      <p className="mb-2 mt-3 text-xs font-bold uppercase text-amber-600">B. Interpretación clínica</p>
-                      <p className="text-sm text-navy-700">{interpretacionProteica.interpretacionClinica}</p>
-                    </>
-                  )}
-                  {interpretacionProteica.advertencia && (
-                    <p className="mt-3 rounded-lg border-l-4 border-amber-500 bg-amber-50 p-3 text-sm font-medium text-amber-800">
-                      {interpretacionProteica.advertencia}
-                    </p>
-                  )}
-                  {interpretacionProteica.lineasIntegracion.length > 0 && (
-                    <>
-                      <p className="mb-2 mt-3 text-xs font-bold uppercase text-green-600">C. Interpretación integrada</p>
-                      <div className="space-y-1">
-                        {interpretacionProteica.lineasIntegracion.map((l, i) => (
-                          <p key={i} className="text-sm text-navy-700">{l}</p>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-          </div>
-        )}
+        ...
       </Card>
+      */}
 
       {/* Puntos a mejorar */}
       <Card extra="p-6">
@@ -1971,7 +1449,7 @@ const PlanNutricional = () => {
         </div>
       </Card>
 
-      {/* Comparación consumo vs pauta */}
+      {/* TODO: Comparación consumo vs pauta (pendiente de integración)
       <Card extra="p-6">
         <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
           <MdTrackChanges className="text-brand-500" /> Comparación consumo vs pauta
@@ -2026,6 +1504,7 @@ const PlanNutricional = () => {
           en cada grupo de alimento.
         </p>
       </Card>
+      */}
 
       {/* Objetivos del Tratamiento */}
       <Card extra="p-6">

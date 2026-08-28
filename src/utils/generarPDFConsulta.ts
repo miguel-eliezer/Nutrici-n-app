@@ -1,6 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import jsPDF from "jspdf";
 import { applyPlugin } from "jspdf-autotable";
+import {
+  CONDICIONES_CLINICAS,
+  SITUACIONES_CLINICAS,
+  VALORACIONES_NUTRICIONALES,
+} from "data/condicionesClinicas";
 
 applyPlugin(jsPDF);
 
@@ -253,6 +258,40 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     y = lineaConSalto(doc, margin, y, a, contentW, pageW);
   }
   y += 4;
+
+  // Sección 2b: Situación clínica actual
+  const situacionClinica = (paciente as any).situacionClinica;
+  const tieneSituacion = situacionClinica?.situaciones?.length > 0 ||
+    situacionClinica?.valoraciones?.length > 0 ||
+    situacionClinica?.otras;
+  if (tieneSituacion) {
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(107, 0, 179);
+    doc.text("2b. Situación clínica actual", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+    if (situacionClinica.situaciones?.length > 0) {
+      const etiquetas = situacionClinica.situaciones.map((s: string) =>
+        SITUACIONES_CLINICAS.find((x) => x.clave === s)?.etiqueta || s
+      );
+      y = lineaConSalto(doc, margin, y, `Situaciones clínicas: ${etiquetas.join(", ")}`, contentW, pageW);
+    }
+    if (situacionClinica.valoraciones?.length > 0) {
+      const etiquetas = situacionClinica.valoraciones.map((v: string) =>
+        VALORACIONES_NUTRICIONALES.find((x) => x.clave === v)?.etiqueta || v
+      );
+      y = lineaConSalto(doc, margin, y, `Valoración nutricional: ${etiquetas.join(", ")}`, contentW, pageW);
+    }
+    if (situacionClinica.otras) {
+      y = lineaConSalto(doc, margin, y, `Otras: ${situacionClinica.otras}`, contentW, pageW);
+    }
+    y += 4;
+  }
+  }
 
   // Sección 3: Medicamentos
   y = verificarSalto(doc, y, pageW);

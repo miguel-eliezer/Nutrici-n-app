@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { clasificarIMC } from "utils/clasificacionIMC";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import {
@@ -364,7 +365,7 @@ const ListaAntropometria = () => {
                           ) : (
                             <MdTrendingUp className="h-3 w-3" />
                           )}
-                          {registro.clasificacionIMC}
+                          {clasificarIMC(Number(registro.imc) || 0, registro.edad).clasificacion}
                         </div>
                       </div>
 
