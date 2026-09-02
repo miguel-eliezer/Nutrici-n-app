@@ -291,7 +291,6 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     }
     y += 4;
   }
-  }
 
   // Sección 3: Medicamentos
   y = verificarSalto(doc, y, pageW);
