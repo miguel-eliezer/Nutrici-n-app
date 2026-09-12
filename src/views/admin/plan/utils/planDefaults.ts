@@ -48,25 +48,51 @@ export const nombresComida: Record<Comida, string> = {
 
 export const gruposDistribucion: GrupoDistribucion[] = [
   "cereales",
-  "verdurasColor",
   "verdurasHoja",
+  "verdurasColor",
   "frutas",
-  "carnes",
+  "carnesAG",
+  "carnesBG",
   "lacteos",
-  "aceites",
   "lipidos",
+  "aceites",
 ];
 
 export const nombresGrupoDistribucion: Record<GrupoDistribucion, string> = {
   cereales: "Cereales",
+  verdurasHoja: "Verduras de hoja verde",
   verdurasColor: "Verduras de color",
-  verdurasHoja: "Verduras de hoja",
   frutas: "Frutas",
-  carnes: "Carnes",
+  carnesAG: "Carnes, pescados o mariscos AG",
+  carnesBG: "Carnes, pescados o mariscos BG",
   lacteos: "Leche y derivados",
-  aceites: "Aceites",
   lipidos: "Alimentos ricos en lípidos",
+  aceites: "Aceites",
 };
+
+export const gruposConGrasa: GrupoDistribucion[] = ["lacteos"];
+
+export function parseValorDistribucion(
+  valor: number | string | undefined
+): { cantidad: string; tag: "" | "AG" | "BG" } {
+  if (valor === undefined || valor === null || valor === "") {
+    return { cantidad: "", tag: "" };
+  }
+  const s = String(valor).trim();
+  const m = s.match(/^([\d]+(?:[.,]\d+)?)\s*(AG|BG)?$/i);
+  if (!m) return { cantidad: s, tag: "" };
+  return {
+    cantidad: m[1].replace(",", "."),
+    tag: (m[2] || "").toUpperCase() as "" | "AG" | "BG",
+  };
+}
+
+export function combinarValorDistribucion(cantidad: string, tag: string): string {
+  const n = cantidad.trim();
+  if (!n) return "";
+  const t = tag.toUpperCase();
+  return t === "AG" || t === "BG" ? `${n}${t}` : n;
+}
 
 export const porcionesPorDefecto: PorcionGrupo[] = [
   { id: "cereales", nombre: "Cereales", cantidad: 6 },
@@ -343,6 +369,18 @@ export function pagina2PorDefecto(
       ? calcularMacronutrientes(paciente, antropometria)
       : { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 };
 
+  const clasifIMC = (antropometria?.imc || 0) >= 30 ? "hipocalórico"
+    : (antropometria?.imc || 0) < 18.5 ? "hipercalórico"
+    : "normocalórico";
+
+  const pctP = macros.energia > 0 ? Math.round((macros.proteinas * 4 / macros.energia) * 100) : 25;
+  const pctC = macros.energia > 0 ? Math.round((macros.carbohidratos * 4 / macros.energia) * 100) : 50;
+  const pctL = macros.energia > 0 ? Math.round((macros.lipidos * 9 / macros.energia) * 100) : 25;
+
+  const prescripcionDefault = macros.energia > 0
+    ? `Régimen ${clasifIMC} de ${macros.energia} Kcal, con distribución de ${pctP}% proteínas, ${pctC}% carbohidratos y ${pctL}% lípidos.\n\nSe sugiere fraccionar la alimentación en 3 comidas principales y 2 meriendas, priorizar carbohidratos complejos, proteínas de alto valor biológico y grasas insaturadas (PUFA/MUFA), con volumen normal, temperatura templada y valor sápido agradable.\n\nEl ajuste será progresivo según su evolución clínica, antropométrica y bioquímica.`
+    : "";
+
   return {
     diagnosticoIntegrado:
       paciente && antropometria
@@ -361,11 +399,9 @@ export function pagina2PorDefecto(
             contextoClinico
           )
         : "",
-    odin: paciente ? generarODIN(paciente) : "",
-    metaProximaSesion:
-      paciente && antropometria
-        ? generarMetaProximaSesion(paciente, antropometria)
-        : "",
+    odin: "",
+    metaProximaSesion: "",
+    prescripcionDietetica: prescripcionDefault,
     objetivos: objetivos && objetivos.length > 0 ? objetivos : [{ titulo: "", ejemplo: "" }],
     macronutrientes: macros,
   };
@@ -413,6 +449,8 @@ export function completarPagina2SiVacio(
       odin: plan.pagina2.odin || defaults.odin,
       metaProximaSesion:
         plan.pagina2.metaProximaSesion || defaults.metaProximaSesion,
+      prescripcionDietetica:
+        plan.pagina2.prescripcionDietetica || defaults.prescripcionDietetica,
       macronutrientes: plan.pagina2.macronutrientes.energia
         ? plan.pagina2.macronutrientes
         : defaults.macronutrientes,
@@ -505,7 +543,8 @@ const idsPorGrupoDistribucion: Record<GrupoDistribucion, string[]> = {
   verdurasColor: ["verduras_color"],
   verdurasHoja: ["verduras_hoja"],
   frutas: ["frutas"],
-  carnes: ["carnes_ag", "carnes_bg"],
+  carnesAG: ["carnes_ag"],
+  carnesBG: ["carnes_bg"],
   lacteos: ["lacteos_ag", "lacteos_mg", "lacteos_bg"],
   aceites: ["aceites"],
   lipidos: ["lipidos"],
@@ -527,15 +566,16 @@ function formatearDistribucion(valor: number, sufijo?: string): string | number 
   if (valor <= 0) return "";
   if (Number.isInteger(valor) && !sufijo) return valor;
   const base = formatearFraccion(valor);
-  return sufijo ? `${base} ${sufijo}` : base;
+  return sufijo ? `${base}${sufijo}` : base;
 }
 
 export function formatearCantidadDistribucion(valor: number | string | undefined): string {
   if (valor === undefined || valor === null || valor === "") return "";
-  const num = typeof valor === "number" ? valor : parseFloat(String(valor));
+  const parsed = parseValorDistribucion(valor);
+  const num = parseFloat(parsed.cantidad);
   if (Number.isNaN(num) || num <= 0) return "";
-  if (Number.isInteger(num)) return String(num);
-  return num.toFixed(1);
+  const base = Number.isInteger(num) ? String(num) : num.toFixed(1);
+  return parsed.tag ? `${base}${parsed.tag}` : base;
 }
 
 function distribuirCantidad(
@@ -554,27 +594,49 @@ function distribuirCantidad(
     redondeados[comida] = Math.round(valores[comida] * 2) / 2;
   });
 
-  // Ajustar la diferencia por redondeo en la comida con mayor valor
-  let diferencia = Math.round((total - comidasOrden.reduce((sum, c) => sum + redondeados[c], 0)) * 2) / 2;
-  const maxComida = comidasOrden.reduce((max, c) => (redondeados[c] > redondeados[max] ? c : max));
-  while (Math.abs(diferencia) >= 0.5 && redondeados[maxComida] + diferencia >= 0) {
-    const delta = diferencia > 0 ? 0.5 : -0.5;
-    redondeados[maxComida] += delta;
-    diferencia = Math.round((diferencia - delta) * 2) / 2;
+  let suma = comidasOrden.reduce((sum, c) => sum + redondeados[c], 0);
+  let diferencia = Math.round((total - suma) * 2) / 2;
+
+  if (diferencia !== 0) {
+    const ordenadas = [...comidasOrden].sort((a, b) => redondeados[b] - redondeados[a]);
+    let idx = 0;
+    while (Math.abs(diferencia) >= 0.5 && idx < ordenadas.length) {
+      const c = ordenadas[idx];
+      const delta = diferencia > 0 ? 0.5 : -0.5;
+      if (redondeados[c] + delta >= 0) {
+        redondeados[c] += delta;
+        diferencia = Math.round((diferencia - delta) * 2) / 2;
+      }
+      idx++;
+      if (idx >= ordenadas.length && Math.abs(diferencia) >= 0.5) idx = 0;
+    }
   }
 
   return redondeados;
 }
 
 const porcentajesDistribucion: Record<GrupoDistribucion, Record<Comida, number>> = {
-  cereales: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0.17, cena: 0.33 },
+  cereales: { desayuno: 0.20, meriendaAM: 0.10, almuerzo: 0.30, meriendaPM: 0.10, cena: 0.30 },
   verdurasColor: { desayuno: 0, meriendaAM: 0, almuerzo: 0.34, meriendaPM: 0.33, cena: 0.33 },
   verdurasHoja: { desayuno: 0.34, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0, cena: 0.33 },
-  frutas: { desayuno: 0.25, meriendaAM: 0.25, almuerzo: 0, meriendaPM: 0.25, cena: 0.25 },
-  carnes: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.50, meriendaPM: 0.17, cena: 0.17 },
-  lacteos: { desayuno: 0, meriendaAM: 0.50, almuerzo: 0, meriendaPM: 0.50, cena: 0 },
-  aceites: { desayuno: 0, meriendaAM: 0, almuerzo: 1, meriendaPM: 0, cena: 0 },
+  frutas: { desayuno: 0.33, meriendaAM: 0, almuerzo: 0, meriendaPM: 0.33, cena: 0.34 },
+  carnesAG: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0.17, cena: 0.33 },
+  carnesBG: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0.17, cena: 0.33 },
+  lacteos: { desayuno: 0.25, meriendaAM: 0.25, almuerzo: 0, meriendaPM: 0.25, cena: 0.25 },
+  aceites: { desayuno: 0.34, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0, cena: 0.33 },
   lipidos: { desayuno: 0, meriendaAM: 0, almuerzo: 0, meriendaPM: 0, cena: 1 },
+};
+
+const idsGrasa: Record<GrupoDistribucion, { ag: string; bg: string[] }> = {
+  carnesAG: { ag: "carnes_ag", bg: [] },
+  carnesBG: { ag: "", bg: ["carnes_bg"] },
+  lacteos: { ag: "lacteos_ag", bg: ["lacteos_bg", "lacteos_mg"] },
+  cereales: { ag: "", bg: [] },
+  verdurasColor: { ag: "", bg: [] },
+  verdurasHoja: { ag: "", bg: [] },
+  frutas: { ag: "", bg: [] },
+  aceites: { ag: "", bg: [] },
+  lipidos: { ag: "", bg: [] },
 };
 
 export function sugerirDistribucion(
@@ -589,13 +651,34 @@ export function sugerirDistribucion(
   };
 
   (Object.keys(porcentajesDistribucion) as GrupoDistribucion[]).forEach((grupo) => {
-    const total = encontrarCantidadPorIds(porciones, idsPorGrupoDistribucion[grupo]);
-    const distribuido = distribuirCantidad(total, porcentajesDistribucion[grupo]);
+    const tieneGrasa = idsGrasa[grupo].ag !== "";
+    if (!tieneGrasa) {
+      const total = encontrarCantidadPorIds(porciones, idsPorGrupoDistribucion[grupo]);
+      const distribuido = distribuirCantidad(total, porcentajesDistribucion[grupo]);
+      comidasOrden.forEach((comida) => {
+        const valor = distribuido[comida];
+        if (valor > 0) {
+          dist[comida][grupo] = formatearDistribucion(valor);
+        }
+      });
+      return;
+    }
+
+    const agTotal = porciones.find((p) => p.id === idsGrasa[grupo].ag)?.cantidad || 0;
+    const bgTotal = idsGrasa[grupo].bg.reduce(
+      (s, id) => s + (porciones.find((p) => p.id === id)?.cantidad || 0),
+      0
+    );
+    const totalGrupo = agTotal + bgTotal;
+    const distribuido = distribuirCantidad(totalGrupo, porcentajesDistribucion[grupo]);
+    const propAg = totalGrupo > 0 ? agTotal / totalGrupo : 0;
     comidasOrden.forEach((comida) => {
-      const valor = distribuido[comida];
-      if (valor > 0) {
-        dist[comida][grupo] = formatearDistribucion(valor);
-      }
+      const mealTotal = distribuido[comida];
+      if (mealTotal <= 0) return;
+      const agMeal = Math.round(mealTotal * propAg * 2) / 2;
+      const bgMeal = Math.round((mealTotal - agMeal) * 2) / 2;
+      const tag = agMeal > bgMeal ? "AG" : "BG";
+      dist[comida][grupo] = formatearDistribucion(mealTotal, tag);
     });
   });
 
@@ -609,7 +692,8 @@ const nombresGrupoPDF: Record<GrupoDistribucion, string> = {
   verdurasColor: "VERDURAS DE COLOR",
   verdurasHoja: "VERDURAS DE HOJA VERDE",
   frutas: "FRUTA",
-  carnes: "CARNE",
+  carnesAG: "CARNE AG",
+  carnesBG: "CARNE BG",
   lacteos: "LÁCTEOS",
   aceites: "ACEITE",
   lipidos: "ALIMENTOS RICOS EN LÍPIDOS",
@@ -664,7 +748,14 @@ const ejemplosAlimentos: Record<GrupoDistribucion, string[]> = {
     "1 taza de piña",
     "½ taza de moras",
   ],
-  carnes: [
+  carnesAG: [
+    "60gr de muslo de pollo con piel",
+    "55gr de costilla de cerdo",
+    "55gr de carne de res semi-magra",
+    "55gr de chuleta de cerdo",
+    "2 huevos",
+  ],
+  carnesBG: [
     "45gr de pechuga de pollo sin piel",
     "70gr de jamón de pavo",
     "60gr de robalo o merluza",
@@ -674,11 +765,6 @@ const ejemplosAlimentos: Record<GrupoDistribucion, string[]> = {
     "50gr de carne molida magra",
     "55gr de solomo",
     "55gr de chocozuela",
-    "60gr de muslo de pollo con piel",
-    "55gr de costilla de cerdo",
-    "55gr de carne de res semi-magra",
-    "55gr de chuleta de cerdo",
-    "2 huevos",
   ],
   lacteos: [
     "1 taza de leche descremada",
@@ -711,7 +797,8 @@ const ordenEjemploPorGrupo: GrupoDistribucion[] = [
   "cereales",
   "verdurasHoja",
   "verdurasColor",
-  "carnes",
+  "carnesAG",
+  "carnesBG",
   "aceites",
   "frutas",
   "lacteos",

@@ -87,3 +87,12 @@ export const VALORACIONES_NUTRICIONALES: ValoracionNutricionalDef[] = [
   { clave: "sospechaDesnutricion", etiqueta: "Sospecha de desnutrición" },
   { clave: "perdidasProteicas", etiqueta: "Pérdidas proteicas (renal, intestinal, cutánea)" },
 ];
+
+const ETIQUETA_POR_CLAVE: Record<string, string> = {};
+CONDICIONES_CLINICAS.forEach((c) => { ETIQUETA_POR_CLAVE[c.clave] = c.etiqueta; });
+SITUACIONES_CLINICAS.forEach((s) => { ETIQUETA_POR_CLAVE[s.clave] = s.etiqueta; });
+VALORACIONES_NUTRICIONALES.forEach((v) => { ETIQUETA_POR_CLAVE[v.clave] = v.etiqueta; });
+
+export function obtenerEtiquetasClinicas(claves: string[]): string[] {
+  return claves.map((k) => ETIQUETA_POR_CLAVE[k] || k).filter(Boolean);
+}

@@ -20,6 +20,8 @@ import {
   nombresComida,
   gruposDistribucion,
   nombresGrupoDistribucion,
+  parseValorDistribucion,
+  combinarValorDistribucion,
   sugerirDistribucion,
   sugerirEjemplosMenu,
   sugerirPorciones,
@@ -29,7 +31,7 @@ import {
   calcularMacronutrientes,
 } from "./utils/planDefaults";
 import { sugerirPuntosMejorar } from "./utils/sugerenciasPagina4";
-import { calcularComparacion } from "utils/comparacionPauta";
+import { calcularComparacion, consumoPorGrupos, ETIQUETA_CORTA } from "utils/comparacionPauta";
 import { generarPlanNutricional } from "utils/generarPlanNutricional";
 import {
   MdArrowBack,
@@ -246,6 +248,7 @@ const PlanNutricional = () => {
         diagnosticoIntegrado: pagina2Nuevo.diagnosticoIntegrado,
         odin: pagina2Nuevo.odin,
         metaProximaSesion: pagina2Nuevo.metaProximaSesion,
+        prescripcionDietetica: pagina2Nuevo.prescripcionDietetica,
         objetivos: [],
         macronutrientes: pagina2Nuevo.macronutrientes,
       };
@@ -521,7 +524,7 @@ const PlanNutricional = () => {
   };
 
   const actualizarPagina2Campo = (
-    campo: "diagnosticoIntegrado" | "odin" | "metaProximaSesion",
+    campo: "diagnosticoIntegrado" | "odin" | "metaProximaSesion" | "prescripcionDietetica",
     valor: string
   ) => {
     setPlan((prev) => {
@@ -590,8 +593,13 @@ const PlanNutricional = () => {
       if (limpio === "") {
         delete comidaMap[grupo];
       } else {
-        const num = parseFloat(limpio);
-        comidaMap[grupo] = Number.isNaN(num) ? limpio : num;
+        const parsed = parseValorDistribucion(limpio);
+        if (parsed.tag) {
+          comidaMap[grupo] = combinarValorDistribucion(parsed.cantidad, parsed.tag);
+        } else {
+          const num = parseFloat(parsed.cantidad);
+          comidaMap[grupo] = Number.isNaN(num) ? limpio : num;
+        }
       }
       distribucion[comida] = comidaMap;
       return { ...prev, distribucion };
@@ -904,6 +912,45 @@ const PlanNutricional = () => {
             </Card>
           )}
 
+          {/* Alimentación actual */}
+          {!esPrimeraCreacion.current && (() => {
+            const recordatorio = anamnesis?.recordatorio24h;
+            if (!recordatorio || !Array.isArray(recordatorio) || recordatorio.length === 0) return null;
+            const consumo = consumoPorGrupos(recordatorio);
+            const gruposPlaneacion = [
+              { key: "cereales", label: "Cereales" },
+              { key: "verduras", label: "Verduras" },
+              { key: "frutas", label: "Frutas" },
+              { key: "lacteos", label: "Lácteos" },
+              { key: "proteinas_animales", label: "Carnes, pescados y huevos" },
+              { key: "proteinas_vegetales", label: "Legumbres" },
+              { key: "grasas", label: "Grasas y aceites" },
+              { key: "azucares", label: "Azúcares" },
+            ];
+            const hayDatos = gruposPlaneacion.some((g) => (consumo[g.key] || 0) > 0);
+            if (!hayDatos) return null;
+            return (
+              <Card extra="p-6">
+                <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
+                  <MdRestaurantMenu className="text-brand-500" /> Alimentación actual
+                </h4>
+                <div className="space-y-3">
+                  {gruposPlaneacion.map((g) => {
+                    const cant = Math.round((consumo[g.key] || 0) * 2) / 2;
+                    return (
+                      <div key={g.key} className="flex justify-between border-b border-gray-100 pb-2">
+                        <span className="text-sm text-gray-500">{g.label}</span>
+                        <span className="text-sm font-bold text-navy-700">
+                          {cant > 0 ? `${cant} porciones/día` : "No reportado"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            );
+          })()}
+
         </div>
 
         {/* Right column */}
@@ -994,78 +1041,69 @@ const PlanNutricional = () => {
             <MdAssignment className="text-brand-500" /> Prescripción dietética
           </h3>
           {modoEdicion && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={agregarObjetivo}
-                className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
-              >
-                <MdAdd className="h-4 w-4" /> Agregar prescripción
-              </button>
-              <button
-                onClick={aplicarSugerenciaObjetivos}
-                className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
-              >
-                <MdLightbulb className="h-4 w-4" /> Sugerir prescripción
-              </button>
-            </div>
+            <button
+              onClick={() => {
+                const macros = plan.pagina2.macronutrientes;
+                const energia = macros.energia || 0;
+                const imc = plan.datosAntropometricos.imc || 0;
+                const regimen = imc >= 30 ? "hipocalórico" : imc < 18.5 ? "hipercalórico" : "normocalórico";
+                const proteinas = macros.proteinas || 0;
+                const lipidos = macros.lipidos || 0;
+                const carbohidratos = macros.carbohidratos || 0;
+                const esHiperproteico = proteinas > 100;
+                const esHiperlipidico = lipidos > 80;
+                const base = `Régimen ${regimen}${esHiperproteico ? ", hiperproteico" : ""}${esHiperlipidico ? ", normolipídico" : ""}`;
+                const opciones = [
+                  `${base}, normoglucídico con selección de carbohidratos complejos, normolipídico con selección de ácidos grasos mono y poliinsaturados (PUFA y MUFA), normohídrico, volumen normal, horario fraccionado 3 comidas principales 2 meriendas, temperatura templada, valor sápido agradable.`,
+                  `${base}, normoglucídico con predominio de carbohidratos de bajo índice glucémico, normolipídico con énfasis en grasas insaturadas (PUFA/MUFA), alto en fibra soluble, normohídrico, horario fraccionado 5 tiempos de comida, temperatura templada, consistencia variada.`,
+                  `${base}, alto en proteínas de alto valor biológico, bajo en grasas saturadas, con selección de carbohidratos complejos ricos en fibra, fraccionado en 3 comidas principales y 2 meriendas, volumen moderado, temperatura templada, preparaciones al horno, vapor o plancha.`,
+                  `${base}, con énfasis en proteínas magras y grasas saludables (omega-3, PUFA/MUFA), carbohidratos complejos con bajo índice glucémico, alto contenido de fibra dietaria, horario fraccionado 3 comidas principales y 2 colaciones, volumen normal, valor sápido agradable.`,
+                  `${base}, normoglucídico, normolipídico con restricción de grasas saturadas y trans, alto en fibra soluble e insoluble, normohídrico, horario fraccionado en 6 tomas, volumen controlado, preparaciones al vapor, horno o plancha, temperatura templada.`,
+                  `${base}, con predominio de proteínas magras (aves, pescado, legumbres), carbohidratos complejos de digestión lenta, grasas insaturadas de origen vegetal y marino, horario fraccionado 3 comidas y 2 meriendas, volumen según tolerancia, valor sápido agradable.`,
+                  `${base}, alto en fibra dietaria (30g/día), con selección de carbohidratos integrales, proteínas de alto valor biológico, grasas mono y poliinsaturadas, normohídrico, horario fraccionado 5 tiempos, temperatura y consistencia variada.`,
+                  `${base}, con restricción de sodio, alto en potasio mediante frutas y verduras frescas, proteínas magras, carbohidratos complejos, grasas saludables (PUFA/MUFA), horario fraccionado, volumen normal, valor sápido agradable.`,
+                  `${base}, normoglucídico con énfasis en carbohidratos de bajo índice glucémico, rico en fibra, proteínas de alto valor biológico, grasas poliinsaturadas (omega-3), normohídrico, 3 comidas principales y 2 colaciones, preparaciones simples.`,
+                  `${base}, con selección de alimentos integrales y mínimamente procesados, proteínas magras, aceites vegetales prensados en frío, alto en antioxidantes, horario fraccionado, volumen moderado, temperatura templada.`,
+                  `${base}, normolipídico con restricción de grasas saturadas, alto en fibra soluble (avena, legumbres), proteínas magras, carbohidratos complejos, normohídrico, fraccionado en 5 tomas, preparaciones al horno o vapor.`,
+                  `${base}, con énfasis en omega-3 (pescado azul, chía, linaza), bajo en grasas saturadas, carbohidratos complejos de bajo IG, proteínas de alto valor biológico, horario fraccionado, volumen normal, valor sápido agradable.`,
+                  `${base}, alto en proteínas para preservación de masa magra, carbohidratos complejos para energía sostenida, grasas monoinsaturadas (aceite de oliva), normohídrico, fraccionado 6 tomas, temperatura variada.`,
+                  `${base}, normoglucídico con predominio de vegetales, legumbres y cereales integrales, proteínas vegetales complementadas, grasas saludables, alto en fibra, horario fraccionado, volumen alto, valor sápido agradable.`,
+                  `${base}, con restricción de azúcares libres, carbohidratos complejos con bajo IG, proteínas magras, grasas insaturadas, alto en micronutrientes mediante frutas y verduras de temporada, fraccionado 5 tiempos, preparaciones ligeras.`,
+                  `${base}, normolipídico con selección de cortes magros, grasas vegetales (aguacate, frutos secos, aceite de oliva), carbohidratos integrales, normohídrico, horario fraccionado, volumen según necesidades energéticas.`,
+                  `${base}, con predominio de alimentos naturales y frescos, bajo en ultraprocesados, proteínas de calidad, fibra dietaria elevada, grasas saludables (PUFA/MUFA), normohídrico, fraccionado 5 tomas, temperatura templada.`,
+                  `${base}, alto en calcio y vitamina D para salud ósea, proteínas magras, carbohidratos complejos, grasas poliinsaturadas, normohídrico, horario fraccionado 3 comidas y 2 meriendas, preparaciones variadas.`,
+                  `${base}, con énfasis en antiinflamatorios naturales (cúrcuma, jengibre, frutos rojos), proteínas magras, grasas omega-3, carbohidratos de bajo IG, alto en fibra, fraccionado 5 tiempos, valor sápido agradable.`,
+                  `${base}, normoglucídico, normolipídico, alto en proteínas de digestión rápida y lenta combinadas, fibra soluble e insoluble, grasas mono y poliinsaturadas, horario fraccionado 6 tomas, volumen controlado.`,
+                ];
+                const idx = typeof (window as any).__prescIdx === "number" ? (window as any).__prescIdx + 1 : 0;
+                (window as any).__prescIdx = idx % opciones.length;
+                actualizarPagina2Campo("prescripcionDietetica", opciones[idx % opciones.length]);
+              }}
+              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+            >
+              <MdLightbulb className="h-4 w-4" /> Sugerir prescripción
+            </button>
           )}
         </div>
-        <div className="space-y-4">
-          {plan.pagina2.objetivos.map((obj, index) => (
-            <div
-              key={index}
-              className="rounded-xl border border-gray-200 p-4"
-            >
-              {modoEdicion ? (
-                <>
-                  <div className="mb-2 flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-navy-700">
-                      Prescripción {index + 1}
-                    </h4>
-                    <button
-                      onClick={() => eliminarObjetivo(index)}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50"
-                    >
-                      <MdDelete className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <textarea
-                    value={obj.titulo}
-                    onChange={(e) =>
-                      actualizarObjetivo(index, "titulo", e.target.value)
-                    }
-                    rows={2}
-                    placeholder="Título de la prescripción"
-                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500"
-                  />
-                  <textarea
-                    value={obj.ejemplo}
-                    onChange={(e) =>
-                      actualizarObjetivo(index, "ejemplo", e.target.value)
-                    }
-                    rows={3}
-                    placeholder="Descripción. Puedes usar viñetas al inicio de cada línea (• o -) para mostrar subpuntos."
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                  />
-                </>
-              ) : (
-                <>
-                  <h4 className="text-sm font-bold text-navy-700">
-                    {index + 1}. {obj.titulo || "—"}
-                  </h4>
-                  {obj.ejemplo && (
-                    <p className="mt-1 whitespace-pre-line text-sm text-gray-600 leading-relaxed">
-                      {obj.ejemplo}
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          ))}
-        </div>
+        {modoEdicion ? (
+          <textarea
+            value={plan.pagina2.prescripcionDietetica}
+            onChange={(e) =>
+              actualizarPagina2Campo("prescripcionDietetica", e.target.value)
+            }
+            rows={8}
+            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+          />
+        ) : (
+          <div className="rounded-xl border border-gray-200 p-4">
+            <p className="text-sm text-navy-700 leading-relaxed whitespace-pre-line">
+              {plan.pagina2.prescripcionDietetica || "—"}
+            </p>
+          </div>
+        )}
       </Card>
 
-      {/* Porciones por grupo */}
+      {/* Porciones por grupo - deshabilitado, no se utiliza en formulario
       <Card extra="p-6">
         <div className="mb-4 flex items-center justify-between">
           <h4 className="flex items-center gap-2 text-lg font-bold text-navy-700">
@@ -1097,6 +1135,7 @@ const PlanNutricional = () => {
           )}
         </div>
       </Card>
+      */}
 
       {/* Distribución por tiempo de comida */}
       <Card extra="p-6">
@@ -1114,10 +1153,10 @@ const PlanNutricional = () => {
           )}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[920px] text-sm">
             <thead>
               <tr className="bg-brand-500 text-white text-xs uppercase tracking-wide">
-                <th className="px-3 py-2.5 text-left font-bold">Grupo</th>
+                <th className="px-3 py-2.5 text-left font-bold w-56">Grupo</th>
                 {comidasOrden.map((comida) => (
                   <th key={comida} className="px-3 py-2.5 text-center font-bold">
                     {nombresComida[comida]}
@@ -1128,39 +1167,64 @@ const PlanNutricional = () => {
             <tbody>
               {gruposDistribucion.map((grupo) => (
                 <tr key={grupo} className="border-b border-gray-100">
-                  <td className="px-3 py-2.5 font-semibold text-navy-700 text-sm">
+                  <td className="px-3 py-2.5 font-semibold text-navy-700 text-sm leading-snug w-56">
                     {nombresGrupoDistribucion[grupo]}
                   </td>
-                  {comidasOrden.map((comida) => (
-                    <td key={`${grupo}-${comida}`} className="px-2 py-1 text-center">
+                  {comidasOrden.map((comida) => {
+                    const parsed = parseValorDistribucion(plan.distribucion[comida]?.[grupo]);
+                    const defaultTag = grupo === "carnesAG" ? "AG" : grupo === "carnesBG" ? "BG" : "";
+                    const effectiveTag = parsed.tag || defaultTag;
+                    return (
+                    <td key={`${grupo}-${comida}`} className="px-2 py-2 text-center">
                       {modoEdicion ? (
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          value={plan.distribucion[comida]?.[grupo] ?? ""}
-                          onChange={(e) =>
-                            actualizarDistribucion(comida, grupo, e.target.value)
-                          }
-                          placeholder={
-                            grupo === "aceites"
-                              ? "Ej: 0.5"
-                              : "Ej: 1"
-                          }
-                          className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center outline-none focus:border-brand-500"
-                        />
+                          <div className="mx-auto flex h-9 w-[118px] items-center gap-1">
+                            <input
+                              type="number"
+                              step="0.5"
+                              min="0"
+                              value={parsed.cantidad}
+                              onChange={(e) =>
+                                actualizarDistribucion(
+                                  comida,
+                                  grupo,
+                                  combinarValorDistribucion(e.target.value, effectiveTag)
+                                )
+                              }
+                              placeholder="0"
+                              className="h-9 w-16 rounded-lg border border-gray-200 bg-white px-1 text-center outline-none focus:border-brand-500"
+                            />
+                            <select
+                              value={effectiveTag}
+                              onChange={(e) =>
+                                actualizarDistribucion(
+                                  comida,
+                                  grupo,
+                                  combinarValorDistribucion(parsed.cantidad, e.target.value)
+                                )
+                              }
+                              className="h-9 w-[46px] rounded-lg border border-gray-200 bg-white px-0 text-center text-xs outline-none focus:border-brand-500"
+                            >
+                              <option value="">—</option>
+                              <option value="BG">BG</option>
+                              <option value="AG">AG</option>
+                            </select>
+                          </div>
                       ) : (
                         <span className="font-semibold text-navy-700">
                           {formatearCantidadDistribucion(plan.distribucion[comida]?.[grupo]) || "—"}
                         </span>
                       )}
                     </td>
-                  ))}
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p className="mt-3 text-xs text-gray-500">
+          BG: Bajo en grasa · AG: Alto en grasa. Si no aplica, deja el selector en —.
+        </p>
       </Card>
 
       {/* Diagnóstico nutricional */}
@@ -1203,7 +1267,7 @@ const PlanNutricional = () => {
             )}
           </div>
 
-          {/* ODIN */}
+          {/* ODIN - Deshabilitado: no se renderiza en el PDF actual
           <div>
             <p className="mb-1 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
               Datos de interés nutricional
@@ -1226,7 +1290,7 @@ const PlanNutricional = () => {
             )}
           </div>
 
-          {/* Meta próxima sesión */}
+          Meta próxima sesión - Deshabilitado: no se renderiza en el PDF actual
           <div>
             <p className="mb-1 flex items-center gap-1 text-xs font-bold uppercase text-gray-500">
               Meta próxima sesión
@@ -1248,6 +1312,7 @@ const PlanNutricional = () => {
               </div>
             )}
           </div>
+          */}
         </div>
       </Card>
 

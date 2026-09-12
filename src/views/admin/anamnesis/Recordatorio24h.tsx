@@ -375,7 +375,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                 key={`${item.id}-food`}
                 onInput={(e) => {
                   const val = (e.target as HTMLInputElement).value.trim();
-                  const alim = ALIMENTOS.find((a) => a.nombre.toLowerCase() === val.toLowerCase());
+                  const alim = buscarAlimento(val);
                   if (alim) {
                     const especial = equivalenciaPorAlimento(alim.id);
                     const grupoMedidas = medidasParaGrupo(alim.grupo);

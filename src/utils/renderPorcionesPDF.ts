@@ -383,16 +383,8 @@ function crearComposicionColoreada(
 ) {
   const span = document.createElement("span");
   span.className = "t s3g";
-  span.setAttribute("style", `position:absolute;left:${left}px;bottom:${bottom}px;font-size:${FONT_SIZE}px;max-width:2100px;white-space:pre-wrap;word-wrap:break-word;letter-spacing:-0.24px;`);
-
-  const partes = texto.split(" + ");
-  const htmlPartes = partes.map((parte, i) => {
-    const color = colorGrupo(parte);
-    const prefix = i > 0 ? " + " : "";
-    return `${prefix}<span style="color:${color}">${parte}</span>`;
-  });
-
-  span.innerHTML = htmlPartes.join("");
+  span.setAttribute("style", `position:absolute;left:${left}px;bottom:${bottom}px;font-size:${FONT_SIZE}px;max-width:2100px;white-space:pre-wrap;word-wrap:break-word;letter-spacing:-0.24px;color:#111;font-weight:bold;`);
+  span.textContent = texto;
   container.appendChild(span);
 }
 

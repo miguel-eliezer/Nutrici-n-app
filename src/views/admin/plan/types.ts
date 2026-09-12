@@ -36,7 +36,8 @@ export type GrupoDistribucion =
   | "verdurasColor"
   | "verdurasHoja"
   | "frutas"
-  | "carnes"
+  | "carnesAG"
+  | "carnesBG"
   | "lacteos"
   | "aceites"
   | "lipidos";
@@ -56,6 +57,7 @@ export interface Pagina2Plan {
   diagnosticoIntegrado: string;
   odin: string;
   metaProximaSesion: string;
+  prescripcionDietetica: string;
   objetivos: ObjetivoPlan[];
   macronutrientes: {
     energia: number;
