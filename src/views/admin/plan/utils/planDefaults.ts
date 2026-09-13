@@ -6,6 +6,7 @@ import {
   EjemploComida,
   Pagina2Plan,
   Pagina4Plan,
+  Pagina5Plan,
   ObjetivoPlan,
 } from "../types";
 import {
@@ -28,6 +29,10 @@ import {
 export const pagina4PorDefecto = (): Pagina4Plan => ({
   puntos: [{ titulo: "", descripcion: "" }],
   variabilidad: "",
+});
+
+export const pagina5PorDefecto = (): Pagina5Plan => ({
+  objetivos: [{ titulo: "", descripcion: "" }],
 });
 
 export const comidasOrden: Comida[] = [
@@ -485,6 +490,7 @@ export function crearPlanVacio(
     resumenPagina3: lineasResumenPagina3PorDefecto,
     pagina2: pagina2PorDefecto({ nombre, edad, sexo }, { peso: 0, talla: 0, imc: 0, cintura: 0 }),
     pagina4: pagina4PorDefecto(),
+    pagina5: pagina5PorDefecto(),
     porciones: porcionesPorDefecto.map((p) => ({ ...p })),
     distribucion: comidasOrden.reduce((acc, comida) => {
       acc[comida] = {};

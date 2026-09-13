@@ -80,6 +80,15 @@ export interface Pagina4Plan {
   variabilidad: string;
 }
 
+export interface ObjetivoPagina {
+  titulo: string;
+  descripcion: string;
+}
+
+export interface Pagina5Plan {
+  objetivos: ObjetivoPagina[];
+}
+
 export interface PlanNutricionalData {
   id: string;
   pacienteId: string;
@@ -91,6 +100,7 @@ export interface PlanNutricionalData {
   resumenPagina3: string[];
   pagina2: Pagina2Plan;
   pagina4: Pagina4Plan;
+  pagina5: Pagina5Plan;
 
   porciones: PorcionGrupo[];
   distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>;

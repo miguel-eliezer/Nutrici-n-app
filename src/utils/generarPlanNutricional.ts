@@ -1742,6 +1742,48 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any): HTMLElem
   return page;
 }
 
+function agregarEncabezadoPlan(container: Element | ParentNode) {
+  const PAGE_W = 909;
+
+  // Cover original header area
+  const coverHeader = document.createElement("div");
+  coverHeader.style.position = "absolute";
+  coverHeader.style.left = "0";
+  coverHeader.style.top = "0";
+  coverHeader.style.width = `${PAGE_W}px`;
+  coverHeader.style.height = "150px";
+  coverHeader.style.backgroundColor = "#fff";
+  coverHeader.style.zIndex = "10";
+  container.appendChild(coverHeader);
+
+  // Purple gradient bar
+  const headerBar = document.createElement("div");
+  headerBar.style.position = "absolute";
+  headerBar.style.left = "0";
+  headerBar.style.top = "0";
+  headerBar.style.width = `${PAGE_W}px`;
+  headerBar.style.height = "145px";
+  headerBar.style.background = "linear-gradient(to right, #b090c8 0%, #c8b0dc 15%, #ddd0ea 30%, #eee8f2 50%, #f8f4fa 70%, #ffffff 100%)";
+  headerBar.style.zIndex = "11";
+  container.appendChild(headerBar);
+
+  // Title "Plan de alimentación"
+  const tituloPlan = document.createElement("div");
+  tituloPlan.style.position = "absolute";
+  tituloPlan.style.left = "0";
+  tituloPlan.style.top = "55px";
+  tituloPlan.style.width = `${PAGE_W}px`;
+  tituloPlan.style.textAlign = "center";
+  tituloPlan.style.fontSize = "52px";
+  tituloPlan.style.fontFamily = 'Lora-Regular_1hl, serif';
+  tituloPlan.style.fontStyle = "italic";
+  tituloPlan.style.color = "#1A1A1A";
+  tituloPlan.style.letterSpacing = "1px";
+  tituloPlan.style.zIndex = "12";
+  tituloPlan.textContent = "Plan de alimentación";
+  container.appendChild(tituloPlan);
+}
+
 function reemplazarPagina3ConBloqueLimpio(
   page: HTMLElement,
   planData: { pagina2?: { diagnosticoIntegrado?: string } },
@@ -1751,6 +1793,8 @@ function reemplazarPagina3ConBloqueLimpio(
 ) {
   const container = page.querySelector(".text-container");
   if (!container) return;
+
+  agregarEncabezadoPlan(container);
 
   // Remover del DOM los spans del resumen largo para que no se vuelva
   // a rellenar en `aplicarTextoAClave` ni en los reemplazos numéricos.
@@ -1808,19 +1852,11 @@ function reemplazarPagina3ConBloqueLimpio(
   const labelSexo = esFem ? "femenina" : "masculina";
   const edadVal = paciente?.edad || "";
 
-  const textoEstado = [
-    `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm, presentando un IMC de ${imcFmt} kg/m²,`,
-    `correspondiente a ${clasifFmt}. Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa, lo que`,
-    `evidencia un exceso importante de tejido adiposo.`,
-    ``,
-    `La evaluación de la composición corporal estima una masa magra de ${masaMagra.toFixed(2)} kg con un FFMI de ${ffmFmt}. La circunferencia de`,
-    `cintura es de ${cinturaFmt} cm, lo que evidencia adiposidad central y representa un factor adicional de riesgo cardiometabólico.`,
-    ``,
-    `Meta antropométrica: Preservar la masa magra y las reservas musculares actuales, favoreciendo el mantenimiento de`,
-    `su funcionalidad, mientras se busca una reducción progresiva y controlada del exceso de masa grasa (${grasaFmt}% a ${grasaObj}%) y de`,
-    `la adiposidad central, evitando restricciones energéticas agresivas que puedan comprometer la masa muscular o ser`,
-    `desfavorables para su salud ósea.`,
-  ].join("\n");
+  const parrafos = [
+    `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm, presentando un IMC de ${imcFmt} kg/m², correspondiente a ${clasifFmt}. Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa, lo que evidencia un exceso importante de tejido adiposo.`,
+    `La evaluación de la composición corporal estima una masa magra de ${masaMagra.toFixed(2)} kg con un FFMI de ${ffmFmt}. La circunferencia de cintura es de ${cinturaFmt} cm, lo que evidencia adiposidad central y representa un factor adicional de riesgo cardiometabólico.`,
+  ];
+  const textoMeta = `Preservar la masa magra y las reservas musculares actuales, favoreciendo el mantenimiento de su funcionalidad, mientras se busca una reducción progresiva y controlada del exceso de masa grasa (${grasaFmt}% a ${grasaObj}%) y de la adiposidad central, evitando restricciones energéticas agresivas que puedan comprometer la masa muscular o ser desfavorables para su salud ósea.`;
 
   // Cover div to hide template elements that overlap with the narrative
   const coverNarr = document.createElement("div");
@@ -1828,7 +1864,7 @@ function reemplazarPagina3ConBloqueLimpio(
   coverNarr.style.left = "300px";
   coverNarr.style.top = "260px";
   coverNarr.style.width = "610px";
-  coverNarr.style.height = "460px";
+  coverNarr.style.height = "480px";
   coverNarr.style.backgroundColor = "#fff";
   coverNarr.style.zIndex = "2";
   container.appendChild(coverNarr);
@@ -1838,17 +1874,33 @@ function reemplazarPagina3ConBloqueLimpio(
   narrDiv.style.left = "355px";
   narrDiv.style.top = "260px";
   narrDiv.style.width = "530px";
-  narrDiv.style.maxHeight = "440px";
   narrDiv.style.zIndex = "3";
-  narrDiv.style.fontSize = "14px";
+  narrDiv.style.fontSize = "16px";
   narrDiv.style.fontFamily = 'Lora-Regular_1hl, serif';
   narrDiv.style.color = "#333";
-  narrDiv.style.lineHeight = "1.5";
+  narrDiv.style.lineHeight = "1.55";
   narrDiv.style.textAlign = "justify";
   narrDiv.style.whiteSpace = "normal";
   narrDiv.style.wordWrap = "break-word";
-  narrDiv.style.overflow = "hidden";
-  narrDiv.textContent = textoEstado;
+
+  parrafos.forEach((txt) => {
+    const p = document.createElement("div");
+    p.style.marginBottom = "14px";
+    p.textContent = txt;
+    narrDiv.appendChild(p);
+  });
+
+  const metaDiv = document.createElement("div");
+  const metaLabel = document.createElement("span");
+  metaLabel.style.fontWeight = "bold";
+  metaLabel.style.color = "#111";
+  metaLabel.textContent = "Meta antropométrica: ";
+  metaDiv.appendChild(metaLabel);
+  const metaContent = document.createElement("span");
+  metaContent.textContent = textoMeta;
+  metaDiv.appendChild(metaContent);
+  narrDiv.appendChild(metaDiv);
+
   container.appendChild(narrDiv);
 }
 
@@ -2074,6 +2126,147 @@ function reemplazarPagina4ConBloqueLimpio(
     coverBottom.style.zIndex = "2";
     container.appendChild(coverBottom);
   }
+
+  agregarEncabezadoPlan(container);
+}
+
+function crearPaginaObjetivos(objetivos: { titulo: string; descripcion: string }[]): HTMLElement | null {
+  const objs = objetivos.filter((o) => (o.titulo || "").trim() === "" ? false : true);
+  if (objs.length === 0) return null;
+
+  const PAGE_W = 909;
+  const PAGE_H = 1286;
+  const VERDE = "#275D61";
+
+  const page = document.createElement("section");
+  page.className = "page";
+  page.setAttribute("style", `width: ${PAGE_W}px; height: ${PAGE_H}px;`);
+
+  const container = document.createElement("div");
+  container.className = "text-container";
+  page.appendChild(container);
+
+  const cover = document.createElement("div");
+  cover.style.position = "absolute";
+  cover.style.left = "0";
+  cover.style.top = "0";
+  cover.style.width = `${PAGE_W}px`;
+  cover.style.height = `${PAGE_H}px`;
+  cover.style.backgroundColor = "#fff";
+  cover.style.zIndex = "2";
+  container.appendChild(cover);
+
+  const content = document.createElement("div");
+  content.style.position = "absolute";
+  content.style.left = "0";
+  content.style.top = "0";
+  content.style.width = `${PAGE_W}px`;
+  content.style.height = `${PAGE_H}px`;
+  content.style.zIndex = "3";
+  container.appendChild(content);
+
+  // Header gradient bar
+  const headerBar = document.createElement("div");
+  headerBar.style.position = "absolute";
+  headerBar.style.left = "0";
+  headerBar.style.top = "0";
+  headerBar.style.width = `${PAGE_W}px`;
+  headerBar.style.height = "145px";
+  headerBar.style.background = "linear-gradient(to right, #b090c8 0%, #c8b0dc 15%, #ddd0ea 30%, #eee8f2 50%, #f8f4fa 70%, #ffffff 100%)";
+  headerBar.style.zIndex = "4";
+  content.appendChild(headerBar);
+
+  // Title "Plan de alimentación"
+  const tituloPlan = document.createElement("div");
+  tituloPlan.style.position = "absolute";
+  tituloPlan.style.left = "0";
+  tituloPlan.style.top = "55px";
+  tituloPlan.style.width = `${PAGE_W}px`;
+  tituloPlan.style.textAlign = "center";
+  tituloPlan.style.fontSize = "52px";
+  tituloPlan.style.fontFamily = 'Lora-Regular_1hl, serif';
+  tituloPlan.style.fontStyle = "italic";
+  tituloPlan.style.color = "#1A1A1A";
+  tituloPlan.style.letterSpacing = "1px";
+  tituloPlan.style.zIndex = "5";
+  tituloPlan.textContent = "Plan de alimentación";
+  content.appendChild(tituloPlan);
+
+  // "Objetivos" section title
+  const titObj = document.createElement("div");
+  titObj.style.position = "absolute";
+  titObj.style.left = "55px";
+  titObj.style.top = "160px";
+  titObj.style.zIndex = "5";
+  const titObjText = document.createElement("h2");
+  titObjText.style.fontSize = "44px";
+  titObjText.style.fontFamily = "Lora-Bold_1hq, serif";
+  titObjText.style.color = VERDE;
+  titObjText.style.margin = "0 0 4px 0";
+  titObjText.textContent = "Objetivos";
+  titObj.appendChild(titObjText);
+  const titLine = document.createElement("div");
+  titLine.style.width = "80px";
+  titLine.style.height = "3px";
+  titLine.style.backgroundColor = VERDE;
+  titLine.style.borderRadius = "2px";
+  titObj.appendChild(titLine);
+  content.appendChild(titObj);
+
+  // Objetivos list
+  const listWrapper = document.createElement("div");
+  listWrapper.style.position = "absolute";
+  listWrapper.style.left = "55px";
+  listWrapper.style.top = "240px";
+  listWrapper.style.width = "800px";
+  listWrapper.style.maxHeight = "1000px";
+  listWrapper.style.overflow = "hidden";
+  listWrapper.style.zIndex = "5";
+  content.appendChild(listWrapper);
+
+  objs.forEach((obj, i) => {
+    const row = document.createElement("div");
+    row.style.marginBottom = "18px";
+    row.style.overflowWrap = "break-word";
+    row.style.wordWrap = "break-word";
+    row.style.whiteSpace = "normal";
+
+    const titLine = document.createElement("div");
+    titLine.style.marginBottom = obj.descripcion ? "3px" : "0";
+
+    const num = document.createElement("span");
+    num.style.fontSize = "21px";
+    num.style.fontFamily = 'Georgia, "Times New Roman", serif';
+    num.style.fontWeight = "bold";
+    num.style.color = "#111";
+    num.textContent = `${i + 1}. `;
+
+    const tit = document.createElement("span");
+    tit.style.fontSize = "21px";
+    tit.style.fontFamily = 'Georgia, "Times New Roman", serif';
+    tit.style.fontWeight = "bold";
+    tit.style.color = "#111";
+    tit.textContent = obj.titulo;
+
+    titLine.appendChild(num);
+    titLine.appendChild(tit);
+    row.appendChild(titLine);
+
+    if (obj.descripcion && obj.descripcion.trim()) {
+      const desc = document.createElement("div");
+        desc.style.fontSize = "19px";
+      desc.style.fontFamily = "Lora-Regular_1hp, serif";
+        desc.style.fontStyle = "normal";
+        desc.style.color = "#111";
+      desc.style.lineHeight = "1.45";
+      desc.textContent = obj.descripcion;
+      row.appendChild(desc);
+    }
+
+    listWrapper.appendChild(row);
+  });
+
+  return page;
 }
 
 const MAX_CANVAS_DIM = 14000; // margen seguro bajo el límite típico de 16384
@@ -2225,6 +2418,20 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   planData.pagina4 = pagina4Data;
 
   if (allPages[1]) reemplazarPaginaDatosPaciente(allPages[1], paciente, anamnesisReciente, planData);
+
+  // ── Insertar página de objetivos antes de estado nutricional
+  const pagina5Data = planData.pagina5;
+  const objetivosFiltrados = (pagina5Data?.objetivos || []).filter(
+    (o) => (o.titulo || "").trim() !== ""
+  );
+  if (objetivosFiltrados.length > 0) {
+    const paginaObjetivos = crearPaginaObjetivos(objetivosFiltrados);
+    if (paginaObjetivos) {
+      const idx2 = pagesList.indexOf(allPages[2]);
+      pagesList.splice(idx2, 0, paginaObjetivos);
+    }
+  }
+
   if (allPages[2]) reemplazarPagina3ConBloqueLimpio(allPages[2], { pagina2: pagina2Data }, r, (paciente.sexo || "").toLowerCase() === "femenino", paciente);
   let paginasExtraCount = 0;
   if (allPages[3]) {

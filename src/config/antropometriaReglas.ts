@@ -123,12 +123,16 @@ export const esAdultoMayor = (edad: number): boolean => {
   return edad >= UMBRAL_ADULTO_MAYOR;
 };
 
-export const calcularRangoPesoIdeal = (tallaCm: number) => {
+export const calcularRangoPesoIdeal = (tallaCm: number, edad?: number) => {
   const tallaM = tallaCm / 100;
+  const esMayor = edad !== undefined && edad >= 60;
+  const imcMin = esMayor ? 22 : 18.5;
+  const imcMax = esMayor ? 27 : 24.9;
+  const imcPromedio = esMayor ? 24.5 : 21.7;
   return {
-    min: 18.5 * tallaM * tallaM,
-    max: 24.9 * tallaM * tallaM,
-    promedio: 21.7 * tallaM * tallaM,
+    min: imcMin * tallaM * tallaM,
+    max: imcMax * tallaM * tallaM,
+    promedio: imcPromedio * tallaM * tallaM,
   };
 };
 

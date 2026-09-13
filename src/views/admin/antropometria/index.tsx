@@ -367,11 +367,11 @@ const Antropometria = () => {
           if (rangoPed) {
             r = { min: rangoPed.min, max: rangoPed.max, promedio: rangoPed.promedio };
           } else {
-            r = calcularRangoPesoIdeal(talla);
+            r = calcularRangoPesoIdeal(talla, edadNum);
           }
         } else {
-          // Adulto: IMC 18.5 - 24.9
-          r = calcularRangoPesoIdeal(talla);
+          // Adulto: usar rangos según edad
+          r = calcularRangoPesoIdeal(talla, edadNum);
         }
         setResultados((prev) => ({
           ...prev,

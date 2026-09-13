@@ -8,12 +8,14 @@ import {
   PlanNutricionalData,
   PorcionGrupo,
   PuntoMejorar,
+  ObjetivoPagina,
   Comida,
   GrupoDistribucion,
 } from "./types";
 import {
   crearPlanVacio,
   pagina4PorDefecto,
+  pagina5PorDefecto,
   migrarPagina2,
   completarPagina2SiVacio,
   comidasOrden,
@@ -231,6 +233,9 @@ const PlanNutricional = () => {
       };
       planCargado = migrarPagina2(planCargado, paciente, antBase);
       planCargado = completarPagina2SiVacio(planCargado, paciente, antBase, contextoClinico);
+      if (!planCargado.pagina5) {
+        planCargado.pagina5 = pagina5PorDefecto();
+      }
       setPlan(planCargado);
       setModoEdicion(false);
       esPrimeraCreacion.current = false;
@@ -563,17 +568,69 @@ const PlanNutricional = () => {
       if (!prev) return prev;
       const energia = prev.pagina2.macronutrientes.energia;
       if (!energia) return prev;
-      const calPorGram = campo === "pctLipidos" ? 9 : 4;
-      const gramos = Math.round(((energia * (valor / 100)) / calPorGram) * 10) / 10;
-      const macroCampo = campo === "pctProteinas" ? "proteinas" : campo === "pctCarbohidratos" ? "carbohidratos" : "lipidos";
+
+      const pctProteinas = prev.pagina2.macronutrientes.pctProteinas ?? 25;
+      const pctCarbohidratos = prev.pagina2.macronutrientes.pctCarbohidratos ?? 50;
+      const pctLipidos = prev.pagina2.macronutrientes.pctLipidos ?? 25;
+
+      let nuevoPctP = pctProteinas;
+      let nuevoPctC = pctCarbohidratos;
+      let nuevoPctL = pctLipidos;
+
+      if (campo === "pctProteinas") {
+        nuevoPctP = Math.min(valor, 100);
+        const resto = Math.max(0, 100 - nuevoPctP);
+        const sumaOtros = pctCarbohidratos + pctLipidos;
+        if (sumaOtros > 0) {
+          nuevoPctC = Math.round((pctCarbohidratos / sumaOtros) * resto * 10) / 10;
+          nuevoPctL = Math.round((resto - nuevoPctC) * 10) / 10;
+        } else {
+          nuevoPctC = Math.round(resto / 2 * 10) / 10;
+          nuevoPctL = Math.round((resto - nuevoPctC) * 10) / 10;
+        }
+      } else if (campo === "pctCarbohidratos") {
+        nuevoPctC = Math.min(valor, 100);
+        const resto = Math.max(0, 100 - nuevoPctC);
+        const sumaOtros = pctProteinas + pctLipidos;
+        if (sumaOtros > 0) {
+          nuevoPctP = Math.round((pctProteinas / sumaOtros) * resto * 10) / 10;
+          nuevoPctL = Math.round((resto - nuevoPctP) * 10) / 10;
+        } else {
+          nuevoPctP = Math.round(resto / 2 * 10) / 10;
+          nuevoPctL = Math.round((resto - nuevoPctP) * 10) / 10;
+        }
+      } else {
+        nuevoPctL = Math.min(valor, 100);
+        const resto = Math.max(0, 100 - nuevoPctL);
+        const sumaOtros = pctProteinas + pctCarbohidratos;
+        if (sumaOtros > 0) {
+          nuevoPctP = Math.round((pctProteinas / sumaOtros) * resto * 10) / 10;
+          nuevoPctC = Math.round((resto - nuevoPctP) * 10) / 10;
+        } else {
+          nuevoPctP = Math.round(resto / 2 * 10) / 10;
+          nuevoPctC = Math.round((resto - nuevoPctP) * 10) / 10;
+        }
+      }
+
+      nuevoPctP = Math.max(0, Math.min(100, nuevoPctP));
+      nuevoPctC = Math.max(0, Math.min(100, nuevoPctC));
+      nuevoPctL = Math.max(0, Math.min(100, nuevoPctL));
+
+      const calcMacros = (pct: number, calPorGram: number) =>
+        Math.round(((energia * (pct / 100)) / calPorGram) * 10) / 10;
+
       return {
         ...prev,
         pagina2: {
           ...prev.pagina2,
           macronutrientes: {
             ...prev.pagina2.macronutrientes,
-            [campo]: valor,
-            [macroCampo]: gramos,
+            pctProteinas: nuevoPctP,
+            pctCarbohidratos: nuevoPctC,
+            pctLipidos: nuevoPctL,
+            proteinas: calcMacros(nuevoPctP, 4),
+            carbohidratos: calcMacros(nuevoPctC, 4),
+            lipidos: calcMacros(nuevoPctL, 9),
           },
         },
       };
@@ -653,6 +710,45 @@ const PlanNutricional = () => {
         pagina4: {
           ...prev.pagina4,
           puntos: prev.pagina4.puntos.filter((_, i) => i !== index),
+        },
+      };
+    });
+  };
+
+  const actualizarObjetivoPagina5 = (
+    index: number,
+    campo: keyof ObjetivoPagina,
+    valor: string
+  ) => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const nuevos = [...prev.pagina5.objetivos];
+      nuevos[index] = { ...nuevos[index], [campo]: valor };
+      return { ...prev, pagina5: { ...prev.pagina5, objetivos: nuevos } };
+    });
+  };
+
+  const agregarObjetivoPagina5 = () => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pagina5: {
+          ...prev.pagina5,
+          objetivos: [...prev.pagina5.objetivos, { titulo: "", descripcion: "" }],
+        },
+      };
+    });
+  };
+
+  const eliminarObjetivoPagina5 = (index: number) => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pagina5: {
+          ...prev.pagina5,
+          objetivos: prev.pagina5.objetivos.filter((_, i) => i !== index),
         },
       };
     });
@@ -985,17 +1081,21 @@ const PlanNutricional = () => {
                     className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                   />
                   {m.pct && (
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={(plan.pagina2.macronutrientes as any)[m.pct] ?? ""}
-                      onChange={(e) =>
-                        actualizarPorcentajeMacro(m.pct!, parseFloat(e.target.value) || 0)
-                      }
-                      className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500"
-                      title="Porcentaje"
-                    />
+                    <div className="flex items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={(plan.pagina2.macronutrientes as any)[m.pct] ?? ""}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, "");
+                          actualizarPorcentajeMacro(m.pct!, parseInt(raw, 10) || 0);
+                        }}
+                        className="w-14 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500"
+                        title="Porcentaje"
+                      />
+                      <span className="ml-0.5 text-xs text-gray-400">%</span>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -1103,7 +1203,7 @@ const PlanNutricional = () => {
         )}
       </Card>
 
-      {/* Porciones por grupo - deshabilitado, no se utiliza en formulario
+      {/* Porciones por grupo */}
       <Card extra="p-6">
         <div className="mb-4 flex items-center justify-between">
           <h4 className="flex items-center gap-2 text-lg font-bold text-navy-700">
@@ -1135,7 +1235,6 @@ const PlanNutricional = () => {
           )}
         </div>
       </Card>
-      */}
 
       {/* Distribución por tiempo de comida */}
       <Card extra="p-6">
@@ -1436,6 +1535,77 @@ const PlanNutricional = () => {
         </div>
       </Card>
 
+      {/* Objetivos */}
+      <Card extra="p-6">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+            <MdAssignment className="text-brand-500" /> Objetivos
+          </h3>
+          {modoEdicion && (
+            <button
+              onClick={agregarObjetivoPagina5}
+              className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
+            >
+              <MdAdd className="h-4 w-4" /> Agregar objetivo
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          {(plan.pagina5?.objetivos || []).map((objetivo, index) => (
+            <div
+              key={index}
+              className="rounded-xl border border-gray-200 p-4"
+            >
+              {modoEdicion ? (
+                <>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-navy-700">
+                      Objetivo {index + 1}
+                    </h4>
+                    <button
+                      onClick={() => eliminarObjetivoPagina5(index)}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50"
+                    >
+                      <MdDelete className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <textarea
+                    value={objetivo.titulo}
+                    onChange={(e) =>
+                      actualizarObjetivoPagina5(index, "titulo", e.target.value)
+                    }
+                    rows={2}
+                    placeholder="Título del objetivo (aparece en negrita)"
+                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand-500"
+                  />
+                  <textarea
+                    value={objetivo.descripcion}
+                    onChange={(e) =>
+                      actualizarObjetivoPagina5(index, "descripcion", e.target.value)
+                    }
+                    rows={2}
+                    placeholder="Descripción o justificación del objetivo"
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                  />
+                </>
+              ) : (
+                <>
+                  <h4 className="text-sm font-bold text-navy-700">
+                    {index + 1}. {objetivo.titulo || "—"}
+                  </h4>
+                  {objetivo.descripcion && (
+                    <p className="mt-1 text-sm text-gray-500 leading-relaxed">
+                      {objetivo.descripcion}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
       {/* Ejemplos de menú */}
       <Card extra="p-6">
         <div className="mb-4 flex items-center justify-between">
@@ -1571,7 +1741,7 @@ const PlanNutricional = () => {
       </Card>
       */}
 
-      {/* Objetivos del Tratamiento */}
+      {/* Objetivos del Tratamiento - deshabilitado, se usa pagina5 en PDF
       <Card extra="p-6">
         <div className="mb-4 flex items-center justify-between">
           <h4 className="flex items-center gap-2 text-lg font-bold text-green-600">
@@ -1629,6 +1799,7 @@ const PlanNutricional = () => {
           </div>
         )}
       </Card>
+      */}
 
       {/* Próxima Consulta */}
       <Card extra="p-6">
