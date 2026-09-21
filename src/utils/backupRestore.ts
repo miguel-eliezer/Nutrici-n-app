@@ -5,8 +5,16 @@ const CLAVES_BACKUP = [
   "registrosAntropometria",
 ];
 
-function esClaveAnamnesis(key: string): boolean {
-  return key.startsWith("anamnesisAlimentariaHistorial_") || key.startsWith("anamnesisAlimentaria_");
+// Prefijos de claves dinámicas (por paciente) que también se respaldan.
+const PREFIJOS_DATOS = [
+  "anamnesisAlimentariaHistorial_",
+  "anamnesisAlimentaria_",
+  "planesNutricionales_",
+  "notas_evolucion_",
+];
+
+function esClaveDatos(key: string): boolean {
+  return PREFIJOS_DATOS.some((p) => key.startsWith(p));
 }
 
 export function exportarDatos(): string {
@@ -28,7 +36,7 @@ export function exportarDatos(): string {
 
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && esClaveAnamnesis(key)) {
+    if (key && esClaveDatos(key)) {
       const raw = localStorage.getItem(key);
       if (raw) {
         try {

@@ -4,54 +4,50 @@ import { invoke } from "@tauri-apps/api/core";
 /**
  * Persistencia en archivos físicos (solo en la app de escritorio Tauri).
  *
- * La carpeta de datos es: Documentos\Nutrición App
- * Cada clave de localStorage se guarda en un archivo JSON legible.
+ * Carpeta base: Documentos\Nutrición App
  *
- * - Al iniciar: lee los archivos y rellena localStorage (o migra si está vacía).
- * - Al guardar: cada escritura en localStorage se refleja en su archivo.
+ * Estructura (un archivo por paciente, con su nombre completo):
+ *   historiapacientes\<Nombre Completo>.json   → el paciente (historia clínica)
+ *   antropometrias\<Nombre Completo>.json       → array de registros del paciente
+ *   anamnesis\<Nombre Completo>.json            → array de anamnesis del paciente
+ *   planes\<Nombre Completo>.json               → array de planes del paciente
+ *   notas\<Nombre Completo>.json                → notas de evolución del paciente
+ *   otros\<clave>.json                          → cualquier otra clave
  */
 
-// ¿Estamos corriendo dentro de la app Tauri? (no en un navegador normal)
 export const esTauri =
   typeof window !== "undefined" &&
   ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
 
-// ── Mapeo clave localStorage ↔ ruta relativa del archivo ─────────────────────
+const CARPETA_PACIENTES = "historiapacientes";
+const CARPETA_ANTROPOMETRIAS = "antropometrias";
+const CARPETA_ANAMNESIS = "anamnesis";
+const CARPETA_PLANES = "planes";
+const CARPETA_NOTAS = "notas";
+const CARPETA_OTROS = "otros";
 
-export function rutaDeClave(key: string): string {
-  if (key === "historiasClinicas") return "pacientes.json";
-  if (key === "registrosAntropometria") return "antropometria.json";
+const PREFIJO_ANAMNESIS = "anamnesisAlimentariaHistorial_";
+const PREFIJO_PLANES = "planesNutricionales_";
+const PREFIJO_NOTAS = "notas_evolucion_";
 
-  let m = key.match(/^anamnesisAlimentariaHistorial_(.+)$/);
-  if (m) return `anamnesis/${m[1]}.json`;
+// ── Utilidades de nombres ────────────────────────────────────────────────────
 
-  m = key.match(/^planesNutricionales_(.+)$/);
-  if (m) return `planes/${m[1]}.json`;
-
-  m = key.match(/^notas_evolucion_(.+)$/);
-  if (m) return `notas/${m[1]}.json`;
-
-  return `otros/${key}.json`;
+function normalizar(s: string): string {
+  return (s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-export function claveDeRuta(ruta: string): string | null {
-  const r = ruta.replace(/\\/g, "/");
-  if (r === "pacientes.json") return "historiasClinicas";
-  if (r === "antropometria.json") return "registrosAntropometria";
-
-  let m = r.match(/^anamnesis\/(.+)\.json$/);
-  if (m) return `anamnesisAlimentariaHistorial_${m[1]}`;
-
-  m = r.match(/^planes\/(.+)\.json$/);
-  if (m) return `planesNutricionales_${m[1]}`;
-
-  m = r.match(/^notas\/(.+)\.json$/);
-  if (m) return `notas_evolucion_${m[1]}`;
-
-  m = r.match(/^otros\/(.+)\.json$/);
-  if (m) return m[1];
-
-  return null;
+function sanitizar(s: string): string {
+  const limpio = (s || "")
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .replace(/\s+/g, " ")
+    .replace(/[. ]+$/g, "")
+    .trim();
+  return limpio || "Sin nombre";
 }
 
 // ── Estado interno ───────────────────────────────────────────────────────────
@@ -61,16 +57,74 @@ let hidratando = false;
 let shimInstalado = false;
 let rutaCarpeta = "";
 
+let nombrePorId: Record<string, string> = {};
+let idPorNombre: Record<string, string> = {};
+let nombresDuplicados = new Set<string>();
+let archivosExistentes = new Set<string>();
+
 export function estaInicializado(): boolean {
   return inicializado;
 }
-
 export function estaHidratando(): boolean {
   return hidratando;
 }
-
 export function obtenerRutaCarpeta(): string {
   return rutaCarpeta;
+}
+
+function nombreArchivoPorId(id: string): string {
+  const nombre = nombrePorId[id];
+  if (!nombre) return sanitizar(id);
+  const norm = normalizar(nombre);
+  if (nombresDuplicados.has(norm)) return `${sanitizar(nombre)} (${id})`;
+  return sanitizar(nombre);
+}
+
+function reconstruirMapas(pacientes: any[]) {
+  nombrePorId = {};
+  idPorNombre = {};
+  const conteo: Record<string, number> = {};
+  for (const p of pacientes) {
+    const id = String(p?.id ?? "");
+    if (!id) continue;
+    nombrePorId[id] = p?.nombre || "";
+    const norm = normalizar(p?.nombre || "");
+    idPorNombre[norm] = id;
+    // También indexar el nombre ya saneado (como queda en el archivo)
+    idPorNombre[normalizar(sanitizar(p?.nombre || ""))] = id;
+    conteo[norm] = (conteo[norm] || 0) + 1;
+  }
+  nombresDuplicados = new Set(
+    Object.keys(conteo).filter((k) => conteo[k] > 1)
+  );
+}
+
+function idDesdeContenido(contenido: string): string | null {
+  try {
+    const data = JSON.parse(contenido);
+    if (Array.isArray(data)) {
+      const conId = data.find((x) => x && x.pacienteId != null);
+      if (conId) return String(conId.pacienteId);
+      return null;
+    }
+    if (data && typeof data === "object" && data.pacienteId != null) {
+      return String(data.pacienteId);
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function idDesdeNombreArchivo(base: string): string | null {
+  // "Nombre (123)" → 123
+  const m = base.match(/^(.*) \((\d+)\)$/);
+  if (m && nombrePorId[m[2]] !== undefined) return m[2];
+  const nombre = m ? m[1] : base;
+  const norm = normalizar(nombre);
+  if (idPorNombre[norm] !== undefined) return idPorNombre[norm];
+  if (nombrePorId[base] !== undefined) return base;
+  return null;
 }
 
 // ── Escritura / borrado de archivos ──────────────────────────────────────────
@@ -81,38 +135,215 @@ export async function escribirArchivo(
 ): Promise<void> {
   if (!esTauri) return;
   await invoke("escribir_archivo", { ruta, contenido });
+  archivosExistentes.add(ruta);
 }
 
 async function eliminarArchivo(ruta: string): Promise<void> {
   if (!esTauri) return;
   await invoke("eliminar_archivo", { ruta });
+  archivosExistentes.delete(ruta);
 }
 
-// ── "Shim": refleja cada escritura de localStorage en su archivo ─────────────
+async function limpiarCarpeta(carpeta: string, deseados: Set<string>) {
+  const prefijo = carpeta + "/";
+  const existentes = Array.from(archivosExistentes).filter((r) =>
+    r.startsWith(prefijo)
+  );
+  for (const r of existentes) {
+    if (!deseados.has(r)) {
+      try {
+        await eliminarArchivo(r);
+      } catch (e) {
+        console.error(`[persistencia] No se pudo borrar ${r}:`, e);
+      }
+    }
+  }
+  for (const r of deseados) archivosExistentes.add(r);
+}
+
+// ── Escritura por clave (con división por paciente) ──────────────────────────
+
+async function escribirPacientes(value: string) {
+  let pacientes: any[] = [];
+  try {
+    pacientes = JSON.parse(value);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(pacientes)) return;
+
+  reconstruirMapas(pacientes);
+  const deseados = new Set<string>();
+  for (const p of pacientes) {
+    const id = String(p?.id ?? "");
+    if (!id) continue;
+    const ruta = `${CARPETA_PACIENTES}/${nombreArchivoPorId(id)}.json`;
+    deseados.add(ruta);
+    await escribirArchivo(ruta, JSON.stringify(p, null, 2));
+  }
+  await limpiarCarpeta(CARPETA_PACIENTES, deseados);
+}
+
+async function escribirAntropometrias(value: string) {
+  let registros: any[] = [];
+  try {
+    registros = JSON.parse(value);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(registros)) return;
+
+  const grupos = new Map<string, any[]>();
+  for (const r of registros) {
+    const id = String(r?.pacienteId ?? "");
+    if (!id) continue;
+    if (!grupos.has(id)) grupos.set(id, []);
+    grupos.get(id)!.push(r);
+  }
+
+  const deseados = new Set<string>();
+  for (const [id, arr] of grupos) {
+    const ruta = `${CARPETA_ANTROPOMETRIAS}/${nombreArchivoPorId(id)}.json`;
+    deseados.add(ruta);
+    await escribirArchivo(ruta, JSON.stringify(arr, null, 2));
+  }
+  await limpiarCarpeta(CARPETA_ANTROPOMETRIAS, deseados);
+}
+
+async function escribirClave(key: string, value: string): Promise<void> {
+  if (key === "historiasClinicas") {
+    await escribirPacientes(value);
+    return;
+  }
+  if (key === "registrosAntropometria") {
+    await escribirAntropometrias(value);
+    return;
+  }
+
+  let m = key.match(new RegExp(`^${PREFIJO_ANAMNESIS}(.+)$`));
+  if (m) {
+    await escribirArchivo(
+      `${CARPETA_ANAMNESIS}/${nombreArchivoPorId(m[1])}.json`,
+      value
+    );
+    return;
+  }
+  m = key.match(new RegExp(`^${PREFIJO_PLANES}(.+)$`));
+  if (m) {
+    await escribirArchivo(
+      `${CARPETA_PLANES}/${nombreArchivoPorId(m[1])}.json`,
+      value
+    );
+    return;
+  }
+  m = key.match(new RegExp(`^${PREFIJO_NOTAS}(.+)$`));
+  if (m) {
+    await escribirArchivo(
+      `${CARPETA_NOTAS}/${nombreArchivoPorId(m[1])}.json`,
+      value
+    );
+    return;
+  }
+
+  await escribirArchivo(`${CARPETA_OTROS}/${sanitizar(key)}.json`, value);
+}
+
+async function eliminarClave(key: string): Promise<void> {
+  if (key === "historiasClinicas") {
+    await limpiarCarpeta(CARPETA_PACIENTES, new Set());
+    return;
+  }
+  if (key === "registrosAntropometria") {
+    await limpiarCarpeta(CARPETA_ANTROPOMETRIAS, new Set());
+    return;
+  }
+  const m = key.match(
+    new RegExp(`^(${PREFIJO_ANAMNESIS}|${PREFIJO_PLANES}|${PREFIJO_NOTAS})(.+)$`)
+  );
+  if (m) {
+    const carpeta =
+      m[1] === PREFIJO_ANAMNESIS
+        ? CARPETA_ANAMNESIS
+        : m[1] === PREFIJO_PLANES
+        ? CARPETA_PLANES
+        : CARPETA_NOTAS;
+    try {
+      await eliminarArchivo(`${carpeta}/${nombreArchivoPorId(m[2])}.json`);
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+  try {
+    await eliminarArchivo(`${CARPETA_OTROS}/${sanitizar(key)}.json`);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Reescribe los archivos de anamnesis/planes/notas de todos los pacientes. */
+async function reescribirPerPaciente() {
+  const dAnam = new Set<string>();
+  const dPlan = new Set<string>();
+  const dNota = new Set<string>();
+
+  for (const id of Object.keys(nombrePorId)) {
+    const base = nombreArchivoPorId(id);
+
+    const a = localStorage.getItem(PREFIJO_ANAMNESIS + id);
+    if (a != null) {
+      const r = `${CARPETA_ANAMNESIS}/${base}.json`;
+      await escribirArchivo(r, a);
+      dAnam.add(r);
+    }
+    const p = localStorage.getItem(PREFIJO_PLANES + id);
+    if (p != null) {
+      const r = `${CARPETA_PLANES}/${base}.json`;
+      await escribirArchivo(r, p);
+      dPlan.add(r);
+    }
+    const n = localStorage.getItem(PREFIJO_NOTAS + id);
+    if (n != null) {
+      const r = `${CARPETA_NOTAS}/${base}.json`;
+      await escribirArchivo(r, n);
+      dNota.add(r);
+    }
+  }
+
+  await limpiarCarpeta(CARPETA_ANAMNESIS, dAnam);
+  await limpiarCarpeta(CARPETA_PLANES, dPlan);
+  await limpiarCarpeta(CARPETA_NOTAS, dNota);
+}
+
+// ── "Shim": refleja cada escritura de localStorage en los archivos ───────────
 
 const ELIMINAR = "\u0000__eliminar__";
-const pendientes = new Map<string, string>(); // key -> contenido (o ELIMINAR)
+const pendientes = new Map<string, string>();
 const temporizadores = new Map<string, ReturnType<typeof setTimeout>>();
+
+async function procesarPendiente(key: string) {
+  const value = pendientes.get(key) as string;
+  try {
+    if (value === ELIMINAR) {
+      await eliminarClave(key);
+    } else {
+      await escribirClave(key, value);
+      if (key === "historiasClinicas") {
+        await reescribirPerPaciente();
+      }
+    }
+  } catch (e) {
+    console.error(`[persistencia] Error escribiendo ${key}:`, e);
+  }
+}
 
 function escribirPendiente(key: string) {
   const t = temporizadores.get(key);
   if (t) clearTimeout(t);
   temporizadores.delete(key);
-
   if (!pendientes.has(key)) return;
-  const value = pendientes.get(key) as string;
   pendientes.delete(key);
-
-  const ruta = rutaDeClave(key);
-  if (value === ELIMINAR) {
-    eliminarArchivo(ruta).catch((e) =>
-      console.error(`[persistencia] No se pudo eliminar ${ruta}:`, e)
-    );
-  } else {
-    escribirArchivo(ruta, value).catch((e) =>
-      console.error(`[persistencia] No se pudo escribir ${ruta}:`, e)
-    );
-  }
+  void procesarPendiente(key);
 }
 
 function programar(key: string, value: string) {
@@ -158,31 +389,133 @@ function instalarShim() {
   console.info("[persistencia] Escritura directa a archivos activada.");
 }
 
-// ── Inicialización ───────────────────────────────────────────────────────────
+// ── Lectura / hidratación ────────────────────────────────────────────────────
 
-async function migrarLocalStorageAArchivos(): Promise<void> {
-  console.info(
-    "[persistencia] Carpeta vacía: migrando localStorage a archivos..."
-  );
-  let migradas = 0;
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key) continue;
-    const value = localStorage.getItem(key);
-    if (value == null) continue;
-    try {
-      await escribirArchivo(rutaDeClave(key), value);
-      migradas++;
-    } catch (e) {
-      console.error(`[persistencia] Error migrando ${key}:`, e);
+function leerCarpeta(archivos: Record<string, string>, carpeta: string): string[] {
+  const prefijo = carpeta + "/";
+  return Object.keys(archivos).filter((r) => r.startsWith(prefijo));
+}
+
+function asignarPorCarpeta(
+  archivos: Record<string, string>,
+  carpeta: string,
+  prefijoClave: string
+) {
+  for (const r of leerCarpeta(archivos, carpeta)) {
+    const base = r
+      .slice(carpeta.length + 1)
+      .replace(/\.json$/i, "");
+    const id = idDesdeContenido(archivos[r]) || idDesdeNombreArchivo(base);
+    if (!id) {
+      console.warn(`[persistencia] No se pudo identificar el paciente de ${r}`);
+      continue;
+    }
+    localStorage.setItem(prefijoClave + id, archivos[r]);
+  }
+}
+
+function hidratarDesdeArchivos(archivos: Record<string, string>) {
+  hidratando = true;
+  try {
+    localStorage.clear();
+
+    // 1) Pacientes
+    let pacientes: any[] = [];
+    const rutasPac = leerCarpeta(archivos, CARPETA_PACIENTES);
+    if (rutasPac.length > 0) {
+      for (const r of rutasPac) {
+        try {
+          const p = JSON.parse(archivos[r]);
+          if (p && typeof p === "object") pacientes.push(p);
+        } catch {
+          /* ignore */
+        }
+      }
+    } else if (archivos["pacientes.json"]) {
+      try {
+        const arr = JSON.parse(archivos["pacientes.json"]);
+        if (Array.isArray(arr)) pacientes = arr;
+      } catch {
+        /* ignore */
+      }
+    }
+    reconstruirMapas(pacientes);
+    if (pacientes.length > 0) {
+      localStorage.setItem("historiasClinicas", JSON.stringify(pacientes));
+    }
+
+    // 2) Antropometrías
+    let registros: any[] = [];
+    const rutasAnt = leerCarpeta(archivos, CARPETA_ANTROPOMETRIAS);
+    if (rutasAnt.length > 0) {
+      for (const r of rutasAnt) {
+        try {
+          const a = JSON.parse(archivos[r]);
+          if (Array.isArray(a)) registros.push(...a);
+        } catch {
+          /* ignore */
+        }
+      }
+    } else if (archivos["antropometria.json"]) {
+      try {
+        const a = JSON.parse(archivos["antropometria.json"]);
+        if (Array.isArray(a)) registros = a;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (registros.length > 0) {
+      localStorage.setItem("registrosAntropometria", JSON.stringify(registros));
+    }
+
+    // 3) Anamnesis / planes / notas
+    asignarPorCarpeta(archivos, CARPETA_ANAMNESIS, PREFIJO_ANAMNESIS);
+    asignarPorCarpeta(archivos, CARPETA_PLANES, PREFIJO_PLANES);
+    asignarPorCarpeta(archivos, CARPETA_NOTAS, PREFIJO_NOTAS);
+
+    // 4) Otros
+    for (const r of leerCarpeta(archivos, CARPETA_OTROS)) {
+      const clave = r.slice(CARPETA_OTROS.length + 1).replace(/\.json$/i, "");
+      if (clave) localStorage.setItem(clave, archivos[r]);
+    }
+  } finally {
+    hidratando = false;
+  }
+}
+
+function necesitaMigracion(archivos: Record<string, string>): boolean {
+  const hayNuevo =
+    leerCarpeta(archivos, CARPETA_PACIENTES).length > 0 ||
+    leerCarpeta(archivos, CARPETA_ANTROPOMETRIAS).length > 0;
+  const hayViejo =
+    archivos["pacientes.json"] !== undefined ||
+    archivos["antropometria.json"] !== undefined;
+  return !hayNuevo || hayViejo;
+}
+
+async function reescribirTodo() {
+  const rawPac = localStorage.getItem("historiasClinicas");
+  if (rawPac != null) await escribirClave("historiasClinicas", rawPac);
+
+  const rawAnt = localStorage.getItem("registrosAntropometria");
+  if (rawAnt != null) await escribirClave("registrosAntropometria", rawAnt);
+
+  await reescribirPerPaciente();
+
+  for (const viejo of ["pacientes.json", "antropometria.json"]) {
+    if (archivosExistentes.has(viejo)) {
+      try {
+        await eliminarArchivo(viejo);
+      } catch {
+        /* ignore */
+      }
     }
   }
-  console.info(`[persistencia] Migración completa: ${migradas} claves.`);
 }
 
 /**
- * Lee los archivos de la carpeta de datos y rellena localStorage.
- * Debe llamarse (y esperarse) antes de renderizar la app.
+ * Lee los archivos y rellena localStorage. Debe llamarse (y esperarse)
+ * antes de renderizar la app.
  */
 export async function inicializarPersistencia(): Promise<void> {
   if (!esTauri) {
@@ -198,32 +531,17 @@ export async function inicializarPersistencia(): Promise<void> {
     console.info(`[persistencia] Carpeta de datos: ${rutaCarpeta}`);
 
     const archivos = await invoke<Record<string, string>>("leer_archivos");
-    const rutas = Object.keys(archivos);
+    archivosExistentes = new Set(Object.keys(archivos));
     console.info(
-      `[persistencia] Archivos encontrados: ${rutas.length}`,
-      rutas
+      `[persistencia] Archivos encontrados: ${archivosExistentes.size}`
     );
 
-    if (rutas.length === 0) {
-      await migrarLocalStorageAArchivos();
-    } else {
-      hidratando = true;
-      try {
-        // Los archivos son la fuente de verdad: limpiar y volver a llenar.
-        localStorage.clear();
-        for (const [rel, contenido] of Object.entries(archivos)) {
-          const clave = claveDeRuta(rel);
-          if (!clave) continue;
-          try {
-            localStorage.setItem(clave, contenido);
-          } catch (e) {
-            console.warn(`[persistencia] No se pudo hidratar ${clave}`, e);
-          }
-        }
-      } finally {
-        hidratando = false;
-      }
-      console.info("[persistencia] localStorage hidratado desde los archivos.");
+    hidratarDesdeArchivos(archivos);
+
+    if (necesitaMigracion(archivos)) {
+      console.info("[persistencia] Migrando al formato por paciente...");
+      await reescribirTodo();
+      console.info("[persistencia] Migración completa.");
     }
 
     instalarShim();
@@ -243,16 +561,8 @@ export async function inicializarPersistencia(): Promise<void> {
 export async function recargarDesdeArchivo(): Promise<void> {
   if (!esTauri) return;
   const archivos = await invoke<Record<string, string>>("leer_archivos");
-  hidratando = true;
-  try {
-    localStorage.clear();
-    for (const [rel, contenido] of Object.entries(archivos)) {
-      const clave = claveDeRuta(rel);
-      if (clave) localStorage.setItem(clave, contenido);
-    }
-  } finally {
-    hidratando = false;
-  }
+  archivosExistentes = new Set(Object.keys(archivos));
+  hidratarDesdeArchivos(archivos);
 }
 
 /**
