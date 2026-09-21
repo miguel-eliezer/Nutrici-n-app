@@ -16,6 +16,15 @@ interface PacienteInfo {
   nombre: string;
   edad: string;
   sexo: string;
+  preferencias?: string;
+  aversiones?: string;
+  escalaBristol?: string;
+  medicamentos?: string;
+  calidadSueno?: string;
+  ansiedadAlimentaria?: string;
+  habitos?: any;
+  sintomas?: any;
+  entrenamientos?: any[];
 }
 
 interface AntropometriaInfo {
@@ -73,6 +82,17 @@ export function usePlanPaciente(pacienteId: string | undefined): UsePlanPaciente
       nombre: historia.nombre || "",
       edad: String(historia.edad || edadCalculada || ""),
       sexo: historia.sexo || "masculino",
+      preferencias: historia.preferencias || "",
+      aversiones: historia.aversiones || "",
+      escalaBristol: historia.escalaBristol || "",
+      medicamentos: historia.medicamentos || "",
+      calidadSueno: historia.calidadSueno?.calidad || historia.calidadSueno || "",
+      ansiedadAlimentaria: historia.ansiedadAlimentaria?.activo
+        ? "frecuente"
+        : "",
+      habitos: historia.habitos || {},
+      sintomas: historia.sintomas || {},
+      entrenamientos: historia.entrenamientos || [],
     });
 
     const rawRegistros = localStorage.getItem("registrosAntropometria");

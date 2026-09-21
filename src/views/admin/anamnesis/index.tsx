@@ -27,6 +27,7 @@ export interface AnamnesisData {
   resumenDia?: ResumenDiaData;
   resumenDiaRecomendado?: ResumenDiaData;
   frecuenciaConsumo?: FrecuenciaConsumoData;
+  observacion?: string;
   entorno?: {
     quienCocina: string;
     mayorApetito: string;
@@ -48,6 +49,7 @@ const estadoInicial = (pacienteId: string): AnamnesisData => ({
     frutas: { tipos: [], presupuesto: "", comentario: "" },
     cualesPorGrupo: {},
   },
+  observacion: "",
   entorno: { quienCocina: "", mayorApetito: "", mayorEnergia: "" },
 });
 
@@ -330,6 +332,8 @@ const AnamnesisAlimentaria = () => {
           pacienteId={id || ""}
           recomendados={data.resumenDiaRecomendado}
           onRecomendadosChange={(rec) => setData({ ...data, resumenDiaRecomendado: rec })}
+          observacion={data.observacion}
+          onObservacionChange={(valor) => setData({ ...data, observacion: valor })}
         />
 
         <div className="mt-6">

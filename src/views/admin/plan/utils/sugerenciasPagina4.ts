@@ -53,6 +53,53 @@ function buscarTiempo(tiempos: TiempoComida[], nombre: string): TiempoComida | u
   return tiempos.find((t) => normalizar(t.nombre).includes(normalizar(nombre)));
 }
 
+function parsearConsumoAgua(agua: any): { texto: string; mlDia: number | null } {
+  const frecuencia = String(agua?.frecuencia || "").trim();
+  if (!frecuencia) return { texto: "", mlDia: null };
+  const match = frecuencia.match(/([\d.,]+)\s*(vasos?|ml|litros?|l)\b/i);
+  if (!match) return { texto: frecuencia, mlDia: null };
+  const cantidad = parseFloat(match[1].replace(",", "."));
+  if (isNaN(cantidad)) return { texto: frecuencia, mlDia: null };
+  const u = match[2].toLowerCase();
+  let mlDia: number;
+  if (u.startsWith("ml")) mlDia = cantidad;
+  else if (u.startsWith("litro") || u === "l") mlDia = cantidad * 1000;
+  else mlDia = cantidad * 250; // 1 vaso ≈ 250 ml
+  return { texto: frecuencia, mlDia: Math.round(mlDia) };
+}
+
+function contextoConsumoAgua(agua: any): string {
+  const { texto, mlDia } = parsearConsumoAgua(agua);
+  if (!texto || mlDia === null) return "";
+  return `Consumo actual registrado: ${texto} (≈${mlDia} ml/día).`;
+}
+
+function sugerenciaHidratacion(agua: any): { titulo: string; descripcion: string } {
+  const { texto, mlDia } = parsearConsumoAgua(agua);
+  const objetivoMl = 2000;
+
+  if (!texto || mlDia === null) {
+    return {
+      titulo: "Registrar y mejorar el consumo de agua",
+      descripcion:
+        "se recomienda consumir al menos 2 litros (8 vasos) de agua al día, distribuidos a lo largo de la jornada; registrar la ingesta ayuda a verificar el cumplimiento.",
+    };
+  }
+
+  if (mlDia < objetivoMl) {
+    const faltan = objetivoMl - mlDia;
+    return {
+      titulo: `Aumentar el consumo de agua (actual: ${texto})`,
+      descripcion: `actualmente consume aproximadamente ${texto} (≈${mlDia} ml/día); se sugiere incrementar de forma progresiva alrededor de ${faltan} ml más al día hasta alcanzar al menos 2 litros (8 vasos), distribuidos en la mañana, tarde y noche.`,
+    };
+  }
+
+  return {
+    titulo: `Mantener el consumo de agua (${texto})`,
+    descripcion: `su ingesta actual (≈${mlDia} ml/día) es adecuada; mantenga el hábito y auméntelo en días calurosos o con mayor actividad física.`,
+  };
+}
+
 const PROTEINAS = [
   "pollo", "carne", "pescado", "pescados", "mariscos", "huevo", "huevos",
   "lomo", "pechuga", "res", "ternera", "cerdo", "jamón", "jamon", "atún", "atun", "salmón", "salmon",
@@ -134,6 +181,79 @@ const GRASAS_SALUDABLES = [
 
 const CAFEINA = ["cafe", "café", "energizante", "red bull", "monster", "guarana", "guaraná"];
 
+const BRISTOL_SUGERENCIAS: Record<string, { titulo: string; descripcion: string }[]> = {
+  "1": [
+    {
+      titulo: "Aumentar progresivamente el consumo de agua",
+      descripcion: "durante el día.",
+    },
+    {
+      titulo: "Incluir más alimentos ricos en fibra",
+      descripcion: "como frutas, verduras y cereales integrales, según su plan.",
+    },
+  ],
+  "2": [
+    {
+      titulo: "Revisar que esté tomando suficiente agua",
+      descripcion: "durante el día.",
+    },
+    {
+      titulo: "Aumentar gradualmente la fibra de la alimentación",
+      descripcion: "y mantener actividad física regular.",
+    },
+  ],
+  "3": [
+    {
+      titulo: "Mantener una buena hidratación",
+      descripcion: "durante el día.",
+    },
+    {
+      titulo: "Procurar mantener un consumo regular de frutas, verduras y otras fuentes de fibra",
+      descripcion: "para favorecer el tránsito intestinal.",
+    },
+  ],
+  "4": [
+    {
+      titulo: "¡Muy bien! Mantener el consumo habitual de agua",
+      descripcion: "que favorece una consistencia intestinal normal.",
+    },
+    {
+      titulo: "Continuar con una alimentación variada",
+      descripcion: "con suficiente fibra, frutas y verduras.",
+    },
+  ],
+  "5": [
+    {
+      titulo: "Observar si está evacuando con mayor frecuencia de lo habitual",
+      descripcion: "",
+    },
+    {
+      titulo: "Revisar si recientemente aumentó mucho la fibra, el café, los edulcorantes o algún alimento específico",
+      descripcion: "",
+    },
+  ],
+  "6": [
+    {
+      titulo: "Asegurar una buena hidratación",
+      descripcion: "especialmente si ha tenido varias evacuaciones.",
+    },
+    {
+      titulo: "Observar qué alimentos, bebidas o cambios recientes en su alimentación pueden estar relacionados con esta consistencia",
+      descripcion: "",
+    },
+  ],
+  "7": [
+    {
+      titulo: "Priorizar la hidratación y la reposición de líquidos y electrolitos",
+      descripcion: "para evitar la deshidratación.",
+    },
+    {
+      titulo: "Consultar con un profesional de salud",
+      descripcion: "si esta consistencia persiste o aparece sangre, fiebre, dolor intenso, vómitos o mucha debilidad.",
+    },
+  ],
+};
+
 export function sugerirPuntosMejorar(
   paciente: any,
   anamnesis: AnamnesisData | null | undefined
@@ -148,8 +268,38 @@ export function sugerirPuntosMejorar(
     puntos.push({ titulo, descripcion });
   };
 
+  // Punto según la Escala de Bristol seleccionada en la historia del paciente
+  const tipoBristol = String(paciente?.escalaBristol || "").trim();
+  const opcionesBristol = BRISTOL_SUGERENCIAS[tipoBristol];
+  let puntoBristol =
+    opcionesBristol && opcionesBristol.length > 0
+      ? opcionesBristol[Math.floor(Math.random() * opcionesBristol.length)]
+      : null;
+
+  // Si la recomendación de Bristol habla de hidratación, se personaliza con el consumo real
+  if (
+    puntoBristol &&
+    /hidrat|agua/i.test(`${puntoBristol.titulo} ${puntoBristol.descripcion}`)
+  ) {
+    const contexto = contextoConsumoAgua(paciente?.habitos?.agua);
+    if (contexto) {
+      puntoBristol = {
+        ...puntoBristol,
+        descripcion: `${puntoBristol.descripcion} ${contexto}`.trim(),
+      };
+    }
+  }
+
   if (!anamnesis || !Array.isArray(anamnesis.recordatorio24h)) {
-    return { puntos: [{ titulo: "", descripcion: "" }], variabilidad: "" };
+    return {
+      puntos: puntoBristol ? [puntoBristol] : [{ titulo: "", descripcion: "" }],
+      variabilidad: "",
+    };
+  }
+
+  // El punto de Bristol siempre aparece primero
+  if (puntoBristol) {
+    agregarPunto(puntoBristol.titulo, puntoBristol.descripcion);
   }
 
   const tiempos = anamnesis.recordatorio24h.filter(
@@ -168,12 +318,10 @@ export function sugerirPuntosMejorar(
   const alcohol = paciente?.habitos?.alcohol;
   const medicamentos = normalizar(paciente?.medicamentos || "");
 
-  // 1. Agua
-  if (!agua?.activo) {
-    agregarPunto(
-      "Aumentar el consumo de agua",
-      "durante el día, ya que la ingesta reportada podría ser insuficiente para su nivel de actividad física y metabolismo actual."
-    );
+  // 1. Hidratación personalizada según el consumo de agua registrado
+  {
+    const hidra = sugerenciaHidratacion(agua);
+    agregarPunto(hidra.titulo, hidra.descripcion);
   }
 
   // 2. Distribución de proteínas
@@ -430,17 +578,14 @@ export function sugerirPuntosMejorar(
     "respetar las porciones sugeridas, los horarios de comida y las frecuencias recomendadas para asegurar el logro de los objetivos establecidos."
   );
 
-  // 30. Hidratación general
-  agregarPunto(
-    "Mantener una hidratación adecuada",
-    "consumir al menos 1.5-2 litros de agua al día, aumentando en días calurosos o con actividad física, para apoyar el metabolismo y la función celular."
-  );
-
   const variabilidad =
     "Aumentar la diversidad de alimentos dentro del plan, incorporando distintas fuentes de proteínas, carbohidratos y micronutrientes para mejorar la calidad nutricional global y favorecer la adherencia, evitando patrones repetitivos.";
 
   return {
-    puntos: puntos.length > 0 ? puntos : [{ titulo: "", descripcion: "" }],
+    puntos:
+      puntos.length > 0
+        ? puntos
+        : [{ titulo: "", descripcion: "" }],
     variabilidad,
   };
 }

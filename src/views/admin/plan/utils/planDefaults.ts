@@ -861,12 +861,23 @@ function filtrarPorAversiones(opciones: string[], aversiones: string[]): string[
   });
 }
 
+function coincideConPreferencias(ejemplo: string, preferencias: string[]): boolean {
+  if (preferencias.length === 0) return false;
+  const ejNorm = normalizarAversion(ejemplo);
+  return preferencias.some((p) => {
+    const pNorm = normalizarAversion(p);
+    return pNorm.length > 0 && ejNorm.includes(pNorm);
+  });
+}
+
 function construirEjemplo(
   dist: Partial<Record<GrupoDistribucion, number | string>>,
-  aversionesRaw?: string
+  aversionesRaw?: string,
+  preferenciasRaw?: string
 ): string {
   const partes: string[] = [];
   const aversiones = parsearAversiones(aversionesRaw);
+  const preferencias = parsearAversiones(preferenciasRaw);
 
   ordenEjemploPorGrupo.forEach((grupo) => {
     const valor = dist[grupo];
@@ -875,8 +886,17 @@ function construirEjemplo(
     const num = typeof valor === "number" ? valor : parseFloat(String(valor));
     if (isNaN(num) || num <= 0) return;
 
-    const opcionesFiltradas = filtrarPorAversiones(ejemplosAlimentos[grupo], aversiones);
+    let opcionesFiltradas = filtrarPorAversiones(ejemplosAlimentos[grupo], aversiones);
     if (!opcionesFiltradas || opcionesFiltradas.length === 0) return;
+
+    // Priorizar alimentos preferidos por el paciente
+    const preferidas = opcionesFiltradas.filter((op) => coincideConPreferencias(op, preferencias));
+    if (preferidas.length > 0) {
+      opcionesFiltradas = [
+        ...preferidas,
+        ...opcionesFiltradas.filter((op) => !preferidas.includes(op)),
+      ];
+    }
 
     const idx = Math.floor(Math.random() * opcionesFiltradas.length);
     const ejemplo = opcionesFiltradas[idx];
@@ -905,7 +925,8 @@ const horasPorDefecto: Record<Comida, string> = {
 
 export function sugerirEjemplosMenu(
   distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>,
-  aversionesRaw?: string
+  aversionesRaw?: string,
+  preferenciasRaw?: string
 ): Record<Comida, EjemploComida> {
   const resultado: Record<Comida, EjemploComida> = {
     desayuno: { composicion: "", ejemplo: "", hora: horasPorDefecto.desayuno },
@@ -924,7 +945,7 @@ export function sugerirEjemplosMenu(
     if (!tieneDatos) return;
 
     resultado[comida].composicion = construirComposicion(distComida);
-    resultado[comida].ejemplo = construirEjemplo(distComida, aversionesRaw);
+    resultado[comida].ejemplo = construirEjemplo(distComida, aversionesRaw, preferenciasRaw);
   });
 
   return resultado;

@@ -35,6 +35,7 @@ interface RegistroAntropometrico {
   sexo: string;
   imc: number;
   clasificacionIMC: string;
+  clasificacionZScore?: string;
   relacionCC: number;
   clasificacionCC: string;
   rangoPesoIdealMin: number;
@@ -160,6 +161,22 @@ const ListaAntropometria = () => {
     );
   };
 
+  const colorClasificacionPediatrica = (clasif?: string) => {
+    const c = (clasif || "").toLowerCase();
+    if (c.includes("obesidad")) return "text-red-600 dark:text-red-400";
+    if (c.includes("sobrepeso")) return "text-yellow-600 dark:text-yellow-400";
+    if (c.includes("normal") || c.includes("adecuado"))
+      return "text-green-600 dark:text-green-400";
+    if (
+      c.includes("bajo") ||
+      c.includes("desnutrici") ||
+      c.includes("riesgo") ||
+      c.includes("emaciad")
+    )
+      return "text-blue-600 dark:text-blue-400";
+    return "text-gray-600 dark:text-gray-400";
+  };
+
   return (
     <div className="flex w-full flex-col gap-5 p-5">
       <div className="flex items-center justify-between">
@@ -225,6 +242,7 @@ const ListaAntropometria = () => {
                   suprailiaco: r.suprailiaco,
                   grasaCorporal: r.grasaCorporal,
                   masaMagra: r.masaMagra,
+                  plieguesCalculados: r.plieguesCalculados,
                 }))}
               />
             </div>
@@ -323,7 +341,13 @@ const ListaAntropometria = () => {
                           </span>
                         </div>
                         <p className="text-xs text-brand-700 dark:text-brand-300">
-                          Promedio: {registro.pesoIdealPromedio || "--"} kg (IMC 21.7)
+                          Promedio: {registro.pesoIdealPromedio || "--"} kg
+                          {registro.pesoIdealPromedio && Number(registro.talla) > 0
+                            ? ` (IMC ${(
+                                registro.pesoIdealPromedio /
+                                Math.pow(Number(registro.talla) / 100, 2)
+                              ).toFixed(1)})`
+                            : ""}
                         </p>
                       </div>
                     </div>
@@ -342,11 +366,28 @@ const ListaAntropometria = () => {
                     <div className="space-y-4">
                       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                         <div className="mb-2 flex items-center justify-between">
-                          <span className="text-sm text-gray-600 dark:text-gray-400">IMC</span>
+                          <span className="text-sm text-gray-600 dark:text-gray-400">
+                            {registro.esPediatrico ? "IMC/Edad (Z-score)" : "IMC"}
+                          </span>
                           <span className="text-xl font-bold text-navy-700 dark:text-white">
                             {registro.imc}
                           </span>
                         </div>
+                        {registro.esPediatrico ? (
+                          <div
+                            className={`flex items-center gap-2 text-xs font-bold ${colorClasificacionPediatrica(registro.clasificacionZScore)}`}
+                          >
+                            {(registro.clasificacionZScore || "")
+                              .toLowerCase()
+                              .includes("obesidad") ? (
+                              <MdTrendingUp className="h-3 w-3" />
+                            ) : (
+                              <MdTrendingDown className="h-3 w-3" />
+                            )}
+                            {registro.clasificacionZScore ||
+                              clasificarIMC(Number(registro.imc) || 0, registro.edad).clasificacion}
+                          </div>
+                        ) : (
                         <div
                           className={`flex items-center gap-2 text-xs font-bold ${
                             registro.imc < 18.5
@@ -367,9 +408,10 @@ const ListaAntropometria = () => {
                           )}
                           {clasificarIMC(Number(registro.imc) || 0, registro.edad).clasificacion}
                         </div>
+                        )}
                       </div>
 
-                      {!registro.esPediatrico && (
+                      {(!registro.esPediatrico || registro.plieguesCalculados) && (
                         <>
                           <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                             <div className="mb-2 flex items-center justify-between">
@@ -378,18 +420,20 @@ const ListaAntropometria = () => {
                                 {registro.ffmi}
                               </span>
                             </div>
-                            <div
-                              className={`flex items-center gap-2 text-xs font-bold ${
-                                registro.clasificacionFFMI?.includes("Bajo")
-                                  ? "text-red-600 dark:text-red-400"
-                                  : registro.clasificacionFFMI?.includes("Promedio")
-                                    ? "text-yellow-600 dark:text-yellow-400"
-                                    : "text-green-600 dark:text-green-400"
-                              }`}
-                            >
-                              <MdSpeed className="h-3 w-3" />
-                              {registro.clasificacionFFMI}
-                            </div>
+                            {!registro.esPediatrico && (
+                              <div
+                                className={`flex items-center gap-2 text-xs font-bold ${
+                                  registro.clasificacionFFMI?.includes("Bajo")
+                                    ? "text-red-600 dark:text-red-400"
+                                    : registro.clasificacionFFMI?.includes("Promedio")
+                                      ? "text-yellow-600 dark:text-yellow-400"
+                                      : "text-green-600 dark:text-green-400"
+                                }`}
+                              >
+                                <MdSpeed className="h-3 w-3" />
+                                {registro.clasificacionFFMI}
+                              </div>
+                            )}
                           </div>
 
                           <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
@@ -404,15 +448,17 @@ const ListaAntropometria = () => {
                                 {registro.grasaCorporal}%
                               </span>
                             </div>
-                            <p className="text-xs font-medium text-brand-600 dark:text-brand-400">
-                              {registro.clasificacionGrasa}
-                            </p>
+                            {!registro.esPediatrico && (
+                              <p className="text-xs font-medium text-brand-600 dark:text-brand-400">
+                                {registro.clasificacionGrasa}
+                              </p>
+                            )}
                             <p className="text-xs text-gray-500 dark:text-gray-400">
                               Masa Magra: {registro.masaMagra} kg
                             </p>
                           </div>
 
-                          {registro.masaMagraIdealKg > 0 && (
+                          {!registro.esPediatrico && registro.masaMagraIdealKg > 0 && (
                             <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-brand-900/20">
                               <div className="mb-2 flex items-center gap-2">
                                 <MdRestaurantMenu className="h-4 w-4 text-brand-500" />
@@ -474,6 +520,10 @@ const ListaAntropometria = () => {
                             {[
                               { label: "Cintura", value: registro.cintura },
                               ...(registro.circunferenciaCefalica ? [{ label: "Circunferencia Cefálica", value: registro.circunferenciaCefalica }] : []),
+                              ...((registro.circunferenciaBraquial ?? (registro as any).brazo) ? [{ label: "Circunferencia Braquial (CB)", value: cb(registro) }] : []),
+                              ...(registro.maximaProtuberanciaBiceps ? [{ label: "Máx. Protuberancia Bíceps", value: biceps(registro) }] : []),
+                              ...(registro.pantorrilla ? [{ label: "Pantorrilla", value: registro.pantorrilla }] : []),
+                              ...(registro.muslo ? [{ label: "Muslo", value: registro.muslo }] : []),
                             ].map((item, i) => (
                               <div key={i} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                                 <div className="flex items-center justify-between">

@@ -529,7 +529,7 @@ function reemplazarPaginaDatosPaciente(
 
   // Get comparison data
   const recordatorio = anamnesis?.recordatorio24h || [];
-  const filas = calcularComparacion(recordatorio, plan);
+  const filas = calcularComparacion(recordatorio, plan, anamnesis?.resumenDiaRecomendado);
 
   // Build table commentary side by side
   const tableWrap = document.createElement("div");
@@ -550,7 +550,7 @@ function reemplazarPaginaDatosPaciente(
   const hr = document.createElement("tr");
   hr.style.backgroundColor = TURQUOISE;
   hr.style.color = "#fff";
-  ["Grupo de alimentos", "Consumo actual", "Pauta propuesta"].forEach((txt) => {
+  ["Grupo de alimentos", "Consumo actual", "Pauta propuesta", "Diferencia"].forEach((txt) => {
     const th = document.createElement("th");
     th.style.padding = "9px 12px";
     th.style.textAlign = "left";
@@ -589,6 +589,22 @@ function reemplazarPaginaDatosPaciente(
     tdPauta.textContent = f.pauta > 0 ? `${f.pauta} porciones/día` : "-";
     tr.appendChild(tdPauta);
 
+    const tdDif = document.createElement("td");
+    tdDif.style.padding = "8px 12px";
+    tdDif.style.borderBottom = "1px solid #ebede0";
+    tdDif.style.fontSize = "17px";
+    tdDif.style.fontWeight = "700";
+    tdDif.style.textAlign = "center";
+    if (f.diferencia === 0) {
+      tdDif.textContent = "✕";
+    } else if (f.diferencia > 0) {
+      tdDif.textContent = `↑ ${f.diferencia}`;
+    } else {
+      tdDif.textContent = `↓ ${Math.abs(f.diferencia)}`;
+    }
+    tdDif.style.color = "#000";
+    tr.appendChild(tdDif);
+
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
@@ -598,12 +614,13 @@ function reemplazarPaginaDatosPaciente(
   // Commentary (right side -33%)
   const commentary = document.createElement("div");
   commentary.style.flex = "0 0 34%";
-  commentary.style.fontSize = "15px";
-  commentary.style.lineHeight = "1.5";
-  commentary.style.color = "#555";
+  commentary.style.fontSize = "17px";
+  commentary.style.lineHeight = "1.55";
+  commentary.style.color = "#333";
   commentary.style.paddingTop = "4px";
+  commentary.style.paddingLeft = "28px";
 
-  const observacionTexto = plan?.pagina2?.diagnosticoIntegrado || "";
+  const observacionTexto = anamnesis?.observacion || plan?.pagina2?.diagnosticoIntegrado || "";
   if (observacionTexto) {
     const obsP = document.createElement("p");
     obsP.style.margin = "0";
@@ -1634,14 +1651,14 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any): HTMLElem
   body.appendChild(row);
 
   const colValores = document.createElement("div");
-  colValores.style.width = "300px";
+  colValores.style.width = "380px";
   colValores.style.flexShrink = "0";
   row.appendChild(colValores);
 
   function lineaValor(label: string, valor: string) {
     const p = document.createElement("p");
-    p.style.margin = "10px 0";
-    p.style.fontSize = "21px";
+    p.style.margin = "14px 0";
+    p.style.fontSize = "28px";
     p.style.fontFamily = '"Lora-Regular_1hl", serif';
     p.style.color = TEXT;
 
@@ -1666,7 +1683,7 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any): HTMLElem
 
   const colGrafico = document.createElement("div");
   colGrafico.style.position = "relative";
-  colGrafico.style.width = "550px";
+  colGrafico.style.width = "950px";
   colGrafico.style.height = "800px";
   colGrafico.style.flexShrink = "0";
   row.appendChild(colGrafico);
@@ -1686,7 +1703,7 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any): HTMLElem
     s.style.position = "absolute";
     s.style.left = left;
     s.style.top = top;
-    s.style.fontSize = "20px";
+    s.style.fontSize = "24px";
     s.style.fontFamily = '"Lora-Bold_1hm", serif';
     s.style.color = color;
     s.style.whiteSpace = "nowrap";
@@ -2490,7 +2507,8 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   // ── Renderizar páginas de porciones (11-15) con datos del plan y aversiones
   const comparacion = calcularComparacion(
     anamnesisReciente?.recordatorio24h ?? [],
-    planData
+    planData,
+    anamnesisReciente?.resumenDiaRecomendado
   );
   let paginaComparacion: HTMLElement | null = null;
   // Página de comparación deshabilitada

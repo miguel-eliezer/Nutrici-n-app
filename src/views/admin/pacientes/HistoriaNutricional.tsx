@@ -37,6 +37,7 @@ interface HistoriaClinica {
   edad: string;
   sexo?: string;
   fechaNacimiento?: string;
+  representante?: string;
   ocupacion: string;
   telefono: string;
   email: string;
@@ -64,6 +65,7 @@ interface HistoriaClinica {
   ansiedadAlimentaria?: string;
   calidadSueno?: string;
   escalaBristol?: string;
+  escalaBristolObs?: string;
   antecedentesClinicos?: { condiciones: string[]; otras: string };
   situacionClinica?: { situaciones: string[]; otras: string; valoraciones: string[] };
 }
@@ -241,12 +243,16 @@ const HistoriaNutricional = () => {
     id: string;
     fecha: string;
     peso: number | string;
+    talla?: number | string;
+    cintura?: number | string;
     tricipital: number | string;
     bicipital: number | string;
     subescapular: number | string;
     suprailiaco: number | string;
     grasaCorporal: number;
     masaMagra: number;
+    esPediatrico?: boolean;
+    plieguesCalculados?: boolean;
   }>>([]);
 
   useEffect(() => {
@@ -312,12 +318,16 @@ const HistoriaNutricional = () => {
               id: r.id,
               fecha: r.fecha,
               peso: r.peso,
+              talla: r.talla,
+              cintura: r.cintura,
               tricipital: r.tricipital,
               bicipital: r.bicipital,
               subescapular: r.subescapular,
               suprailiaco: r.suprailiaco,
               grasaCorporal: r.grasaCorporal,
               masaMagra: r.masaMagra,
+              esPediatrico: r.esPediatrico,
+              plieguesCalculados: r.plieguesCalculados,
             }));
           setRegistrosAntropometria(delPaciente);
         }
@@ -421,6 +431,9 @@ const HistoriaNutricional = () => {
                 { label: "Edad", value: `${paciente.edad} años` },
                 { label: "Sexo", value: paciente.sexo === "masculino" ? "Masculino" : paciente.sexo === "femenino" ? "Femenino" : "—" },
                 { label: "Fecha nacimiento", value: paciente.fechaNacimiento || "—" },
+                ...(paciente.representante
+                  ? [{ label: "Representante", value: paciente.representante }]
+                  : []),
                 { label: "Ocupación", value: paciente.ocupacion },
                 { label: "Teléfono", value: paciente.telefono },
                 { label: "Email", value: paciente.email },
@@ -544,7 +557,7 @@ const HistoriaNutricional = () => {
             </Card>
           )}
 
-          {(paciente.sintomas?.reflujo || paciente.sintomas?.cefalea || paciente.colorOrina || paciente.ansiedadAlimentaria || paciente.calidadSueno) && (
+          {(paciente.sintomas?.reflujo || paciente.sintomas?.cefalea || paciente.colorOrina || paciente.ansiedadAlimentaria || paciente.calidadSueno || paciente.escalaBristol || paciente.escalaBristolObs) && (
             <Card extra="p-6">
               <h4 className="mb-3 text-lg font-bold text-navy-700">Síntomas y Estilo de Vida</h4>
               <div className="space-y-2 text-sm">
@@ -573,6 +586,28 @@ const HistoriaNutricional = () => {
                   <div className="flex justify-between border-b border-gray-100 pb-1">
                     <span className="text-gray-500">Calidad de sueño</span>
                     <span className="font-bold text-navy-700">{paciente.calidadSueno === "buena" ? "Buena" : paciente.calidadSueno === "regular" ? "Regular" : paciente.calidadSueno === "mala" ? "Mala" : ""}</span>
+                  </div>
+                )}
+                {paciente.escalaBristol && (
+                  <div className="flex justify-between border-b border-gray-100 pb-1">
+                    <span className="text-gray-500">Escala de Bristol</span>
+                    <span className="font-bold text-navy-700">
+                      {{
+                        "1": "Tipo 1 - Bolas duras separadas (estreñimiento importante)",
+                        "2": "Tipo 2 - Salchicha con grumos (ligero estreñimiento)",
+                        "3": "Tipo 3 - Salchicha con grietas (normal)",
+                        "4": "Tipo 4 - Salchicha lisa y suave (normal)",
+                        "5": "Tipo 5 - Trozos blandos definidos (falta de fibra)",
+                        "6": "Tipo 6 - Trozos blandos/pastosos (ligera diarrea)",
+                        "7": "Tipo 7 - Líquido sin trozos sólidos (diarrea importante)",
+                      }[paciente.escalaBristol] || `Tipo ${paciente.escalaBristol}`}
+                    </span>
+                  </div>
+                )}
+                {paciente.escalaBristolObs && (
+                  <div className="border-b border-gray-100 pb-1">
+                    <p className="text-xs font-bold uppercase text-gray-500">Observaciones de la Escala de Bristol</p>
+                    <p className="mt-1 whitespace-pre-line text-sm text-navy-700">{paciente.escalaBristolObs}</p>
                   </div>
                 )}
               </div>
@@ -742,7 +777,10 @@ const HistoriaNutricional = () => {
           )}
 
           {registrosAntropometria.length >= 1 && (
-            <ProgresoAntropometria registros={registrosAntropometria} />
+            <ProgresoAntropometria
+              registros={registrosAntropometria}
+              esPediatrico={registrosAntropometria[0]?.esPediatrico || false}
+            />
           )}
         </div>
       </div>

@@ -61,7 +61,13 @@ export function buildContexto(
   registroAntropometria: any,
   proximaConsulta?: string
 ): ContextoReemplazo {
-  const nombre = (paciente?.nombre || "PACIENTE").toUpperCase();
+  const tokensNombre = (paciente?.nombre || "PACIENTE").trim().split(/\s+/).filter(Boolean);
+  const idxApellido = tokensNombre.length <= 3 ? tokensNombre.length - 1 : tokensNombre.length - 2;
+  const nombreCorto =
+    tokensNombre.length > 1
+      ? `${tokensNombre[0]} ${tokensNombre[idxApellido]}`
+      : tokensNombre[0] || "PACIENTE";
+  const nombre = nombreCorto.toUpperCase();
   const fechaConsulta = registroAntropometria?.fecha
     ? formatearFecha(registroAntropometria.fecha)
     : "—/—/—";

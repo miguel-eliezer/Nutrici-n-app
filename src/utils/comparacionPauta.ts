@@ -87,7 +87,8 @@ export function consumoPorGrupos(recordatorio: any[]): Record<string, number> {
 
 export function calcularComparacion(
   recordatorio: any[],
-  plan: PlanNutricionalData | null
+  plan: PlanNutricionalData | null,
+  recomendados?: Record<string, number | string>
 ): FilaComparacion[] {
   const consumo = consumoPorGrupos(recordatorio);
   const porciones = plan?.porciones || [];
@@ -95,12 +96,21 @@ export function calcularComparacion(
   return GRUPOS_COMPARACION.map((clave) => {
     const mapeo = MAPEO_A_PLAN[clave];
     const consumido = Math.round((consumo[clave] || 0) * 2) / 2;
+
+    const override = recomendados?.[clave];
+    const tieneOverride =
+      override !== undefined && override !== null && String(override) !== "";
+    const overrideNum = tieneOverride ? Number(override) : NaN;
+
     const pauta =
-      Math.round(
-        porciones
-          .filter((p: any) => mapeo.ids.includes(p.id))
-          .reduce((sum: number, p: any) => sum + (Number(p.cantidad) || 0), 0) * 2
-      ) / 2;
+      tieneOverride && !isNaN(overrideNum)
+        ? Math.round(overrideNum * 2) / 2
+        : Math.round(
+            porciones
+              .filter((p: any) => mapeo.ids.includes(p.id))
+              .reduce((sum: number, p: any) => sum + (Number(p.cantidad) || 0), 0) * 2
+          ) / 2;
+
     const diferencia = Math.round((consumido - pauta) * 2) / 2;
     return {
       clave,
@@ -153,9 +163,10 @@ export function requerimientoEnergia(pacienteId: string): number | null {
 
 export function resumenDia(
   recordatorio: any[],
-  plan: PlanNutricionalData | null
+  plan: PlanNutricionalData | null,
+  recomendados?: Record<string, number | string>
 ): FilaComparacion[] {
-  return calcularComparacion(recordatorio, plan);
+  return calcularComparacion(recordatorio, plan, recomendados);
 }
 
 export function totalConsumidoPorGrupos(recordatorio: any[]): string {

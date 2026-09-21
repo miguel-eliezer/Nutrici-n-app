@@ -13,6 +13,7 @@ interface RegistroResumen {
   suprailiaco: number | string;
   grasaCorporal: number;
   masaMagra: number;
+  plieguesCalculados?: boolean;
 }
 
 interface ProgresoAntropometriaProps {
@@ -44,6 +45,10 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
 
   const categorias = registrosOrdenados.map((r) =>
     formatearFechaCorta(r.fecha),
+  );
+
+  const tieneComposicion = registrosOrdenados.some(
+    (r) => r.plieguesCalculados || (r.grasaCorporal || 0) > 0,
   );
 
   const sumatoria = (r: RegistroResumen): number => {
@@ -215,6 +220,12 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
                 <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Peso (kg)</th>
                 <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Talla (cm)</th>
                 <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Cintura (cm)</th>
+                {tieneComposicion && (
+                  <>
+                    <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">% Masa grasa</th>
+                    <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Masa magra (kg)</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -224,6 +235,16 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
                   <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.peso}</td>
                   <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.talla || "--"}</td>
                   <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.cintura || "--"}</td>
+                  {tieneComposicion && (
+                    <>
+                      <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
+                        {r.grasaCorporal ? r.grasaCorporal.toFixed(2) : "--"}
+                      </td>
+                      <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
+                        {r.masaMagra ? r.masaMagra.toFixed(2) : "--"}
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -248,6 +269,27 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
             </div>
           </div>
         </div>
+
+        {tieneComposicion && (
+          <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2" data-pdf-charts="true">
+            <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+              <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+                Evolución de % de masa grasa
+              </h4>
+              <div className="h-[350px]">
+                <ReactApexChart type="line" height={350} options={opcionesGrasa} series={datosGrasa} />
+              </div>
+            </div>
+            <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+              <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+                Evolución de masa magra (kg)
+              </h4>
+              <div className="h-[350px]">
+                <ReactApexChart type="line" height={350} options={opcionesMagra} series={datosMagra} />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

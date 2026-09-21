@@ -222,6 +222,9 @@ export async function generarPDFConsulta(pacienteId: string | number) {
 
   const datosGen = [
     `Nombre completo: ${paciente.nombre || "No registrado"}`,
+    ...(paciente.representante
+      ? [`Representante: ${paciente.representante}`]
+      : []),
     `Edad: ${paciente.edad || "No registrada"} años`,
     `Fecha de nacimiento: ${paciente.fechaNacimiento || "No registrada"}`,
     `Cédula: ${paciente.cedula || "No registrada"}`,

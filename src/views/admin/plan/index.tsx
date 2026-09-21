@@ -765,16 +765,25 @@ const PlanNutricional = () => {
     setPlan((prev) => {
       if (!prev || !paciente) return prev;
       const sugerencias = sugerirPuntosMejorar(paciente, anamnesis);
-      const existentes = prev.pagina4.puntos;
-      const merged = existentes.length > 0
-        ? existentes.map((punto, i) =>
-            punto.titulo ? punto : sugerencias.puntos[i] || { titulo: "", descripcion: "" }
-          )
-        : sugerencias.puntos;
+      const existentes = prev.pagina4.puntos.filter(
+        (p) => (p.titulo || "").trim() !== ""
+      );
+      const usados = new Set(
+        existentes.map((p) => (p.titulo || "").trim().toLowerCase())
+      );
+      const disponibles = sugerencias.puntos.filter(
+        (s) =>
+          (s.titulo || "").trim() !== "" &&
+          !usados.has(s.titulo.trim().toLowerCase())
+      );
+      // Primera vez: agrega 6. Después: agrega 1 por clic hasta agotar.
+      const cantidad = existentes.length === 0 ? 6 : 1;
+      const nuevas = disponibles.slice(0, cantidad);
+      const merged = [...existentes, ...nuevas];
       return {
         ...prev,
         pagina4: {
-          puntos: merged,
+          puntos: merged.length > 0 ? merged : [{ titulo: "", descripcion: "" }],
           variabilidad: sugerencias.variabilidad || prev.pagina4.variabilidad,
         },
       };
@@ -811,7 +820,11 @@ const PlanNutricional = () => {
   const aplicarSugerenciaEjemplosMenu = () => {
     setPlan((prev) => {
       if (!prev) return prev;
-      const sugeridos = sugerirEjemplosMenu(prev.distribucion, anamnesis?.aversiones);
+      const sugeridos = sugerirEjemplosMenu(
+        prev.distribucion,
+        paciente?.aversiones,
+        paciente?.preferencias
+      );
 
       const horasAnamnesis: Record<string, string> = {};
       if (anamnesis?.recordatorio24h) {
@@ -1057,7 +1070,7 @@ const PlanNutricional = () => {
         <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-navy-700">
           <MdAssignment className="text-brand-500" /> Requerimiento calórico y macronutrientes
         </h3>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {[
             { label: "Energía (Kcal)", campo: "energia" as const, pct: undefined },
             { label: "Proteínas (g)", campo: "proteinas" as const, pct: "pctProteinas" as const },
@@ -1065,20 +1078,21 @@ const PlanNutricional = () => {
             { label: "Lípidos (g)", campo: "lipidos" as const, pct: "pctLipidos" as const },
           ].map((m) => (
             <div key={m.campo}>
-              <p className="mb-1 text-xs text-gray-500">
+              <p className="mb-1 text-sm text-gray-500">
                 {m.label}
               </p>
               {modoEdicion ? (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-2">
                   <input
                     type="number"
                     step="0.1"
                     min="0"
-                    value={plan.pagina2.macronutrientes[m.campo]}
-                    onChange={(e) =>
-                      actualizarMacro(m.campo, parseFloat(e.target.value) || 0)
-                    }
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                    value={plan.pagina2.macronutrientes[m.campo] || ""}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                      actualizarMacro(m.campo, parseFloat(raw) || 0);
+                    }}
+                    className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-500"
                   />
                   {m.pct && (
                     <div className="flex items-center">
@@ -1086,15 +1100,15 @@ const PlanNutricional = () => {
                         type="text"
                         inputMode="numeric"
                         pattern="[0-9]*"
-                        value={(plan.pagina2.macronutrientes as any)[m.pct] ?? ""}
+                        value={(plan.pagina2.macronutrientes as any)[m.pct] || ""}
                         onChange={(e) => {
                           const raw = e.target.value.replace(/[^0-9]/g, "");
                           actualizarPorcentajeMacro(m.pct!, parseInt(raw, 10) || 0);
                         }}
-                        className="w-14 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-center outline-none focus:border-brand-500"
+                        className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-base text-center outline-none focus:border-brand-500"
                         title="Porcentaje"
                       />
-                      <span className="ml-0.5 text-xs text-gray-400">%</span>
+                      <span className="ml-0.5 text-sm text-gray-400">%</span>
                     </div>
                   )}
                 </div>
@@ -1219,10 +1233,11 @@ const PlanNutricional = () => {
                   type="number"
                   step="0.5"
                   min="0"
-                  value={porcion.cantidad}
-                  onChange={(e) =>
-                    actualizarPorcion(index, "cantidad", parseFloat(e.target.value) || 0)
-                  }
+                  value={porcion.cantidad || ""}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                    actualizarPorcion(index, "cantidad", parseFloat(raw) || 0);
+                  }}
                   className="w-24 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-center outline-none focus:border-brand-500"
                 />
               </div>
@@ -1281,12 +1296,15 @@ const PlanNutricional = () => {
                               type="number"
                               step="0.5"
                               min="0"
-                              value={parsed.cantidad}
+                              value={parsed.cantidad === "0" ? "" : parsed.cantidad.replace(/^0+(?=\d)/, "")}
                               onChange={(e) =>
                                 actualizarDistribucion(
                                   comida,
                                   grupo,
-                                  combinarValorDistribucion(e.target.value, effectiveTag)
+                                  combinarValorDistribucion(
+                                    e.target.value.replace(/^0+(?=\d)/, ""),
+                                    effectiveTag
+                                  )
                                 )
                               }
                               placeholder="0"

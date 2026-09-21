@@ -34,6 +34,8 @@ interface Recordatorio24hProps {
   pacienteId?: string;
   recomendados?: Record<string, number | string>;
   onRecomendadosChange?: (rec: Record<string, number | string>) => void;
+  observacion?: string;
+  onObservacionChange?: (valor: string) => void;
 }
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
@@ -127,7 +129,7 @@ function opcionesCantidad(grupo?: string, item?: ItemComida): { label: string; v
   return opts;
 }
 
-const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pacienteId, recomendados, onRecomendadosChange }) => {
+const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pacienteId, recomendados, onRecomendadosChange, observacion, onObservacionChange }) => {
   const [tiempoSeleccionadoId, setTiempoSeleccionadoId] = useState<string>("");
 
   // Backfill: completa grupoAlimento/alimentoId/porciones de items guardados
@@ -197,7 +199,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     }
   }, [pacienteId]);
 
-  const filasResumen = resumenDia(tiempos, planPorciones);
+  const filasResumen = resumenDia(tiempos, planPorciones, recomendados);
   const consumo = consumoPorGrupos(tiempos);
   const energia = Math.round(energiaEstimada(consumo, tiempos));
   const requerimiento = pacienteId ? requerimientoEnergia(pacienteId) : null;
@@ -587,19 +589,6 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
             >
               <MdAdd className="h-4 w-4" /> Agregar alimento
             </button>
-
-            <div className="mt-4">
-              <label className="mb-1 block text-xs font-bold text-navy-700 dark:text-white">
-                Observaciones del tiempo de comida (opcional)
-              </label>
-              <textarea
-                value={t.observaciones ?? ""}
-                onChange={(e) => actualizarTiempoCampo(t.id, "observaciones", e.target.value)}
-                rows={2}
-                placeholder="Ej: Café negro sin azúcar..."
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-              />
-            </div>
           </div>
         ))}
 
@@ -617,6 +606,20 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
           <div className="flex flex-wrap gap-2">
             {TIEMPOS_SUGERIDOS.map((sug) => chipTiempo(sug))}
           </div>
+        </div>
+
+        {/* Observaciones generales de la anamnesis */}
+        <div className="mt-4">
+          <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
+            Observaciones de la Anamnesis Alimentaria
+          </label>
+          <textarea
+            value={observacion ?? ""}
+            onChange={(e) => onObservacionChange?.(e.target.value)}
+            rows={5}
+            placeholder="Describa las observaciones generales de la anamnesis alimentaria del paciente..."
+            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+          />
         </div>
       </div>
 

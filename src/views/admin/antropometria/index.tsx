@@ -14,6 +14,7 @@ import {
   MdInfo,
   MdAssignment,
   MdRestaurantMenu,
+  MdExpandMore,
 } from "react-icons/md";
 import {
   reglasPediatricas,
@@ -181,6 +182,7 @@ const Antropometria = () => {
   const [datos, setDatos] = useState<AntropometriaData>(estadoInicialDatos());
   const [resultados, setResultados] = useState<Resultados>(estadoInicialResultados());
   const [validacionError, setValidacionError] = useState("");
+  const [mostrarPlieguesPediatricos, setMostrarPlieguesPediatricos] = useState(false);
 
   const isDirty = datos.peso !== "" || datos.talla !== "";
   const confirm = useUnsavedChanges(isDirty, "Cambios sin guardar", "Tienes datos sin guardar en la evaluación antropométrica. Si sales ahora, perderás los cambios.");
@@ -250,7 +252,24 @@ const Antropometria = () => {
             diagnosticoAntropometrico: registro.diagnosticoAntropometrico || "",
             esPediatrico: registro.esPediatrico || false,
             plieguesCalculados: registro.plieguesCalculados || false,
+            zScorePrincipal: registro.zScorePrincipal,
+            clasificacionZScore: registro.clasificacionZScore || "",
+            indicadorUsado: registro.indicadorUsado,
+            zScoreTallaEdad: registro.zScoreTallaEdad,
+            clasificacionTalla: registro.clasificacionTalla || "",
+            cinturaPercentil: registro.cinturaPercentil,
+            cinturaClasificacion: registro.cinturaClasificacion || "",
           });
+
+          if (
+            registro.esPediatrico &&
+            (registro.tricipital ||
+              registro.bicipital ||
+              registro.subescapular ||
+              registro.suprailiaco)
+          ) {
+            setMostrarPlieguesPediatricos(true);
+          }
         }
       }
     } else if (id) {
@@ -403,15 +422,20 @@ const Antropometria = () => {
     }
   }, [datos.cintura, datos.cadera, datos.sexo]);
 
-  // Calcular Durnin/FFMI/% grasa (omitir si pediátrico)
+  // Calcular Durnin/FFMI/% grasa
+  // En pediátricos se calcula solo si el evaluador ingresa los pliegues (opcional)
   useEffect(() => {
     const edadNum = parseInt(datos.edad, 10) || 0;
     const esPedi = esPediatricoRegla(edadNum);
+    const tienePlieguesPediatricos = Boolean(
+      datos.tricipital && datos.bicipital && datos.subescapular && datos.suprailiaco
+    );
 
     if (
       esPedi &&
       !reglasPediatricas.calcularDurnin &&
-      !reglasPediatricas.calcularFFMI
+      !reglasPediatricas.calcularFFMI &&
+      !tienePlieguesPediatricos
     ) {
       setResultados((prev) => ({
         ...prev,
@@ -673,6 +697,9 @@ const Antropometria = () => {
     resultados.masaMuscularPantorrilla,
     resultados.riesgoNutricionalMayor,
     resultados.esPediatrico,
+    resultados.clasificacionZScore,
+    resultados.clasificacionTalla,
+    resultados.cinturaClasificacion,
     datos.sexo,
   ]);
 
@@ -1143,6 +1170,92 @@ const Antropometria = () => {
               )}
             </div>
 
+            {resultados.esPediatrico && (
+              <div className="mb-6 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                <button
+                  type="button"
+                  onClick={() => setMostrarPlieguesPediatricos((v) => !v)}
+                  className="flex w-full items-center justify-between gap-3 text-left"
+                >
+                  <span className="flex items-center gap-2 text-lg font-semibold text-navy-700 dark:text-white">
+                    <MdAccessibility className="h-5 w-5 text-brand-500" />
+                    Composición corporal (opcional)
+                  </span>
+                  <MdExpandMore
+                    className={`h-6 w-6 text-brand-500 transition-transform ${
+                      mostrarPlieguesPediatricos ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                <p className="mt-2 text-xs text-gray-500">
+                  Para pacientes deportistas o cuando se requiera estimar el % de
+                  grasa y masa magra. No es obligatorio en todos los casos
+                  pediátricos.
+                </p>
+                {mostrarPlieguesPediatricos && (
+                  <div className="mt-4">
+                    <h5 className="mb-3 text-base font-semibold text-navy-700 dark:text-white">
+                      Circunferencias (cm)
+                    </h5>
+                    <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {[
+                        { name: "circunferenciaBraquial", label: "Circunferencia Braquial (CB)" },
+                        { name: "maximaProtuberanciaBiceps", label: "Máx. Protuberancia del Bíceps" },
+                        { name: "pantorrilla", label: "Pantorrilla" },
+                        { name: "muslo", label: "Muslo" },
+                      ].map((c) => (
+                        <div key={c.name}>
+                          <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                            {c.label}
+                          </label>
+                          <input
+                            type="number"
+                            name={c.name}
+                            value={(datos as any)[c.name]}
+                            onChange={handleChange}
+                            className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                            placeholder="Ej: 25"
+                            step="0.1"
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <h5 className="mb-3 text-base font-semibold text-navy-700 dark:text-white">
+                      Pliegues Cutáneos (mm)
+                    </h5>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {[
+                        { name: "tricipital", label: "Tricipital" },
+                        { name: "bicipital", label: "Bicipital" },
+                        { name: "subescapular", label: "Subescapular" },
+                        { name: "suprailiaco", label: "Suprailíaco" },
+                      ].map((p) => (
+                        <div key={p.name}>
+                          <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                            {p.label}
+                          </label>
+                          <input
+                            type="number"
+                            name={p.name}
+                            value={(datos as any)[p.name]}
+                            onChange={handleChange}
+                            className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                            placeholder="Ej: 12"
+                            step="0.1"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-gray-500">
+                      Complete los 4 pliegues para calcular el % de grasa y la masa
+                      magra.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {!resultados.esPediatrico && (
             <div className="mb-6">
               <h5 className="mb-4 text-lg font-semibold text-navy-700 dark:text-white">
@@ -1408,7 +1521,7 @@ const Antropometria = () => {
               </div>
             )}
 
-            {!resultados.esPediatrico && (
+            {(!resultados.esPediatrico || resultados.plieguesCalculados) && (
               <>
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                   <div className="mb-2 flex items-center justify-between">
@@ -1439,9 +1552,11 @@ const Antropometria = () => {
                       ? `${resultados.grasaCorporal}%`
                       : "--"}
                   </div>
-                  <div className="text-sm font-medium text-brand-600 dark:text-brand-400">
-                    {resultados.clasificacionGrasa || "Complete todos los datos"}
-                  </div>
+                  {!resultados.esPediatrico && (
+                    <div className="text-sm font-medium text-brand-600 dark:text-brand-400">
+                      {resultados.clasificacionGrasa || "Complete todos los datos"}
+                    </div>
+                  )}
                 </div>
 
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
@@ -1459,6 +1574,7 @@ const Antropometria = () => {
                   <div className="text-sm text-gray-500">Calculada automáticamente</div>
                 </div>
 
+                {!resultados.esPediatrico && (
                 <div className="mb-6 rounded-xl bg-brand-50 p-4 dark:bg-brand-900/20">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
@@ -1510,6 +1626,7 @@ const Antropometria = () => {
                     </div>
                   )}
                 </div>
+                )}
 
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                   <div className="mb-2 flex items-center justify-between">
@@ -1521,9 +1638,11 @@ const Antropometria = () => {
                   <div className="text-3xl font-bold text-navy-700 dark:text-white">
                     {resultados.ffmi > 0 ? resultados.ffmi : "--"}
                   </div>
-                  <div className={`text-sm font-medium ${resultados.colorFFMI}`}>
-                    {resultados.clasificacionFFMI || "Complete pliegues"}
-                  </div>
+                  {!resultados.esPediatrico && (
+                    <div className={`text-sm font-medium ${resultados.colorFFMI}`}>
+                      {resultados.clasificacionFFMI || "Complete pliegues"}
+                    </div>
+                  )}
                 </div>
               </>
             )}

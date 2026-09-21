@@ -12,7 +12,24 @@ import {
   SITUACIONES_CLINICAS,
   VALORACIONES_NUTRICIONALES,
 } from "data/condicionesClinicas";
+import { ALIMENTOS } from "data/alimentos";
 import { MdAdd, MdDelete, MdLocalHospital, MdAssignment } from "react-icons/md";
+
+const VALORES_GENERICOS_HABITOS = new Set([
+  "Ninguna en particular", "Vegetariana", "Vegana", "Pescetariana", "Flexitariana",
+  "Mediterránea", "Keto/Cetogénica", "Paleo", "Low carb", "DASH", "Comida casera",
+  "Comida rápida", "Comida picante", "Comida dulce", "Comida salada", "Frutas", "Verduras",
+  "Carnes rojas", "Pollo", "Pescado", "Mariscos", "Pastas", "Arroz", "Pan", "Lácteos",
+  "Quesos", "Yogurt", "Jugos naturales", "Agua simple", "Té", "Café", "Huevos", "Queso",
+  "Leche", "Frijoles/Legumbres", "Soja", "Tofu", "Nueces", "Cacahuates/Maní", "Semillas",
+  "Aceites", "Mantequilla", "Margarina", "Azúcar", "Endulzantes artificiales", "Sal",
+  "Comida grasosa", "Comida frita", "Comida procesada", "Bebidas carbonatadas", "Alcohol",
+  "Jugos embotellados",
+]);
+
+const OPCIONES_ALIMENTOS = Array.from(
+  new Map(ALIMENTOS.map((a) => [a.nombre, { value: a.nombre, label: a.nombre }])).values()
+).filter((o) => !VALORES_GENERICOS_HABITOS.has(o.value));
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
@@ -86,6 +103,7 @@ const NFTMarketplace = () => {
     comentariosExtra: "",
     antecedentesQuirurgicos: "",
     fechaNacimiento: "",
+    representante: "",
     tipoPaciente: "privado" as "sitssa" | "privado",
     convenio: "",
     entrenamientos: [] as { id: string; tipo: string; duracionMin: string; diasSemana: string }[],
@@ -160,6 +178,7 @@ const NFTMarketplace = () => {
     calidadSueno: { horas: "", calidad: "" },
     detallesSintomas: "",
     escalaBristol: "",
+    escalaBristolObs: "",
     antecedentesClinicos: { condiciones: [] as string[], otras: "" },
     situacionClinica: {
       situaciones: [] as string[],
@@ -225,37 +244,6 @@ const NFTMarketplace = () => {
     setPaciente((prev) => ({
       ...prev,
       antecedentesClinicos: { ...prev.antecedentesClinicos, otras: valor },
-    }));
-  };
-
-  const toggleSituacionClinica = (clave: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      situacionClinica: {
-        ...prev.situacionClinica,
-        situaciones: prev.situacionClinica.situaciones.includes(clave)
-          ? prev.situacionClinica.situaciones.filter((s) => s !== clave)
-          : [...prev.situacionClinica.situaciones, clave],
-      },
-    }));
-  };
-
-  const cambiarOtrasSituacionesClinicas = (valor: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      situacionClinica: { ...prev.situacionClinica, otras: valor },
-    }));
-  };
-
-  const toggleValoracionNutricional = (clave: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      situacionClinica: {
-        ...prev.situacionClinica,
-        valoraciones: prev.situacionClinica.valoraciones.includes(clave)
-          ? prev.situacionClinica.valoraciones.filter((v) => v !== clave)
-          : [...prev.situacionClinica.valoraciones, clave],
-      },
     }));
   };
 
@@ -375,6 +363,7 @@ const NFTMarketplace = () => {
       comentariosExtra: "",
       antecedentesQuirurgicos: "",
       fechaNacimiento: "",
+      representante: "",
       tipoPaciente: "privado",
       convenio: "",
       entrenamientos: [],
@@ -449,6 +438,7 @@ const NFTMarketplace = () => {
       calidadSueno: { horas: "", calidad: "" },
       detallesSintomas: "",
       escalaBristol: "",
+      escalaBristolObs: "",
       antecedentesClinicos: { condiciones: [] as string[], otras: "" },
       situacionClinica: {
         situaciones: [] as string[],
@@ -603,6 +593,9 @@ const NFTMarketplace = () => {
             </div>
           </div>
           <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
+          {(parseInt(paciente.edad, 10) || 0) > 0 && (parseInt(paciente.edad, 10) || 0) < 20 && (
+            <InputField id="representante" label="Nombre del representante" extra="" placeholder="Nombre del representante o tutor" variant="default" value={paciente.representante || ""} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("representante", e.target.value)} />
+          )}
           <InputField id="telefono" label="Teléfono*" extra="" placeholder="Número de teléfono" variant="default" value={paciente.telefono} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("telefono", e.target.value)} />
           <EmailField onChange={(value: string) => handleInputChange("email", value)} />
           <ModalSelect
@@ -827,52 +820,6 @@ const NFTMarketplace = () => {
       </Card>
 
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-lg font-bold text-brand-700">Situación clínica actual</h3>
-        <div>
-          <p className="mb-2 text-xs font-bold uppercase text-gray-500">Situaciones clínicas</p>
-          <div className="mb-3 flex flex-wrap gap-2">
-            {SITUACIONES_CLINICAS.map((s) => {
-              const activa = paciente.situacionClinica.situaciones.includes(s.clave);
-              return (
-                <button
-                  key={s.clave}
-                  type="button"
-                  onClick={() => toggleSituacionClinica(s.clave)}
-                  className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-                >
-                  {s.etiqueta}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <input
-          value={paciente.situacionClinica.otras}
-          onChange={(e) => cambiarOtrasSituacionesClinicas(e.target.value)}
-          placeholder="Otras situaciones clínicas relevantes..."
-          className="mb-3 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-        />
-        <div>
-          <p className="mb-2 text-xs font-bold uppercase text-gray-500">Valoración nutricional</p>
-          <div className="flex flex-wrap gap-2">
-            {VALORACIONES_NUTRICIONALES.map((v) => {
-              const activa = paciente.situacionClinica.valoraciones.includes(v.clave);
-              return (
-                <button
-                  key={v.clave}
-                  type="button"
-                  onClick={() => toggleValoracionNutricional(v.clave)}
-                  className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-                >
-                  {v.etiqueta}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </Card>
-
-      <Card extra="w-full p-4">
         <div className="grid grid-cols-1 gap-4">
           <ModalSelectMedicamentos
             id="medicamentos"
@@ -989,6 +936,7 @@ const NFTMarketplace = () => {
                 { value: "Agua simple", label: "Agua simple" },
                 { value: "Té", label: "Té" },
                 { value: "Café", label: "Café" },
+                ...OPCIONES_ALIMENTOS,
               ]}
             />
             <ModalSelect
@@ -1038,6 +986,7 @@ const NFTMarketplace = () => {
                 { value: "Café", label: "Café" },
                 { value: "Té", label: "Té" },
                 { value: "Jugos embotellados", label: "Jugos embotellados" },
+                ...OPCIONES_ALIMENTOS,
               ]}
             />
           </div>
@@ -1148,38 +1097,78 @@ const NFTMarketplace = () => {
             { key: "alcohol", label: "Alcohol" },
             { key: "ejercicio", label: "Ejercicio físico" },
             { key: "agua", label: "Consumo de agua" },
-          ].map((habito) => (
-            <div key={habito.key} className="flex items-center gap-4 rounded-lg border border-gray-200 p-3">
-              <label className="flex items-center gap-2">
-                <Checkbox checked={paciente.habitos[habito.key as keyof typeof paciente.habitos].activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key, "activo", e.target.checked)} />
-                <span className="font-medium text-navy-700">{habito.label}</span>
-              </label>
-              <ModalSelect
-                id={`habito-${habito.key}`}
-                extra="mb-0 flex-1"
-                placeholder="Frecuencia"
-                value={paciente.habitos[habito.key as keyof typeof paciente.habitos].frecuencia}
-                onChange={(value: string) => handleHabitoChange(habito.key, "frecuencia", value)}
-                options={[
-                  { value: "Nunca", label: "Nunca" },
-                  { value: "1 vez/semana", label: "1 vez por semana" },
-                  { value: "2 veces/semana", label: "2 veces por semana" },
-                  { value: "3 veces/semana", label: "3 veces por semana" },
-                  { value: "4 veces/semana", label: "4 veces por semana" },
-                  { value: "5 veces/semana", label: "5 veces por semana" },
-                  { value: "6 veces/semana", label: "6 veces por semana" },
-                  { value: "1 vez/mes", label: "1 vez al mes" },
-                  { value: "2 veces/mes", label: "2 veces al mes" },
-                  { value: "3 veces/mes", label: "3 veces al mes" },
-                  { value: "4+ veces/mes", label: "4 o más veces al mes" },
-                  { value: "1 vez/día", label: "1 vez al día" },
-                  { value: "2 veces/día", label: "2 veces al día" },
-                  { value: "3 veces/día", label: "3 veces al día" },
-                  { value: "4+ veces/día", label: "4 o más veces al día" },
-                ]}
-              />
-            </div>
-          ))}
+          ].map((habito) => {
+            const hab = paciente.habitos[habito.key as keyof typeof paciente.habitos];
+
+            if (habito.key === "agua") {
+              const match = (hab.frecuencia || "").match(/^([\d.,]+)\s*(vasos?|ml)/i);
+              const cantidad = match ? match[1] : "";
+              const unidad = match && /ml/i.test(match[2]) ? "ml" : "vasos";
+              const setAgua = (cant: string, uni: string) => {
+                handleHabitoChange("agua", "frecuencia", cant ? `${cant} ${uni}/día` : "");
+              };
+              return (
+                <div key={habito.key} className="flex items-center gap-4 rounded-lg border border-gray-200 p-3">
+                  <label className="flex items-center gap-2">
+                    <Checkbox checked={hab.activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key, "activo", e.target.checked)} />
+                    <span className="font-medium text-navy-700">{habito.label}</span>
+                  </label>
+                  <div className="flex flex-1 items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="Cantidad"
+                      value={cantidad}
+                      onChange={(e) => setAgua(e.target.value, unidad)}
+                      className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                    />
+                    <select
+                      value={unidad}
+                      onChange={(e) => setAgua(cantidad, e.target.value)}
+                      className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                    >
+                      <option value="vasos">Vasos/día</option>
+                      <option value="ml">ml/día</option>
+                    </select>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div key={habito.key} className="flex items-center gap-4 rounded-lg border border-gray-200 p-3">
+                <label className="flex items-center gap-2">
+                  <Checkbox checked={hab.activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key, "activo", e.target.checked)} />
+                  <span className="font-medium text-navy-700">{habito.label}</span>
+                </label>
+                <ModalSelect
+                  id={`habito-${habito.key}`}
+                  extra="mb-0 flex-1"
+                  placeholder="Frecuencia"
+                  value={hab.frecuencia}
+                  onChange={(value: string) => handleHabitoChange(habito.key, "frecuencia", value)}
+                  options={[
+                    { value: "Nunca", label: "Nunca" },
+                    { value: "1 vez/semana", label: "1 vez por semana" },
+                    { value: "2 veces/semana", label: "2 veces por semana" },
+                    { value: "3 veces/semana", label: "3 veces por semana" },
+                    { value: "4 veces/semana", label: "4 veces por semana" },
+                    { value: "5 veces/semana", label: "5 veces por semana" },
+                    { value: "6 veces/semana", label: "6 veces por semana" },
+                    { value: "1 vez/mes", label: "1 vez al mes" },
+                    { value: "2 veces/mes", label: "2 veces al mes" },
+                    { value: "3 veces/mes", label: "3 veces al mes" },
+                    { value: "4+ veces/mes", label: "4 o más veces al mes" },
+                    { value: "1 vez/día", label: "1 vez al día" },
+                    { value: "2 veces/día", label: "2 veces al día" },
+                    { value: "3 veces/día", label: "3 veces al día" },
+                    { value: "4+ veces/día", label: "4 o más veces al día" },
+                  ]}
+                />
+              </div>
+            );
+          })}
         </div>
       </Card>
 
@@ -1368,6 +1357,18 @@ const NFTMarketplace = () => {
                 Tipo {item.t}
               </button>
             ))}
+          </div>
+          <div className="mt-4">
+            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">
+              Observaciones de la Escala de Bristol
+            </label>
+            <textarea
+              value={paciente.escalaBristolObs || ""}
+              onChange={(e) => handleInputChange("escalaBristolObs", e.target.value)}
+              rows={3}
+              placeholder="Describa observaciones sobre el tipo de heces, frecuencia, consistencia u otros detalles..."
+              className="w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            />
           </div>
         </div>
       </Card>
