@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { MdCloudUpload, MdCloudDownload, MdCheckCircle, MdClose } from "react-icons/md";
+import { MdCloudUpload, MdCloudDownload, MdCheckCircle, MdClose, MdFolderOpen } from "react-icons/md";
 import { exportarDatos, importarDatos } from "utils/backupRestore";
+import { esTauri, obtenerRutaCarpeta, abrirCarpetaDatos } from "utils/persistencia";
 
 const SidebarCard = () => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -50,6 +51,23 @@ const SidebarCard = () => {
       <p className="mb-3 text-sm font-bold text-navy-700 dark:text-white">
         Respaldo de Datos
       </p>
+
+      {esTauri && obtenerRutaCarpeta() && (
+        <div className="mb-3 w-full rounded-xl bg-gray-50 p-2 dark:bg-navy-800">
+          <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+            Carpeta de datos
+          </p>
+          <p className="mb-2 break-all text-[10px] leading-tight text-gray-500">
+            {obtenerRutaCarpeta()}
+          </p>
+          <button
+            onClick={() => abrirCarpetaDatos()}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gray-200 px-3 py-1.5 text-[11px] font-semibold text-navy-700 transition hover:bg-gray-300 dark:bg-navy-700 dark:text-white"
+          >
+            <MdFolderOpen className="h-4 w-4" /> Abrir carpeta
+          </button>
+        </div>
+      )}
 
       <button
         onClick={() => {
