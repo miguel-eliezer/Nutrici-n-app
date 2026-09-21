@@ -7,7 +7,8 @@ import { invoke } from "@tauri-apps/api/core";
  * La carpeta de datos es: Documentos\Nutrición App
  * Cada clave de localStorage se guarda en un archivo JSON legible.
  *
- * Etapa 1: detección de Tauri, mapeo de claves y lectura/hidratación.
+ * - Al iniciar: lee los archivos y rellena localStorage (o migra si está vacía).
+ * - Al guardar: cada escritura en localStorage se refleja en su archivo.
  */
 
 // ¿Estamos corriendo dentro de la app Tauri? (no en un navegador normal)
@@ -57,6 +58,7 @@ export function claveDeRuta(ruta: string): string | null {
 
 let inicializado = false;
 let hidratando = false;
+let shimInstalado = false;
 let rutaCarpeta = "";
 
 export function estaInicializado(): boolean {
@@ -71,7 +73,112 @@ export function obtenerRutaCarpeta(): string {
   return rutaCarpeta;
 }
 
+// ── Escritura / borrado de archivos ──────────────────────────────────────────
+
+export async function escribirArchivo(
+  ruta: string,
+  contenido: string
+): Promise<void> {
+  if (!esTauri) return;
+  await invoke("escribir_archivo", { ruta, contenido });
+}
+
+async function eliminarArchivo(ruta: string): Promise<void> {
+  if (!esTauri) return;
+  await invoke("eliminar_archivo", { ruta });
+}
+
+// ── "Shim": refleja cada escritura de localStorage en su archivo ─────────────
+
+const ELIMINAR = "\u0000__eliminar__";
+const pendientes = new Map<string, string>(); // key -> contenido (o ELIMINAR)
+const temporizadores = new Map<string, ReturnType<typeof setTimeout>>();
+
+function escribirPendiente(key: string) {
+  const t = temporizadores.get(key);
+  if (t) clearTimeout(t);
+  temporizadores.delete(key);
+
+  if (!pendientes.has(key)) return;
+  const value = pendientes.get(key) as string;
+  pendientes.delete(key);
+
+  const ruta = rutaDeClave(key);
+  if (value === ELIMINAR) {
+    eliminarArchivo(ruta).catch((e) =>
+      console.error(`[persistencia] No se pudo eliminar ${ruta}:`, e)
+    );
+  } else {
+    escribirArchivo(ruta, value).catch((e) =>
+      console.error(`[persistencia] No se pudo escribir ${ruta}:`, e)
+    );
+  }
+}
+
+function programar(key: string, value: string) {
+  pendientes.set(key, value);
+  const previo = temporizadores.get(key);
+  if (previo) clearTimeout(previo);
+  const t = setTimeout(() => escribirPendiente(key), 250);
+  temporizadores.set(key, t);
+}
+
+/** Fuerza la escritura inmediata de todo lo pendiente (al cerrar la app). */
+export function vaciarPendientes() {
+  for (const key of Array.from(pendientes.keys())) escribirPendiente(key);
+}
+
+function instalarShim() {
+  if (shimInstalado || !esTauri) return;
+  shimInstalado = true;
+
+  const setItemOriginal = Storage.prototype.setItem;
+  const removeItemOriginal = Storage.prototype.removeItem;
+
+  Storage.prototype.setItem = function (
+    this: Storage,
+    key: string,
+    value: string
+  ) {
+    setItemOriginal.call(this, key, value);
+    if (this === localStorage && !hidratando && typeof key === "string") {
+      programar(key, String(value));
+    }
+  };
+
+  Storage.prototype.removeItem = function (this: Storage, key: string) {
+    removeItemOriginal.call(this, key);
+    if (this === localStorage && !hidratando && typeof key === "string") {
+      programar(key, ELIMINAR);
+    }
+  };
+
+  window.addEventListener("beforeunload", () => vaciarPendientes());
+
+  console.info("[persistencia] Escritura directa a archivos activada.");
+}
+
 // ── Inicialización ───────────────────────────────────────────────────────────
+
+async function migrarLocalStorageAArchivos(): Promise<void> {
+  console.info(
+    "[persistencia] Carpeta vacía: migrando localStorage a archivos..."
+  );
+  let migradas = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key) continue;
+    const value = localStorage.getItem(key);
+    if (value == null) continue;
+    try {
+      await escribirArchivo(rutaDeClave(key), value);
+      migradas++;
+    } catch (e) {
+      console.error(`[persistencia] Error migrando ${key}:`, e);
+    }
+  }
+  console.info(`[persistencia] Migración completa: ${migradas} claves.`);
+}
 
 /**
  * Lee los archivos de la carpeta de datos y rellena localStorage.
@@ -98,13 +205,12 @@ export async function inicializarPersistencia(): Promise<void> {
     );
 
     if (rutas.length === 0) {
-      // Primera ejecución con el nuevo sistema: todavía no hay archivos.
-      console.info(
-        "[persistencia] Carpeta vacía. (La migración se hará en la Etapa 2)."
-      );
+      await migrarLocalStorageAArchivos();
     } else {
       hidratando = true;
       try {
+        // Los archivos son la fuente de verdad: limpiar y volver a llenar.
+        localStorage.clear();
         for (const [rel, contenido] of Object.entries(archivos)) {
           const clave = claveDeRuta(rel);
           if (!clave) continue;
@@ -119,6 +225,8 @@ export async function inicializarPersistencia(): Promise<void> {
       }
       console.info("[persistencia] localStorage hidratado desde los archivos.");
     }
+
+    instalarShim();
   } catch (e) {
     console.error(
       "[persistencia] Error al inicializar (se seguirá usando localStorage):",
@@ -137,6 +245,7 @@ export async function recargarDesdeArchivo(): Promise<void> {
   const archivos = await invoke<Record<string, string>>("leer_archivos");
   hidratando = true;
   try {
+    localStorage.clear();
     for (const [rel, contenido] of Object.entries(archivos)) {
       const clave = claveDeRuta(rel);
       if (clave) localStorage.setItem(clave, contenido);
@@ -152,16 +261,4 @@ export async function recargarDesdeArchivo(): Promise<void> {
 export async function abrirCarpetaDatos(): Promise<void> {
   if (!esTauri) return;
   await invoke("abrir_carpeta");
-}
-
-/**
- * Escribe un archivo (usado en la Etapa 2 por el shim). Por ahora expuesto
- * para pruebas y para la migración.
- */
-export async function escribirArchivo(
-  ruta: string,
-  contenido: string
-): Promise<void> {
-  if (!esTauri) return;
-  await invoke("escribir_archivo", { ruta, contenido });
 }

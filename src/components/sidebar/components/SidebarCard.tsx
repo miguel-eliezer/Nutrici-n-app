@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { MdCloudUpload, MdCloudDownload, MdCheckCircle, MdClose, MdFolderOpen } from "react-icons/md";
+import { MdCloudUpload, MdCloudDownload, MdCheckCircle, MdClose, MdFolderOpen, MdRefresh } from "react-icons/md";
 import { exportarDatos, importarDatos } from "utils/backupRestore";
-import { esTauri, obtenerRutaCarpeta, abrirCarpetaDatos } from "utils/persistencia";
+import { esTauri, obtenerRutaCarpeta, abrirCarpetaDatos, recargarDesdeArchivo } from "utils/persistencia";
 
 const SidebarCard = () => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -65,6 +65,25 @@ const SidebarCard = () => {
             className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gray-200 px-3 py-1.5 text-[11px] font-semibold text-navy-700 transition hover:bg-gray-300 dark:bg-navy-700 dark:text-white"
           >
             <MdFolderOpen className="h-4 w-4" /> Abrir carpeta
+          </button>
+          <button
+            onClick={async () => {
+              if (
+                !window.confirm(
+                  "¿Recargar los datos desde los archivos?\n\nSe reemplazarán los datos actuales en memoria por los del archivo. La página se recargará."
+                )
+              )
+                return;
+              try {
+                await recargarDesdeArchivo();
+                window.location.reload();
+              } catch (e) {
+                alert("No se pudo recargar desde el archivo: " + e);
+              }
+            }}
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-gray-200 px-3 py-1.5 text-[11px] font-semibold text-navy-700 transition hover:bg-gray-300 dark:bg-navy-700 dark:text-white"
+          >
+            <MdRefresh className="h-4 w-4" /> Recargar desde archivo
           </button>
         </div>
       )}
