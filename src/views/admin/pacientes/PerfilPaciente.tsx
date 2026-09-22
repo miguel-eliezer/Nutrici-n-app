@@ -9,6 +9,7 @@ import {
   MdChildCare,
   MdPerson,
   MdPictureAsPdf,
+  MdEditNote,
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
 import { generarPDFConsulta } from "utils/generarPDFConsulta";
@@ -155,6 +156,14 @@ const PacientePerfil = () => {
       color: "bg-orange-50",
       ruta: `/admin/paciente/plan/${id}`,
     },
+    {
+      id: "consultas",
+      titulo: "CONSULTAS",
+      descripcion: "Registrar y ver las consultas del paciente",
+      icon: <MdEditNote className="h-12 w-12 text-teal-500" />,
+      color: "bg-teal-50",
+      ruta: `/admin/paciente/consultas/${id}`,
+    },
   ];
 
   return (
@@ -199,7 +208,7 @@ const PacientePerfil = () => {
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {secciones.map((seccion) => (
           <button
             key={seccion.id}

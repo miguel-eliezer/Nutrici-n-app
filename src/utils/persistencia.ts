@@ -24,11 +24,15 @@ const CARPETA_ANTROPOMETRIAS = "antropometrias";
 const CARPETA_ANAMNESIS = "anamnesis";
 const CARPETA_PLANES = "planes";
 const CARPETA_NOTAS = "notas";
+const CARPETA_CONSULTAS = "consultas";
+const CARPETA_NOTAS_RAPIDAS = "notasRapidas";
 const CARPETA_OTROS = "otros";
 
 const PREFIJO_ANAMNESIS = "anamnesisAlimentariaHistorial_";
 const PREFIJO_PLANES = "planesNutricionales_";
 const PREFIJO_NOTAS = "notas_evolucion_";
+const PREFIJO_CONSULTAS = "consultas_";
+const PREFIJO_NOTAS_RAPIDAS = "notas_rapidas_";
 
 // ── Utilidades de nombres ────────────────────────────────────────────────────
 
@@ -244,6 +248,22 @@ async function escribirClave(key: string, value: string): Promise<void> {
     );
     return;
   }
+  m = key.match(new RegExp(`^${PREFIJO_CONSULTAS}(.+)$`));
+  if (m) {
+    await escribirArchivo(
+      `${CARPETA_CONSULTAS}/${nombreArchivoPorId(m[1])}.json`,
+      value
+    );
+    return;
+  }
+  m = key.match(new RegExp(`^${PREFIJO_NOTAS_RAPIDAS}(.+)$`));
+  if (m) {
+    await escribirArchivo(
+      `${CARPETA_NOTAS_RAPIDAS}/${nombreArchivoPorId(m[1])}.json`,
+      value
+    );
+    return;
+  }
 
   await escribirArchivo(`${CARPETA_OTROS}/${sanitizar(key)}.json`, value);
 }
@@ -257,22 +277,23 @@ async function eliminarClave(key: string): Promise<void> {
     await limpiarCarpeta(CARPETA_ANTROPOMETRIAS, new Set());
     return;
   }
-  const m = key.match(
-    new RegExp(`^(${PREFIJO_ANAMNESIS}|${PREFIJO_PLANES}|${PREFIJO_NOTAS})(.+)$`)
-  );
-  if (m) {
-    const carpeta =
-      m[1] === PREFIJO_ANAMNESIS
-        ? CARPETA_ANAMNESIS
-        : m[1] === PREFIJO_PLANES
-        ? CARPETA_PLANES
-        : CARPETA_NOTAS;
-    try {
-      await eliminarArchivo(`${carpeta}/${nombreArchivoPorId(m[2])}.json`);
-    } catch {
-      /* ignore */
+  const mapaPrefijos: [string, string][] = [
+    [PREFIJO_ANAMNESIS, CARPETA_ANAMNESIS],
+    [PREFIJO_PLANES, CARPETA_PLANES],
+    [PREFIJO_NOTAS, CARPETA_NOTAS],
+    [PREFIJO_CONSULTAS, CARPETA_CONSULTAS],
+    [PREFIJO_NOTAS_RAPIDAS, CARPETA_NOTAS_RAPIDAS],
+  ];
+  for (const [prefijo, carpeta] of mapaPrefijos) {
+    if (key.startsWith(prefijo)) {
+      const id = key.slice(prefijo.length);
+      try {
+        await eliminarArchivo(`${carpeta}/${nombreArchivoPorId(id)}.json`);
+      } catch {
+        /* ignore */
+      }
+      return;
     }
-    return;
   }
   try {
     await eliminarArchivo(`${CARPETA_OTROS}/${sanitizar(key)}.json`);
@@ -281,38 +302,27 @@ async function eliminarClave(key: string): Promise<void> {
   }
 }
 
-/** Reescribe los archivos de anamnesis/planes/notas de todos los pacientes. */
+/** Reescribe los archivos por paciente (anamnesis, planes, notas, consultas). */
 async function reescribirPerPaciente() {
-  const dAnam = new Set<string>();
-  const dPlan = new Set<string>();
-  const dNota = new Set<string>();
+  const grupos: [string, string][] = [
+    [PREFIJO_ANAMNESIS, CARPETA_ANAMNESIS],
+    [PREFIJO_PLANES, CARPETA_PLANES],
+    [PREFIJO_NOTAS, CARPETA_NOTAS],
+    [PREFIJO_CONSULTAS, CARPETA_CONSULTAS],
+    [PREFIJO_NOTAS_RAPIDAS, CARPETA_NOTAS_RAPIDAS],
+  ];
 
-  for (const id of Object.keys(nombrePorId)) {
-    const base = nombreArchivoPorId(id);
-
-    const a = localStorage.getItem(PREFIJO_ANAMNESIS + id);
-    if (a != null) {
-      const r = `${CARPETA_ANAMNESIS}/${base}.json`;
-      await escribirArchivo(r, a);
-      dAnam.add(r);
+  for (const [prefijo, carpeta] of grupos) {
+    const deseados = new Set<string>();
+    for (const id of Object.keys(nombrePorId)) {
+      const valor = localStorage.getItem(prefijo + id);
+      if (valor == null) continue;
+      const ruta = `${carpeta}/${nombreArchivoPorId(id)}.json`;
+      await escribirArchivo(ruta, valor);
+      deseados.add(ruta);
     }
-    const p = localStorage.getItem(PREFIJO_PLANES + id);
-    if (p != null) {
-      const r = `${CARPETA_PLANES}/${base}.json`;
-      await escribirArchivo(r, p);
-      dPlan.add(r);
-    }
-    const n = localStorage.getItem(PREFIJO_NOTAS + id);
-    if (n != null) {
-      const r = `${CARPETA_NOTAS}/${base}.json`;
-      await escribirArchivo(r, n);
-      dNota.add(r);
-    }
+    await limpiarCarpeta(carpeta, deseados);
   }
-
-  await limpiarCarpeta(CARPETA_ANAMNESIS, dAnam);
-  await limpiarCarpeta(CARPETA_PLANES, dPlan);
-  await limpiarCarpeta(CARPETA_NOTAS, dNota);
 }
 
 // ── "Shim": refleja cada escritura de localStorage en los archivos ───────────
@@ -468,10 +478,12 @@ function hidratarDesdeArchivos(archivos: Record<string, string>) {
       localStorage.setItem("registrosAntropometria", JSON.stringify(registros));
     }
 
-    // 3) Anamnesis / planes / notas
+    // 3) Anamnesis / planes / notas / consultas
     asignarPorCarpeta(archivos, CARPETA_ANAMNESIS, PREFIJO_ANAMNESIS);
     asignarPorCarpeta(archivos, CARPETA_PLANES, PREFIJO_PLANES);
     asignarPorCarpeta(archivos, CARPETA_NOTAS, PREFIJO_NOTAS);
+    asignarPorCarpeta(archivos, CARPETA_CONSULTAS, PREFIJO_CONSULTAS);
+    asignarPorCarpeta(archivos, CARPETA_NOTAS_RAPIDAS, PREFIJO_NOTAS_RAPIDAS);
 
     // 4) Otros
     for (const r of leerCarpeta(archivos, CARPETA_OTROS)) {

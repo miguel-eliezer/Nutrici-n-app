@@ -11,6 +11,8 @@ const PREFIJOS_DATOS = [
   "anamnesisAlimentaria_",
   "planesNutricionales_",
   "notas_evolucion_",
+  "consultas_",
+  "notas_rapidas_",
 ];
 
 function esClaveDatos(key: string): boolean {

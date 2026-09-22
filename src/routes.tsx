@@ -16,6 +16,7 @@ import PlanNutricional from "views/admin/plan";
 import Seguimiento from "views/admin/seguimiento";
 import SeguimientoSelector from "views/admin/seguimiento/selector";
 import Calendario from "views/admin/calendario";
+import Consultas from "views/admin/consultas";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -189,6 +190,15 @@ const routes = [
     path: "paciente/seguimiento/:id",
     icon: <MdTrackChanges className="h-6 w-6" />,
     component: <Seguimiento />,
+    display: false,
+  },
+
+  {
+    name: "Consultas",
+    layout: "/admin",
+    path: "paciente/consultas/:id",
+    icon: <MdAssignment className="h-6 w-6" />,
+    component: <Consultas />,
     display: false,
   },
 
