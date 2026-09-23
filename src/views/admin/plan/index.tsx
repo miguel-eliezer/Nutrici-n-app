@@ -918,7 +918,12 @@ const PlanNutricional = () => {
       <div className="mb-4 flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate(fromSeguimiento ? "/admin/seguimiento" : `/admin/paciente/${id}`)}
+            onClick={() =>
+          navigate(
+            (location.state as any)?.volverA ||
+              (fromSeguimiento ? "/admin/seguimiento" : `/admin/paciente/${id}`)
+          )
+        }
             className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
           >
             <MdArrowBack className="h-6 w-6" />

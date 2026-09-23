@@ -182,7 +182,12 @@ const ListaAntropometria = () => {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate(fromSeguimiento ? "/admin/seguimiento" : `/admin/paciente/${id}`)}
+            onClick={() =>
+              navigate(
+                (location.state as any)?.volverA ||
+                  (fromSeguimiento ? "/admin/seguimiento" : `/admin/paciente/${id}`)
+              )
+            }
             className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
           >
             <MdArrowBack className="h-6 w-6" />
@@ -207,7 +212,11 @@ const ListaAntropometria = () => {
             </button>
           )}
           <button
-            onClick={() => navigate(`/admin/paciente/antropometria/nuevo/${id}`)}
+              onClick={() =>
+                navigate(`/admin/paciente/antropometria/nuevo/${id}`, {
+                  state: { volverA: (location.state as any)?.volverA },
+                })
+              }
             className="flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 font-bold text-white transition-all hover:bg-brand-600 active:bg-brand-700"
           >
             <MdAdd className="h-5 w-5" />
@@ -271,7 +280,9 @@ const ListaAntropometria = () => {
                     )}
                     <button
                       onClick={() =>
-                        navigate(`/admin/paciente/antropometria/ver/${registro.id}`)
+                        navigate(`/admin/paciente/antropometria/ver/${registro.id}`, {
+                          state: { volverA: (location.state as any)?.volverA },
+                        })
                       }
                       className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/30"
                     >

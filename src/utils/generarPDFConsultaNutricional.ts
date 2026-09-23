@@ -2,8 +2,11 @@
 import jsPDF from "jspdf";
 import type { Consulta } from "views/admin/consultas/types";
 
-const PAGE_BOTTOM = 260;
-const MARGIN_BOTTOM = 25;
+const MORADO: [number, number, number] = [107, 0, 179];
+const GRIS: [number, number, number] = [60, 60, 60];
+const NEGRO: [number, number, number] = [0, 0, 0];
+
+const TITULO_PDF = "REGISTRO DE CONSULTA NUTRICIONAL";
 
 function limpiar(str: string | undefined | null): string {
   if (!str) return "";
@@ -23,68 +26,6 @@ function valor(str: string | undefined | null): string {
   return v === "" ? "—" : v;
 }
 
-function verificarSalto(doc: jsPDF, y: number): number {
-  if (y >= PAGE_BOTTOM) {
-    doc.addPage();
-    return 18;
-  }
-  return y;
-}
-
-function titulo(doc: jsPDF, y: number, texto: string): number {
-  y = verificarSalto(doc, y);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(44, 95, 93);
-  doc.text(texto, 14, y);
-  y += 6;
-  doc.setDrawColor(200, 210, 210);
-  doc.line(14, y - 3, 196, y - 3);
-  return y;
-}
-
-function campo(doc: jsPDF, y: number, etiqueta: string, texto: string): number {
-  y = verificarSalto(doc, y);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setTextColor(80, 80, 80);
-  doc.text(etiqueta, 14, y);
-  y += 5;
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(20, 20, 20);
-  const lineas = doc.splitTextToSize(valor(texto), 182);
-  for (const linea of lineas) {
-    y = verificarSalto(doc, y);
-    doc.text(linea, 14, y);
-    y += 5;
-  }
-  return y + 3;
-}
-
-function subtitulo(doc: jsPDF, y: number, texto: string): number {
-  y = verificarSalto(doc, y);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setTextColor(80, 80, 80);
-  doc.text(texto, 14, y);
-  return y + 5;
-}
-
-function vinetas(doc: jsPDF, y: number, items: string[]): number {
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(20, 20, 20);
-  for (const item of items) {
-    const lineas = doc.splitTextToSize("• " + valor(item), 178);
-    for (const linea of lineas) {
-      y = verificarSalto(doc, y);
-      doc.text(linea, 16, y);
-      y += 5;
-    }
-  }
-  return y + 3;
-}
-
 export async function generarPDFConsultaNutricional(
   pacienteId: string | number,
   consulta: Consulta
@@ -98,107 +39,172 @@ export async function generarPDFConsultaNutricional(
 
   const nombre = paciente?.nombre || "Paciente";
   const cedula = paciente?.cedula ? `C.I. ${paciente.cedula}` : "";
-
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
-  let y = 18;
-
-  // Encabezado
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(15);
-  doc.setTextColor(44, 95, 93);
-  doc.text("CONSULTA NUTRICIONAL", 14, y);
-  y += 7;
-
-  doc.setFontSize(11);
-  doc.setTextColor(20, 20, 20);
-  doc.text(limpiar(nombre), 14, y);
-  if (cedula) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.text(cedula, 196, y, { align: "right" });
-  }
-  y += 5;
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(90, 90, 90);
+  const etiqueta = consulta.numero === 1 ? "Evaluación inicial" : "Seguimiento";
   const fechaTxt = consulta.fecha
     ? new Date(consulta.fecha + "T00:00:00").toLocaleDateString("es-ES")
     : "—";
-  const etiqueta = consulta.numero === 1 ? "Evaluación inicial" : "Seguimiento";
-  doc.text(
-    `Consulta N.º ${consulta.numero} · ${etiqueta}  ·  Fecha: ${fechaTxt}  ·  Modalidad: ${valor(
-      consulta.modalidad
-    )}  ·  Duración: ${valor(consulta.duracionMin)} min`,
-    14,
-    y
-  );
+
+  const doc = new jsPDF("p", "mm", "letter");
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 20;
+  const contentW = pageW - 2 * margin;
+  let y = 15;
+
+  const verificarSalto = (): void => {
+    if (y >= 260) {
+      doc.addPage();
+      y = 18;
+    }
+  };
+
+  // Encabezado
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.setTextColor(...MORADO);
+  doc.text(TITULO_PDF, pageW / 2, y, { align: "center" });
   y += 8;
 
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(...GRIS);
+  doc.text("Nutricionista: Camila Espinoza", margin, y);
+  doc.text(`Fecha: ${fechaTxt}`, pageW - margin, y, { align: "right" });
+  y += 6;
+
+  doc.setFontSize(9);
+  doc.setTextColor(...NEGRO);
+  const lineaPaciente = `${nombre}${cedula ? ` · ${cedula}` : ""} · Consulta N.º ${
+    consulta.numero
+  } · ${etiqueta}${
+    consulta.modalidad ? ` · ${consulta.modalidad}` : ""
+  }${consulta.duracionMin ? ` · ${consulta.duracionMin} min` : ""}`;
+  doc.text(lineaPaciente, margin, y);
+  y += 10;
+
+  // Sección con título morado
+  const titulo = (texto: string): void => {
+    verificarSalto();
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...MORADO);
+    doc.text(texto, margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...NEGRO);
+  };
+
+  // Párrafo con saltos de página
+  const parrafo = (texto: string): void => {
+    const lineas = doc.splitTextToSize(valor(texto), contentW);
+    for (const linea of lineas) {
+      verificarSalto();
+      doc.text(linea, margin, y);
+      y += 5;
+    }
+    y += 1;
+  };
+
+  // Línea etiqueta: valor
+  const campo = (etiquetaTxt: string, texto: string): void => {
+    const lineas = doc.splitTextToSize(
+      `${etiquetaTxt} ${valor(texto)}`,
+      contentW
+    );
+    for (const linea of lineas) {
+      verificarSalto();
+      doc.text(linea, margin, y);
+      y += 5;
+    }
+  };
+
+  const vinetas = (items: string[]): void => {
+    for (const item of items) {
+      const lineas = doc.splitTextToSize("• " + valor(item), contentW - 3);
+      for (const linea of lineas) {
+        verificarSalto();
+        doc.text(linea, margin + 3, y);
+        y += 5;
+      }
+    }
+    y += 1;
+  };
+
   // 1
-  y = titulo(doc, y, "1. Motivo de la consulta");
-  y = campo(doc, y, "", consulta.motivo);
+  titulo("1. Motivo de la consulta");
+  parrafo(consulta.motivo);
   // 2
-  y = titulo(doc, y, "2. Evaluación desde la última consulta");
-  y = campo(doc, y, "", consulta.evaluacionUltima);
+  titulo("2. Evaluación desde la última consulta");
+  parrafo(consulta.evaluacionUltima);
   // 3
-  y = titulo(doc, y, "3. Alimentación y hábitos de vida");
-  y = campo(doc, y, "Adherencia al plan nutricional:", consulta.adherencia);
-  y = campo(doc, y, "Cambios en la alimentación:", consulta.cambiosAlimentacion);
-  y = campo(doc, y, "Actividad física:", consulta.actividadFisica);
+  titulo("3. Alimentación y hábitos de vida");
+  campo("Adherencia al plan nutricional:", consulta.adherencia);
+  campo("Cambios en la alimentación:", consulta.cambiosAlimentacion);
+  campo("Actividad física:", consulta.actividadFisica);
+  y += 2;
   // 4
-  y = titulo(doc, y, "4. Síntomas y afección clínica actual");
-  y = campo(doc, y, "Síntomas gastrointestinales:", consulta.sintomasGastro);
-  y = campo(doc, y, "Otros síntomas relevantes:", consulta.otrosSintomas);
-  y = campo(doc, y, "Cambios clínicos / Diagnóstico:", consulta.cambiosClinicos);
+  titulo("4. Síntomas y afección clínica actual");
+  campo("Síntomas gastrointestinales:", consulta.sintomasGastro);
+  campo("Otros síntomas relevantes:", consulta.otrosSintomas);
+  campo("Cambios clínicos / Diagnóstico:", consulta.cambiosClinicos);
+  y += 2;
   // 5
-  y = titulo(doc, y, "5. Medicación y suplementación");
-  y = campo(doc, y, "Medicamentos actuales:", consulta.medicamentos);
-  y = campo(doc, y, "Suplementos:", consulta.suplementos);
+  titulo("5. Medicación y suplementación");
+  campo("Medicamentos actuales:", consulta.medicamentos);
+  campo("Suplementos:", consulta.suplementos);
+  y += 2;
   // 6
-  y = titulo(doc, y, "6. Resultados de exámenes recientes");
-  y = campo(doc, y, "Fecha de exámenes:", consulta.examenesFecha);
-  y = campo(doc, y, "Comentarios:", consulta.examenesComentarios);
+  titulo("6. Resultados de exámenes recientes");
+  campo(
+    "Fecha de exámenes:",
+    consulta.examenesFecha
+      ? new Date(consulta.examenesFecha + "T00:00:00").toLocaleDateString("es-ES")
+      : ""
+  );
+  campo("Comentarios:", consulta.examenesComentarios);
+  y += 2;
   // 7
-  y = titulo(doc, y, "7. Evaluación nutricional");
-  y = campo(doc, y, "", consulta.evaluacionNutricional);
+  titulo("7. Evaluación nutricional");
+  parrafo(consulta.evaluacionNutricional);
   // 8
-  y = titulo(doc, y, "8. Intervención nutricional");
-  y = campo(doc, y, "", consulta.intervencionNutricional);
+  titulo("8. Intervención nutricional");
+  parrafo(consulta.intervencionNutricional);
   // 9
-  y = titulo(doc, y, "9. Modificaciones del plan nutricional");
-  y = campo(doc, y, "", consulta.modificacionesPlan);
+  titulo("9. Modificaciones del plan nutricional");
+  parrafo(consulta.modificacionesPlan);
   // 10
-  y = titulo(doc, y, "10. Objetivos y acuerdos");
+  titulo("10. Objetivos y acuerdos");
   if (consulta.revisionObjetivos && consulta.revisionObjetivos.length > 0) {
-    y = subtitulo(doc, y, "Revisión de objetivos de la consulta anterior:");
-    y = vinetas(
-      doc,
-      y,
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    doc.text("Revisión de objetivos de la consulta anterior:", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    vinetas(
       consulta.revisionObjetivos.map((r) => {
-        const estado = r.cumplido ? "Cumplido" : "No cumplido";
-        return `${estado}: ${r.texto || "—"}${
+        const estado = r.cumplido ? "[Cumplido]" : "[No cumplido]";
+        return `${estado} ${r.texto || "—"}${
           r.comentario ? ` — ${r.comentario}` : ""
         }`;
       })
     );
   }
-  y = subtitulo(doc, y, "Objetivos para el siguiente período:");
+  doc.setFont("helvetica", "bold");
+  verificarSalto();
+  doc.text("Objetivos para el siguiente período:", margin, y);
+  y += 5;
+  doc.setFont("helvetica", "normal");
   if (consulta.objetivos && consulta.objetivos.length > 0) {
-    y = vinetas(doc, y, consulta.objetivos.map((o) => o.texto || "—"));
+    vinetas(consulta.objetivos.map((o) => o.texto || "—"));
   } else {
-    y = campo(doc, y, "", "");
+    y += 1;
   }
-  y = campo(doc, y, "Tareas / acuerdos con el paciente:", consulta.tareas);
-  y = campo(
-    doc,
-    y,
-    "¿Hubo entrenamiento?",
-    consulta.huboEntrenamiento ? "Sí" : "No"
-  );
+  campo("Tareas / acuerdos con el paciente:", consulta.tareas);
+  campo("¿Hubo entrenamiento?", consulta.huboEntrenamiento ? "Sí" : "No");
+  y += 2;
   // 11
-  y = titulo(doc, y, "11. Observaciones");
-  y = campo(doc, y, "", consulta.observaciones);
+  titulo("11. Observaciones");
+  parrafo(consulta.observaciones);
 
   const nombreArchivo = `Consulta_${consulta.numero}_${nombre.replace(
     /\s+/g,

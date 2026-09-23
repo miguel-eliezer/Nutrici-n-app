@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import ReactApexChart from "react-apexcharts";
 import {
@@ -90,6 +90,7 @@ const num = (v: any): number => {
 const Seguimiento = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [paciente, setPaciente] = useState<HistoriaClinica | null>(null);
   const [registros, setRegistros] = useState<RegistroAntropometrico[]>([]);
   const [anamnesisHistorial, setAnamnesisHistorial] = useState<AnamnesisData[]>([]);
@@ -358,7 +359,9 @@ const Seguimiento = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => navigate(`/admin/seguimiento`)}
+            onClick={() =>
+              navigate((location.state as any)?.volverA || `/admin/seguimiento`)
+            }
             className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
           >
             <MdArrowBack className="h-6 w-6" />

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
@@ -173,6 +173,7 @@ const estadoInicialResultados = (): Resultados => ({
 const Antropometria = () => {
   const { id, registroId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [nombrePaciente, setNombrePaciente] = useState("Cargando...");
   const [loading, setLoading] = useState(true);
   const [esModoVer, setEsModoVer] = useState(false);
@@ -904,7 +905,9 @@ const Antropometria = () => {
 
     // Saltar protección tras guardar exitoso
     confirm.skipOnce();
-    navigate(`/admin/paciente/antropometria/${pacienteIdFinal}`);
+    navigate(`/admin/paciente/antropometria/${pacienteIdFinal}`, {
+      state: { volverA: (location.state as any)?.volverA },
+    });
   };
 
   if (loading) {
@@ -919,7 +922,11 @@ const Antropometria = () => {
     <div className="flex w-full flex-col gap-5 p-5">
       <div className="flex items-center gap-4">
         <button
-          onClick={() => navigate(`/admin/paciente/${id}`)}
+          onClick={() =>
+            navigate(
+              (location.state as any)?.volverA || `/admin/paciente/${id}`
+            )
+          }
           className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
         >
           <MdArrowBack className="h-6 w-6" />
