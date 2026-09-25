@@ -378,13 +378,15 @@ const ListaAntropometria = () => {
                       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                         <div className="mb-2 flex items-center justify-between">
                           <span className="text-sm text-gray-600 dark:text-gray-400">
-                            {registro.esPediatrico ? "IMC/Edad (Z-score)" : "IMC"}
+                            {registro.esPediatrico && !registro.plieguesCalculados
+                              ? "IMC/Edad (Z-score)"
+                              : "IMC"}
                           </span>
                           <span className="text-xl font-bold text-navy-700 dark:text-white">
                             {registro.imc}
                           </span>
                         </div>
-                        {registro.esPediatrico ? (
+                        {registro.esPediatrico && !registro.plieguesCalculados ? (
                           <div
                             className={`flex items-center gap-2 text-xs font-bold ${colorClasificacionPediatrica(registro.clasificacionZScore)}`}
                           >
@@ -431,20 +433,18 @@ const ListaAntropometria = () => {
                                 {registro.ffmi}
                               </span>
                             </div>
-                            {!registro.esPediatrico && (
-                              <div
-                                className={`flex items-center gap-2 text-xs font-bold ${
-                                  registro.clasificacionFFMI?.includes("Bajo")
-                                    ? "text-red-600 dark:text-red-400"
-                                    : registro.clasificacionFFMI?.includes("Promedio")
-                                      ? "text-yellow-600 dark:text-yellow-400"
-                                      : "text-green-600 dark:text-green-400"
-                                }`}
-                              >
-                                <MdSpeed className="h-3 w-3" />
-                                {registro.clasificacionFFMI}
-                              </div>
-                            )}
+                            <div
+                              className={`flex items-center gap-2 text-xs font-bold ${
+                                registro.clasificacionFFMI?.includes("Bajo")
+                                  ? "text-red-600 dark:text-red-400"
+                                  : registro.clasificacionFFMI?.includes("Promedio")
+                                    ? "text-yellow-600 dark:text-yellow-400"
+                                    : "text-green-600 dark:text-green-400"
+                              }`}
+                            >
+                              <MdSpeed className="h-3 w-3" />
+                              {registro.clasificacionFFMI}
+                            </div>
                           </div>
 
                           <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
@@ -459,17 +459,15 @@ const ListaAntropometria = () => {
                                 {registro.grasaCorporal}%
                               </span>
                             </div>
-                            {!registro.esPediatrico && (
-                              <p className="text-xs font-medium text-brand-600 dark:text-brand-400">
-                                {registro.clasificacionGrasa}
-                              </p>
-                            )}
+                            <p className="text-xs font-medium text-brand-600 dark:text-brand-400">
+                              {registro.clasificacionGrasa}
+                            </p>
                             <p className="text-xs text-gray-500 dark:text-gray-400">
                               Masa Magra: {registro.masaMagra} kg
                             </p>
                           </div>
 
-                          {!registro.esPediatrico && registro.masaMagraIdealKg > 0 && (
+                          {registro.masaMagraIdealKg > 0 && (
                             <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-brand-900/20">
                               <div className="mb-2 flex items-center gap-2">
                                 <MdRestaurantMenu className="h-4 w-4 text-brand-500" />

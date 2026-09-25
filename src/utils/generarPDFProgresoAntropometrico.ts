@@ -62,6 +62,12 @@ export async function generarPDFProgresoAntropometrico(
   const edadNum = parseInt(String(paciente?.edad || ""), 10);
   const esPedi = !isNaN(edadNum) && edadNum > 0 && edadNum < 20;
 
+  // Un pediátrico con composición corporal se trata como adulto
+  const tieneComposicion = registrosPaciente.some(
+    (r: any) => r.plieguesCalculados || (r.grasaCorporal || 0) > 0
+  );
+  const usarVistaComposicion = !esPedi || tieneComposicion;
+
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 20;
@@ -89,13 +95,13 @@ export async function generarPDFProgresoAntropometrico(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(107, 0, 179);
-  doc.text(esPedi ? "Evolución antropométrica" : "Evolución de composición corporal", margin, y);
+  doc.text(usarVistaComposicion ? "Evolución de composición corporal" : "Evolución antropométrica", margin, y);
   y += 6;
 
   let tableHead: string[][];
   let tableBody: string[][];
 
-  if (esPedi) {
+  if (!usarVistaComposicion) {
     tableHead = [["Fecha", "Peso (kg)", "Talla (cm)", "Cintura (cm)"]];
     tableBody = registrosPaciente.map((r: any) => [
       formatearFecha(r.fecha),
@@ -136,33 +142,43 @@ export async function generarPDFProgresoAntropometrico(
 
   y = (doc as any).lastAutoTable.finalY + 6;
 
-  // Capturar gráficas del DOM (página 1)
-  const chartsEl = graficoElemento ? graficoElemento.querySelector('[data-pdf-charts="true"]') as HTMLElement : null;
-  if (chartsEl) {
-    try {
-      const canvas = await html2canvas(chartsEl, {
-        scale: 1.5,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-      });
+  // Capturar TODAS las gráficas del DOM (puede haber 1 o 2 bloques)
+  const chartsEls = graficoElemento
+    ? (Array.from(
+        graficoElemento.querySelectorAll('[data-pdf-charts="true"]')
+      ) as HTMLElement[])
+    : [];
 
-      const imgData = canvas.toDataURL("image/jpeg", 0.8);
-      const imgW = contentW;
-      const imgH = (canvas.height * imgW) / canvas.width;
+  if (chartsEls.length > 0) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("Gráficas de evolución", margin, y);
+    y += 4;
 
-      if (y + imgH > 260 && y > 20) { doc.addPage(); y = 15; }
+    for (const chartsEl of chartsEls) {
+      try {
+        const canvas = await html2canvas(chartsEl, {
+          scale: 1.5,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+          logging: false,
+        });
 
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
-      doc.setTextColor(107, 0, 179);
-      doc.text("Gráficas de evolución", margin, y);
-      y += 4;
+        const imgData = canvas.toDataURL("image/jpeg", 0.8);
+        const imgW = contentW;
+        const imgH = (canvas.height * imgW) / canvas.width;
 
-      doc.addImage(imgData, "JPEG", margin, y, imgW, imgH);
-      y += imgH + 6;
-    } catch (err) {
-      console.error("Error al capturar gráficas:", err);
+        if (y + imgH > 260 && y > 20) {
+          doc.addPage();
+          y = 15;
+        }
+
+        doc.addImage(imgData, "JPEG", margin, y, imgW, imgH);
+        y += imgH + 6;
+      } catch (err) {
+        console.error("Error al capturar gráficas:", err);
+      }
     }
   }
 

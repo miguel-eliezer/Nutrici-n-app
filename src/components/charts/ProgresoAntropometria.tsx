@@ -151,7 +151,8 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
     },
   };
 
-  if (esPediatrico) {
+  // Los pediátricos con composición corporal se muestran como los adultos.
+  if (esPediatrico && !tieneComposicion) {
     const opcionesPeso = {
       ...opcionesBase,
       colors: ["#2563eb"],

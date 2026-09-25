@@ -1028,10 +1028,12 @@ const Antropometria = () => {
               {resultados.esPediatrico ? (
                 <>
                   <p className="mb-3 text-xs text-gray-500">
-                    En pacientes pediátricos solo se registra la circunferencia de cintura.
+                    En pacientes pediátricos se registra la circunferencia de cintura.
+                    Abre &quot;Antropometría completa&quot; para registrar el resto de las circunferencias y los pliegues.
                     {resultados.edadMeses > 0 && resultados.edadMeses < 24 && " Para menores de 2 años también se registra la circunferencia cefálica."}
                   </p>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {!mostrarPlieguesPediatricos && (
                     <div>
                       <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
                         Circunferencia de Cintura
@@ -1046,6 +1048,7 @@ const Antropometria = () => {
                         step="0.1"
                       />
                     </div>
+                    )}
                     {resultados.edadMeses > 0 && resultados.edadMeses < 24 && (
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -1186,7 +1189,7 @@ const Antropometria = () => {
                 >
                   <span className="flex items-center gap-2 text-lg font-semibold text-navy-700 dark:text-white">
                     <MdAccessibility className="h-5 w-5 text-brand-500" />
-                    Composición corporal (opcional)
+                    Antropometría completa
                   </span>
                   <MdExpandMore
                     className={`h-6 w-6 text-brand-500 transition-transform ${
@@ -1208,8 +1211,11 @@ const Antropometria = () => {
                       {[
                         { name: "circunferenciaBraquial", label: "Circunferencia Braquial (CB)" },
                         { name: "maximaProtuberanciaBiceps", label: "Máx. Protuberancia del Bíceps" },
-                        { name: "pantorrilla", label: "Pantorrilla" },
+                        { name: "cintura", label: "Cintura" },
+                        { name: "cadera", label: "Cadera" },
                         { name: "muslo", label: "Muslo" },
+                        { name: "muneca", label: "Muñeca" },
+                        { name: "pantorrilla", label: "Pantorrilla" },
                       ].map((c) => (
                         <div key={c.name}>
                           <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -1370,7 +1376,7 @@ const Antropometria = () => {
               </h4>
             </div>
 
-            {!resultados.esPediatrico && (
+            {(!resultados.esPediatrico || mostrarPlieguesPediatricos) && (
               <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -1387,7 +1393,7 @@ const Antropometria = () => {
               </div>
             )}
 
-            {resultados.esPediatrico && resultados.zScorePrincipal !== undefined && (
+            {resultados.esPediatrico && !mostrarPlieguesPediatricos && resultados.zScorePrincipal !== undefined && (
               <div className="mb-6 rounded-xl bg-orange-50 p-4 dark:bg-orange-900/10">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-sm font-semibold text-orange-700 dark:text-orange-300">
@@ -1528,7 +1534,7 @@ const Antropometria = () => {
               </div>
             )}
 
-            {(!resultados.esPediatrico || resultados.plieguesCalculados) && (
+            {(!resultados.esPediatrico || mostrarPlieguesPediatricos) && (
               <>
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                   <div className="mb-2 flex items-center justify-between">
@@ -1559,11 +1565,9 @@ const Antropometria = () => {
                       ? `${resultados.grasaCorporal}%`
                       : "--"}
                   </div>
-                  {!resultados.esPediatrico && (
-                    <div className="text-sm font-medium text-brand-600 dark:text-brand-400">
-                      {resultados.clasificacionGrasa || "Complete todos los datos"}
-                    </div>
-                  )}
+                  <div className="text-sm font-medium text-brand-600 dark:text-brand-400">
+                    {resultados.clasificacionGrasa || "Complete todos los datos"}
+                  </div>
                 </div>
 
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
@@ -1581,7 +1585,6 @@ const Antropometria = () => {
                   <div className="text-sm text-gray-500">Calculada automáticamente</div>
                 </div>
 
-                {!resultados.esPediatrico && (
                 <div className="mb-6 rounded-xl bg-brand-50 p-4 dark:bg-brand-900/20">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
@@ -1633,7 +1636,6 @@ const Antropometria = () => {
                     </div>
                   )}
                 </div>
-                )}
 
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                   <div className="mb-2 flex items-center justify-between">
@@ -1645,11 +1647,9 @@ const Antropometria = () => {
                   <div className="text-3xl font-bold text-navy-700 dark:text-white">
                     {resultados.ffmi > 0 ? resultados.ffmi : "--"}
                   </div>
-                  {!resultados.esPediatrico && (
-                    <div className={`text-sm font-medium ${resultados.colorFFMI}`}>
-                      {resultados.clasificacionFFMI || "Complete pliegues"}
-                    </div>
-                  )}
+                  <div className={`text-sm font-medium ${resultados.colorFFMI}`}>
+                    {resultados.clasificacionFFMI || "Complete pliegues"}
+                  </div>
                 </div>
               </>
             )}
