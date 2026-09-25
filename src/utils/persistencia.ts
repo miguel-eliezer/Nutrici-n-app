@@ -425,6 +425,9 @@ function asignarPorCarpeta(
 }
 
 function hidratarDesdeArchivos(archivos: Record<string, string>) {
+  // Si no hay archivos, NO tocar localStorage: se migrará desde él.
+  if (Object.keys(archivos).length === 0) return;
+
   hidratando = true;
   try {
     localStorage.clear();
@@ -506,6 +509,24 @@ function necesitaMigracion(archivos: Record<string, string>): boolean {
 }
 
 async function reescribirTodo() {
+  // Respaldo de seguridad: volcar todo el localStorage actual a un archivo
+  // antes de migrar (por si algo sale mal).
+  try {
+    const dump: Record<string, string> = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k) dump[k] = localStorage.getItem(k) || "";
+    }
+    if (Object.keys(dump).length > 0) {
+      await escribirArchivo(
+        "_respaldo_antes_de_migrar.json",
+        JSON.stringify(dump, null, 2)
+      );
+    }
+  } catch {
+    /* ignore */
+  }
+
   const rawPac = localStorage.getItem("historiasClinicas");
   if (rawPac != null) await escribirClave("historiasClinicas", rawPac);
 
