@@ -629,13 +629,17 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     const antro: string[] = [
       `Peso: ${registro.peso} kg`,
       `Talla: ${registro.talla} cm`,
-      `IMC: ${registro.imc} — ${registro.clasificacionIMC}`,
+      esPedi
+        ? `IMC/Edad (Z-score): ${registro.imc} — ${
+            registro.clasificacionZScore || "—"
+          }`
+        : `IMC: ${registro.imc} — ${registro.clasificacionIMC}`,
       `Cintura: ${registro.cintura || "—"} cm`,
     ];
     if (registro.circunferenciaCefalica) {
       antro.push(`Circunferencia Cefálica: ${registro.circunferenciaCefalica} cm`);
     }
-    if (!esPedi) {
+    if (!esPedi || registro.plieguesCalculados) {
       antro.push(`Circunferencia Braquial (CB): ${registro.circunferenciaBraquial || registro.brazo || "—"} cm`);
       antro.push(`Pantorrilla: ${registro.pantorrilla || "—"} cm`);
       antro.push(`Muslo: ${registro.muslo || "—"} cm`);

@@ -1376,7 +1376,7 @@ const Antropometria = () => {
               </h4>
             </div>
 
-            {(!resultados.esPediatrico || mostrarPlieguesPediatricos) && (
+            {!resultados.esPediatrico && (
               <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -1393,7 +1393,7 @@ const Antropometria = () => {
               </div>
             )}
 
-            {resultados.esPediatrico && !mostrarPlieguesPediatricos && resultados.zScorePrincipal !== undefined && (
+            {resultados.esPediatrico && resultados.zScorePrincipal !== undefined && (
               <div className="mb-6 rounded-xl bg-orange-50 p-4 dark:bg-orange-900/10">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-sm font-semibold text-orange-700 dark:text-orange-300">
@@ -1565,9 +1565,11 @@ const Antropometria = () => {
                       ? `${resultados.grasaCorporal}%`
                       : "--"}
                   </div>
-                  <div className="text-sm font-medium text-brand-600 dark:text-brand-400">
-                    {resultados.clasificacionGrasa || "Complete todos los datos"}
-                  </div>
+                  {!resultados.esPediatrico && (
+                    <div className="text-sm font-medium text-brand-600 dark:text-brand-400">
+                      {resultados.clasificacionGrasa || "Complete todos los datos"}
+                    </div>
+                  )}
                 </div>
 
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
@@ -1585,6 +1587,7 @@ const Antropometria = () => {
                   <div className="text-sm text-gray-500">Calculada automáticamente</div>
                 </div>
 
+                {!resultados.esPediatrico && (
                 <div className="mb-6 rounded-xl bg-brand-50 p-4 dark:bg-brand-900/20">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
@@ -1636,6 +1639,7 @@ const Antropometria = () => {
                     </div>
                   )}
                 </div>
+                )}
 
                 <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
                   <div className="mb-2 flex items-center justify-between">
@@ -1647,9 +1651,11 @@ const Antropometria = () => {
                   <div className="text-3xl font-bold text-navy-700 dark:text-white">
                     {resultados.ffmi > 0 ? resultados.ffmi : "--"}
                   </div>
-                  <div className={`text-sm font-medium ${resultados.colorFFMI}`}>
-                    {resultados.clasificacionFFMI || "Complete pliegues"}
-                  </div>
+                  {!resultados.esPediatrico && (
+                    <div className={`text-sm font-medium ${resultados.colorFFMI}`}>
+                      {resultados.clasificacionFFMI || "Complete pliegues"}
+                    </div>
+                  )}
                 </div>
               </>
             )}
