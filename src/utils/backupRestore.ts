@@ -75,35 +75,55 @@ export function importarDatos(
       const contenido = e.target?.result as string;
       const datos = JSON.parse(contenido);
 
-      if (!datos._app || !datos._exportadoEl) {
-        callback("El archivo no parece ser un backup válido de Nutrición y Dietética.");
+      const entradas = Object.entries(datos).filter(
+        ([k]) => !k.startsWith("_"),
+      );
+
+      const esExport = Boolean(datos._app && datos._exportadoEl);
+      const pareceDump =
+        entradas.length > 0 &&
+        entradas.every(([, v]) => typeof v === "string");
+
+      if (!esExport && !pareceDump) {
+        callback(
+          "El archivo no parece ser un backup válido de Nutrición y Dietética."
+        );
         return;
       }
 
       // Confirmar antes de sobrescribir
-      const totalClaves = Object.keys(datos).filter(
-        (k) => !k.startsWith("_"),
-      ).length;
+      const totalClaves = entradas.length;
 
       if (
         !window.confirm(
           `¿Restaurar ${totalClaves} claves de datos?\n\n` +
-          `Esto SOBRESCRIBIRÁ los datos actuales. El backup es del ${new Date(datos._exportadoEl).toLocaleString("es-ES")}.\n\n` +
-          `Recomendación: haga un respaldo (Exportar) de los datos actuales antes de continuar.`,
+            `Esto SOBRESCRIBIRÁ los datos actuales.${
+              datos._exportadoEl
+                ? ` El backup es del ${new Date(
+                    datos._exportadoEl
+                  ).toLocaleString("es-ES")}.`
+                : ""
+            }\n\n` +
+            `Recomendación: haga un respaldo (Exportar) de los datos actuales antes de continuar.`,
         )
       ) {
         return;
       }
 
-      // Importar
+      // Importar (acepta formato de exportación y dump crudo)
       let importadas = 0;
-      for (const [clave, valor] of Object.entries(datos)) {
-        if (clave.startsWith("_")) continue;
-        localStorage.setItem(clave, JSON.stringify(valor));
+      for (const [clave, valor] of entradas) {
+        if (esExport) {
+          localStorage.setItem(clave, JSON.stringify(valor));
+        } else {
+          localStorage.setItem(clave, String(valor));
+        }
         importadas++;
       }
 
-      callback(`¡Backup restaurado! ${importadas} claves importadas.\n\nRecarga la página para ver los cambios.`);
+      callback(
+        `¡Backup restaurado! ${importadas} claves importadas.\n\nRecarga la página para ver los cambios.`,
+      );
     } catch (err) {
       callback("Error al leer el archivo. Asegúrate de que sea un JSON válido.");
       console.error("Error importando backup:", err);

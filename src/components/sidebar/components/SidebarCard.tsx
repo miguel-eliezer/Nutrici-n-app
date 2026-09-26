@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { MdCloudUpload, MdCloudDownload, MdCheckCircle, MdClose } from "react-icons/md";
 import { exportarDatos, importarDatos } from "utils/backupRestore";
+import { sincronizarTodo } from "utils/persistencia";
 
 const SidebarCard = () => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -16,12 +17,18 @@ const SidebarCard = () => {
   const handleImportar = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      importarDatos(file, (mensaje) => {
+      importarDatos(file, async (mensaje) => {
         if (mensaje.includes("restaurado")) {
           setToast({ mensaje, tipo: "ok" });
-          setTimeout(() => window.location.reload(), 2000);
+          try {
+            await sincronizarTodo();
+          } catch (err) {
+            console.error("Error sincronizando tras importar:", err);
+          }
+          setTimeout(() => window.location.reload(), 800);
         } else {
           setToast({ mensaje, tipo: "error" });
+          alert(mensaje);
         }
       });
     }

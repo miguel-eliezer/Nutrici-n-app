@@ -605,3 +605,30 @@ export async function abrirCarpetaDatos(): Promise<void> {
   if (!esTauri) return;
   await invoke("abrir_carpeta");
 }
+
+/**
+ * Fuerza la escritura de TODO el localStorage a los archivos (sin esperar el
+ * debounce). Útil tras una importación, antes de recargar la página.
+ */
+export async function sincronizarTodo(): Promise<void> {
+  if (!esTauri) return;
+
+  // Limpiar temporizadores pendientes para no duplicar escrituras.
+  for (const t of temporizadores.values()) clearTimeout(t);
+  temporizadores.clear();
+  pendientes.clear();
+
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key) continue;
+    const value = localStorage.getItem(key);
+    if (value == null) continue;
+    try {
+      await escribirClave(key, value);
+    } catch (e) {
+      console.error(`[persistencia] Error sincronizando ${key}:`, e);
+    }
+  }
+
+  await reescribirPerPaciente();
+}
