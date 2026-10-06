@@ -320,7 +320,7 @@ const BLOQUES_COMIDA: {
 const FONT_SIZE = 23;
 const LEFT_COL_LEFT = 27;
 const LINE_HEIGHT = 27;
-const MAX_CHARS_LINEA_P15 = 210;
+const MAX_CHARS_LINEA_P15 = 170;
 
 function dividirEnLineas(texto: string, maxChars: number): string[] {
   if (texto.length <= maxChars) return [texto];
@@ -350,7 +350,7 @@ function crearSpan(
   bottom: number,
   clase: string,
   bold = false
-) {
+): HTMLSpanElement {
   const span = document.createElement("span");
   span.className = clase;
   const boldStyle = bold ? "font-weight:bold;" : "";
@@ -360,6 +360,14 @@ function crearSpan(
   );
   span.textContent = texto;
   container.appendChild(span);
+  return span;
+}
+
+// Alto real que ocupó el span renderizado (si el texto dio 2 líneas visuales,
+// devuelve el doble). Así el cursor nunca queda por encima de lo dibujado.
+function altoRenderizado(span: HTMLElement): number {
+  const alto = span.offsetHeight;
+  return alto > 0 ? alto + 2 : LINE_HEIGHT;
 }
 
 function colorGrupo(texto: string): string {
@@ -380,12 +388,13 @@ function crearComposicionColoreada(
   texto: string,
   left: number,
   bottom: number
-) {
+): HTMLSpanElement {
   const span = document.createElement("span");
   span.className = "t s3g";
   span.setAttribute("style", `position:absolute;left:${left}px;bottom:${bottom}px;font-size:${FONT_SIZE}px;max-width:2100px;white-space:pre-wrap;word-wrap:break-word;letter-spacing:-0.24px;color:#111;font-weight:bold;`);
   span.textContent = texto;
   container.appendChild(span);
+  return span;
 }
 
 function crearLineas(
@@ -433,39 +442,37 @@ export function renderizarPagina15(
     container.appendChild(hidSpan);
   }
 
-  let cursor = 920;
+  let cursor = 950;
 
   BLOQUES_COMIDA.forEach((bloque) => {
     const datos = plan.ejemplosMenu[bloque.comida];
 
     const hora = datos?.hora || "—";
-    crearSpan(container, `HORA: ${hora}`, LEFT_COL_LEFT, cursor, "t s3g", true);
-    cursor -= LINE_HEIGHT + 30;
+    const spanHora = crearSpan(container, `HORA: ${hora}`, LEFT_COL_LEFT, cursor, "t s3g", true);
+    cursor -= altoRenderizado(spanHora) + 14;
 
     if (datos?.composicion) {
       const textoComp = `${bloque.label}: ${datos.composicion}`;
       const lineas = dividirEnLineas(textoComp, MAX_CHARS_LINEA_P15);
-      lineas.forEach((linea, li) => {
-        const b = cursor - li * LINE_HEIGHT;
-        crearComposicionColoreada(container, linea, LEFT_COL_LEFT, b);
+      let b = cursor;
+      lineas.forEach((linea) => {
+        const span = crearComposicionColoreada(container, linea, LEFT_COL_LEFT, b);
+        b -= altoRenderizado(span);
       });
-      cursor -= lineas.length * LINE_HEIGHT + 8;
+      cursor = b - 8;
     }
 
     if (datos?.ejemplo) {
       const lineas = dividirEnLineas(`EJEMPLO: ${datos.ejemplo}`, MAX_CHARS_LINEA_P15);
+      let b = cursor;
       lineas.forEach((linea, li) => {
-        const b = cursor - li * LINE_HEIGHT;
-        if (li === 0) {
-          crearSpan(container, linea, LEFT_COL_LEFT, b, "t s3k", true);
-        } else {
-          crearSpan(container, linea, LEFT_COL_LEFT, b, "t s3k");
-        }
+        const span = crearSpan(container, linea, LEFT_COL_LEFT, b, "t s3k", li === 0);
+        b -= altoRenderizado(span);
       });
-      cursor -= lineas.length * LINE_HEIGHT;
+      cursor = b;
     }
 
-    cursor -= 35;
+    cursor -= 16;
   });
 
   filtrarSpansPorAversiones(page, aversiones);

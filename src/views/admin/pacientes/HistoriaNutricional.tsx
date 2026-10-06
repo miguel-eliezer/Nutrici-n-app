@@ -77,7 +77,8 @@ interface Objetivo {
 
 interface AnamnesisItem {
   id: string;
-  nombre: string;
+  nombre?: string;
+  alimento?: string;
   cantidad: string;
   preparacion: string;
 }
@@ -202,7 +203,7 @@ const AnamnesisCard: React.FC<AnamnesisCardProps> = ({
                         className="flex flex-wrap items-baseline gap-1 text-xs text-gray-700"
                       >
                         <span className="font-semibold text-navy-700">
-                          • {it.nombre}
+                          • {it.nombre || it.alimento}
                         </span>
                         {it.cantidad && (
                           <span className="text-gray-600">— {it.cantidad}</span>

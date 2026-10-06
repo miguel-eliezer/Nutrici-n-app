@@ -7,6 +7,7 @@ import {
 } from "react-icons/md";
 import { ALIMENTOS, buscarAlimento } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
+import { alimentosSugeridosPara } from "data/comidasPorTiempo";
 import {
   MEDIDAS_ETIQUETA,
   MEDIDAS_KEY,
@@ -327,6 +328,9 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
 
   const renderItem = (idT: string, item: ItemComida) => {
     const alimRender = buscarAlimento(item.alimento ?? "");
+    // Sugerencias filtradas por el tiempo de comida (no bloquea lo escrito a mano)
+    const nombreTiempo = tiempos.find((t) => t.id === idT)?.nombre ?? "";
+    const alimentosSugeridos = alimentosSugeridosPara(nombreTiempo);
     const grupo = (item.grupoAlimento || alimRender?.grupo || "") as GrupoAlimento | undefined;
     const colores = grupo ? COLOR_GRUPO[grupo] : null;
     const especial = equivalenciaPorAlimento(item.alimentoId || alimRender?.id);
@@ -512,7 +516,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
         </div>
 
         <datalist id={`dl-alim-${idT}`}>
-          {ALIMENTOS.map((a) => (
+          {alimentosSugeridos.map((a) => (
             <option key={a.id} value={a.nombre} />
           ))}
         </datalist>

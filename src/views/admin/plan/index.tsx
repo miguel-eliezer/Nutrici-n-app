@@ -30,8 +30,13 @@ import {
   formatearCantidadDistribucion,
   sugerirObjetivos,
   pagina2PorDefecto,
-  calcularMacronutrientes,
 } from "./utils/planDefaults";
+import {
+  sugerirPrescripcion,
+  clasificarPrescripcion,
+  detectarInconsistencias,
+  validarMacros,
+} from "./utils/prescripcion";
 import { sugerirPuntosMejorar } from "./utils/sugerenciasPagina4";
 import { calcularComparacion, consumoPorGrupos, ETIQUETA_CORTA } from "utils/comparacionPauta";
 import { generarPlanNutricional } from "utils/generarPlanNutricional";
@@ -142,6 +147,14 @@ const PlanNutricional = () => {
     objetivoHbA1c: "",
   });
   const esPrimeraCreacion = useRef(false);
+  const prescAnteriorRef = useRef("");
+
+  useEffect(() => {
+    if (modoEdicion && plan) {
+      prescAnteriorRef.current = plan.pagina2.prescripcionDietetica;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoEdicion]);
 
   const isDirty = modoEdicion && !!plan;
   const confirm = useUnsavedChanges(
@@ -791,9 +804,32 @@ const PlanNutricional = () => {
   };
 
   const aplicarSugerenciaDistribucion = () => {
+    if (!plan) return;
+    const sugerida = sugerirDistribucion(plan.porciones);
+
+    // Si la distribución está completa, solo sobreescribe con confirmación
+    // (los cambios de matriz no llegarían a planes ya llenos).
+    const completa = comidasOrden.every((comida) =>
+      gruposDistribucion.every((grupo) => {
+        const actual = plan.distribucion[comida]?.[grupo];
+        return actual !== undefined && actual !== null && actual !== "";
+      })
+    );
+    if (
+      completa &&
+      !window.confirm(
+        "La distribución por tiempo de comida ya está completa. ¿Reemplazarla con la sugerencia?"
+      )
+    ) {
+      return;
+    }
+    if (completa) {
+      setPlan({ ...plan, distribucion: sugerida });
+      return;
+    }
+
     setPlan((prev) => {
       if (!prev) return prev;
-      const sugerida = sugerirDistribucion(prev.porciones);
       const distribucion = { ...prev.distribucion };
       comidasOrden.forEach((comida) => {
         gruposDistribucion.forEach((grupo) => {
@@ -823,7 +859,8 @@ const PlanNutricional = () => {
       const sugeridos = sugerirEjemplosMenu(
         prev.distribucion,
         paciente?.aversiones,
-        paciente?.preferencias
+        paciente?.preferencias,
+        prev.porciones
       );
 
       const horasAnamnesis: Record<string, string> = {};
@@ -1162,41 +1199,30 @@ const PlanNutricional = () => {
           {modoEdicion && (
             <button
               onClick={() => {
-                const macros = plan.pagina2.macronutrientes;
-                const energia = macros.energia || 0;
-                const imc = plan.datosAntropometricos.imc || 0;
-                const regimen = imc >= 30 ? "hipocalórico" : imc < 18.5 ? "hipercalórico" : "normocalórico";
-                const proteinas = macros.proteinas || 0;
-                const lipidos = macros.lipidos || 0;
-                const carbohidratos = macros.carbohidratos || 0;
-                const esHiperproteico = proteinas > 100;
-                const esHiperlipidico = lipidos > 80;
-                const base = `Régimen ${regimen}${esHiperproteico ? ", hiperproteico" : ""}${esHiperlipidico ? ", normolipídico" : ""}`;
-                const opciones = [
-                  `${base}, normoglucídico con selección de carbohidratos complejos, normolipídico con selección de ácidos grasos mono y poliinsaturados (PUFA y MUFA), normohídrico, volumen normal, horario fraccionado 3 comidas principales 2 meriendas, temperatura templada, valor sápido agradable.`,
-                  `${base}, normoglucídico con predominio de carbohidratos de bajo índice glucémico, normolipídico con énfasis en grasas insaturadas (PUFA/MUFA), alto en fibra soluble, normohídrico, horario fraccionado 5 tiempos de comida, temperatura templada, consistencia variada.`,
-                  `${base}, alto en proteínas de alto valor biológico, bajo en grasas saturadas, con selección de carbohidratos complejos ricos en fibra, fraccionado en 3 comidas principales y 2 meriendas, volumen moderado, temperatura templada, preparaciones al horno, vapor o plancha.`,
-                  `${base}, con énfasis en proteínas magras y grasas saludables (omega-3, PUFA/MUFA), carbohidratos complejos con bajo índice glucémico, alto contenido de fibra dietaria, horario fraccionado 3 comidas principales y 2 colaciones, volumen normal, valor sápido agradable.`,
-                  `${base}, normoglucídico, normolipídico con restricción de grasas saturadas y trans, alto en fibra soluble e insoluble, normohídrico, horario fraccionado en 6 tomas, volumen controlado, preparaciones al vapor, horno o plancha, temperatura templada.`,
-                  `${base}, con predominio de proteínas magras (aves, pescado, legumbres), carbohidratos complejos de digestión lenta, grasas insaturadas de origen vegetal y marino, horario fraccionado 3 comidas y 2 meriendas, volumen según tolerancia, valor sápido agradable.`,
-                  `${base}, alto en fibra dietaria (30g/día), con selección de carbohidratos integrales, proteínas de alto valor biológico, grasas mono y poliinsaturadas, normohídrico, horario fraccionado 5 tiempos, temperatura y consistencia variada.`,
-                  `${base}, con restricción de sodio, alto en potasio mediante frutas y verduras frescas, proteínas magras, carbohidratos complejos, grasas saludables (PUFA/MUFA), horario fraccionado, volumen normal, valor sápido agradable.`,
-                  `${base}, normoglucídico con énfasis en carbohidratos de bajo índice glucémico, rico en fibra, proteínas de alto valor biológico, grasas poliinsaturadas (omega-3), normohídrico, 3 comidas principales y 2 colaciones, preparaciones simples.`,
-                  `${base}, con selección de alimentos integrales y mínimamente procesados, proteínas magras, aceites vegetales prensados en frío, alto en antioxidantes, horario fraccionado, volumen moderado, temperatura templada.`,
-                  `${base}, normolipídico con restricción de grasas saturadas, alto en fibra soluble (avena, legumbres), proteínas magras, carbohidratos complejos, normohídrico, fraccionado en 5 tomas, preparaciones al horno o vapor.`,
-                  `${base}, con énfasis en omega-3 (pescado azul, chía, linaza), bajo en grasas saturadas, carbohidratos complejos de bajo IG, proteínas de alto valor biológico, horario fraccionado, volumen normal, valor sápido agradable.`,
-                  `${base}, alto en proteínas para preservación de masa magra, carbohidratos complejos para energía sostenida, grasas monoinsaturadas (aceite de oliva), normohídrico, fraccionado 6 tomas, temperatura variada.`,
-                  `${base}, normoglucídico con predominio de vegetales, legumbres y cereales integrales, proteínas vegetales complementadas, grasas saludables, alto en fibra, horario fraccionado, volumen alto, valor sápido agradable.`,
-                  `${base}, con restricción de azúcares libres, carbohidratos complejos con bajo IG, proteínas magras, grasas insaturadas, alto en micronutrientes mediante frutas y verduras de temporada, fraccionado 5 tiempos, preparaciones ligeras.`,
-                  `${base}, normolipídico con selección de cortes magros, grasas vegetales (aguacate, frutos secos, aceite de oliva), carbohidratos integrales, normohídrico, horario fraccionado, volumen según necesidades energéticas.`,
-                  `${base}, con predominio de alimentos naturales y frescos, bajo en ultraprocesados, proteínas de calidad, fibra dietaria elevada, grasas saludables (PUFA/MUFA), normohídrico, fraccionado 5 tomas, temperatura templada.`,
-                  `${base}, alto en calcio y vitamina D para salud ósea, proteínas magras, carbohidratos complejos, grasas poliinsaturadas, normohídrico, horario fraccionado 3 comidas y 2 meriendas, preparaciones variadas.`,
-                  `${base}, con énfasis en antiinflamatorios naturales (cúrcuma, jengibre, frutos rojos), proteínas magras, grasas omega-3, carbohidratos de bajo IG, alto en fibra, fraccionado 5 tiempos, valor sápido agradable.`,
-                  `${base}, normoglucídico, normolipídico, alto en proteínas de digestión rápida y lenta combinadas, fibra soluble e insoluble, grasas mono y poliinsaturadas, horario fraccionado 6 tomas, volumen controlado.`,
-                ];
-                const idx = typeof (window as any).__prescIdx === "number" ? (window as any).__prescIdx + 1 : 0;
-                (window as any).__prescIdx = idx % opciones.length;
-                actualizarPagina2Campo("prescripcionDietetica", opciones[idx % opciones.length]);
+                const texto = sugerirPrescripcion(plan.pagina2.macronutrientes, {
+                  paciente: plan.datosPaciente ?? undefined,
+                  antropometria: plan.datosAntropometricos ?? undefined,
+                  comidasDia: comidasOrden.filter((c) =>
+                    Object.values(plan.distribucion[c] || {}).some((v) => Number(v) > 0)
+                  ).length,
+                });
+                if (!texto) {
+                  window.alert(
+                    "Define la energía (Kcal) de los macronutrientes antes de sugerir la prescripción."
+                  );
+                  return;
+                }
+                const avisos = validarMacros(plan.pagina2.macronutrientes);
+                if (
+                  avisos.length > 0 &&
+                  !window.confirm(
+                    `Advertencias:\n- ${avisos.join("\n- ")}\n\n¿Guardar la prescripción de todos modos?`
+                  )
+                ) {
+                  return;
+                }
+                prescAnteriorRef.current = texto;
+                actualizarPagina2Campo("prescripcionDietetica", texto);
               }}
               className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
             >
@@ -1210,6 +1236,27 @@ const PlanNutricional = () => {
             onChange={(e) =>
               actualizarPagina2Campo("prescripcionDietetica", e.target.value)
             }
+            onBlur={() => {
+              const actual = plan.pagina2.prescripcionDietetica;
+              if (!actual.trim()) return;
+              const clasif = clasificarPrescripcion(plan.pagina2.macronutrientes, {
+                paciente: plan.datosPaciente ?? undefined,
+                antropometria: plan.datosAntropometricos ?? undefined,
+              });
+              const conflictos = detectarInconsistencias(actual, clasif);
+              if (conflictos.length === 0) {
+                prescAnteriorRef.current = actual;
+                return;
+              }
+              const confirmar = window.confirm(
+                `${conflictos.join("\n")}\n\nLa clasificación escrita no coincide con los valores calculados. ¿Guardar el texto de todos modos?`
+              );
+              if (confirmar) {
+                prescAnteriorRef.current = actual;
+              } else {
+                actualizarPagina2Campo("prescripcionDietetica", prescAnteriorRef.current);
+              }
+            }}
             rows={8}
             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
           />

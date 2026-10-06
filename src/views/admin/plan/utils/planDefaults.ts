@@ -9,6 +9,7 @@ import {
   Pagina5Plan,
   ObjetivoPlan,
 } from "../types";
+import { sugerirPrescripcion } from "./prescripcion";
 import {
   buildContexto,
   generarResumenPagina3,
@@ -25,6 +26,11 @@ import {
   interpretarParametros,
   esMarcadorProteico,
 } from "./condicionesClinicas";
+import {
+  ejemplosPorComida,
+  PLANTILLAS_COMIDA,
+  LEGUMBRES_EJEMPLOS,
+} from "data/comidasPorTiempo";
 
 export const pagina4PorDefecto = (): Pagina4Plan => ({
   puntos: [{ titulo: "", descripcion: "" }],
@@ -111,7 +117,7 @@ export const porcionesPorDefecto: PorcionGrupo[] = [
   { id: "lacteos_mg", nombre: "Leche y derivados MEDIO en grasa", cantidad: 0 },
   { id: "lacteos_bg", nombre: "Leche y derivados BAJO en grasa", cantidad: 2 },
   { id: "lipidos", nombre: "Alimentos ricos en lípidos", cantidad: 1 },
-  { id: "aceites", nombre: "Aceites", cantidad: 0.5 },
+  { id: "aceites", nombre: "Aceites", cantidad: 1 },
   { id: "azucar", nombre: "Azúcar", cantidad: 0 },
 ];
 
@@ -374,17 +380,11 @@ export function pagina2PorDefecto(
       ? calcularMacronutrientes(paciente, antropometria)
       : { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 };
 
-  const clasifIMC = (antropometria?.imc || 0) >= 30 ? "hipocalórico"
-    : (antropometria?.imc || 0) < 18.5 ? "hipercalórico"
-    : "normocalórico";
-
-  const pctP = macros.energia > 0 ? Math.round((macros.proteinas * 4 / macros.energia) * 100) : 25;
-  const pctC = macros.energia > 0 ? Math.round((macros.carbohidratos * 4 / macros.energia) * 100) : 50;
-  const pctL = macros.energia > 0 ? Math.round((macros.lipidos * 9 / macros.energia) * 100) : 25;
-
-  const prescripcionDefault = macros.energia > 0
-    ? `Régimen ${clasifIMC} de ${macros.energia} Kcal, con distribución de ${pctP}% proteínas, ${pctC}% carbohidratos y ${pctL}% lípidos.\n\nSe sugiere fraccionar la alimentación en 3 comidas principales y 2 meriendas, priorizar carbohidratos complejos, proteínas de alto valor biológico y grasas insaturadas (PUFA/MUFA), con volumen normal, temperatura templada y valor sápido agradable.\n\nEl ajuste será progresivo según su evolución clínica, antropométrica y bioquímica.`
-    : "";
+  const prescripcionDefault = sugerirPrescripcion(macros, {
+    paciente,
+    antropometria,
+    comidasDia: 5,
+  });
 
   return {
     diagnosticoIntegrado:
@@ -604,7 +604,9 @@ function distribuirCantidad(
   let diferencia = Math.round((total - suma) * 2) / 2;
 
   if (diferencia !== 0) {
-    const ordenadas = [...comidasOrden].sort((a, b) => redondeados[b] - redondeados[a]);
+    // Desempate por el valor crudo (no el redondeado): la corrección cae en la
+    // comida con mayor porcentaje real del grupo, no en la primera de la lista.
+    const ordenadas = [...comidasOrden].sort((a, b) => valores[b] - valores[a]);
     let idx = 0;
     while (Math.abs(diferencia) >= 0.5 && idx < ordenadas.length) {
       const c = ordenadas[idx];
@@ -623,14 +625,21 @@ function distribuirCantidad(
 
 const porcentajesDistribucion: Record<GrupoDistribucion, Record<Comida, number>> = {
   cereales: { desayuno: 0.20, meriendaAM: 0.10, almuerzo: 0.30, meriendaPM: 0.10, cena: 0.30 },
-  verdurasColor: { desayuno: 0, meriendaAM: 0, almuerzo: 0.34, meriendaPM: 0.33, cena: 0.33 },
+  verdurasColor: { desayuno: 0, meriendaAM: 0, almuerzo: 0.5, meriendaPM: 0, cena: 0.5 },
   verdurasHoja: { desayuno: 0.34, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0, cena: 0.33 },
   frutas: { desayuno: 0.33, meriendaAM: 0, almuerzo: 0, meriendaPM: 0.33, cena: 0.34 },
-  carnesAG: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0.17, cena: 0.33 },
+  // §4/§9: las carnes ALTAS en grasa no van a la merienda (solo proteína
+  // ligera opcional: jamón, claras, whey — que llega por carnesBG).
+  carnesAG: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.415, meriendaPM: 0, cena: 0.415 },
   carnesBG: { desayuno: 0.17, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0.17, cena: 0.33 },
   lacteos: { desayuno: 0.25, meriendaAM: 0.25, almuerzo: 0, meriendaPM: 0.25, cena: 0.25 },
-  aceites: { desayuno: 0.34, meriendaAM: 0, almuerzo: 0.33, meriendaPM: 0, cena: 0.33 },
-  lipidos: { desayuno: 0, meriendaAM: 0, almuerzo: 0, meriendaPM: 0, cena: 1 },
+  // §2/§7: el aceite acompaña al almuerzo y a la cena; con 1 porción/día (0.5)
+  // el redondeo lo lleva a una de las dos comidas, nunca al desayuno.
+  aceites: { desayuno: 0, meriendaAM: 0, almuerzo: 0.5, meriendaPM: 0, cena: 0.5 },
+  // §9: grasas en desayuno/meriendas (aguacate, mantequilla de maní, semillas)
+  // y cena; ya no va solo a la cena. Con 1 porción/día el redondeo (0.5) deja
+  // desayuno + merienda PM; con 2 o más se reparte entre las 4 comidas.
+  lipidos: { desayuno: 0.35, meriendaAM: 0.15, almuerzo: 0, meriendaPM: 0.35, cena: 0.15 },
 };
 
 const idsGrasa: Record<GrupoDistribucion, { ag: string; bg: string[] }> = {
@@ -705,100 +714,6 @@ const nombresGrupoPDF: Record<GrupoDistribucion, string> = {
   lipidos: "ALIMENTOS RICOS EN LÍPIDOS",
 };
 
-const ejemplosAlimentos: Record<GrupoDistribucion, string[]> = {
-  cereales: [
-    "1 arepa mediana",
-    "¾ taza de arroz cocido",
-    "1 taza de quinoa cocida",
-    "¾ taza de pasta cocida",
-    "1 papa cocida",
-    "1 taza de yuca sancochada",
-    "½ plátano maduro",
-    "2 rebanadas de pan de sándwich",
-    "1 taza de cornflakes",
-    "1 taza de avena",
-    "1 rueda de casabe",
-    "4 galletas María",
-    "1 taza de arvejas cocidas",
-    "1 taza de cereal de avena aros",
-    "½ taza de cereal siluet original",
-  ],
-  verdurasColor: [
-    "1 tomate",
-    "½ taza de zanahoria cruda",
-    "½ taza de berenjena cocida",
-    "¾ taza de cebolla",
-    "1 taza de brócoli cocido",
-    "1 taza de coliflor cocido",
-    "1 taza de champiñones",
-    "5 espárragos",
-  ],
-  verdurasHoja: [
-    "1 taza de espinaca",
-    "1 taza de lechuga",
-    "1 taza de repollo",
-    "1 taza de acelga",
-    "½ taza de calabacín",
-    "½ taza de pimentón",
-  ],
-  frutas: [
-    "1 manzana",
-    "1 mango pequeño",
-    "2 mandarinas",
-    "1 taza de fresas",
-    "1 pera",
-    "1 guayaba",
-    "1 naranja",
-    "½ cambur",
-    "1 durazno",
-    "1 taza de piña",
-    "½ taza de moras",
-  ],
-  carnesAG: [
-    "60gr de muslo de pollo con piel",
-    "55gr de costilla de cerdo",
-    "55gr de carne de res semi-magra",
-    "55gr de chuleta de cerdo",
-    "2 huevos",
-  ],
-  carnesBG: [
-    "45gr de pechuga de pollo sin piel",
-    "70gr de jamón de pavo",
-    "60gr de robalo o merluza",
-    "55gr de atún al agua",
-    "60gr de camarones",
-    "4 claras de huevo",
-    "50gr de carne molida magra",
-    "55gr de solomo",
-    "55gr de chocozuela",
-  ],
-  lacteos: [
-    "1 taza de leche descremada",
-    "¾ taza de yogurt descremado",
-    "¼ taza de queso ricotta descremado",
-    "1 rebanada de queso tipo paisa",
-    "¼ taza de requesón bajo en grasa",
-    "1 taza de leche entera",
-    "¾ taza de yogurt entero",
-    "1 trozo pequeño de queso llanero",
-    "1 rebanada de queso amarillo",
-    "2 cucharadas de queso crema",
-    "1 cucharada de queso parmesano",
-  ],
-  aceites: [
-    "1 cucharada de aceite de oliva",
-    "1 cucharada de aceite de soya",
-    "1 cucharada de linaza molida",
-    "1 cucharada de semillas de chía",
-    "2 cucharadas de mantequilla",
-  ],
-  lipidos: [
-    "10 frutos secos (almendras/nueces)",
-    "1 cucharada de mantequilla de maní",
-    "1 lámina de tocineta",
-  ],
-};
-
 const ordenEjemploPorGrupo: GrupoDistribucion[] = [
   "cereales",
   "verdurasHoja",
@@ -870,47 +785,147 @@ function coincideConPreferencias(ejemplo: string, preferencias: string[]): boole
   });
 }
 
+function gruposConPorcion(
+  dist: Partial<Record<GrupoDistribucion, number | string>>
+): GrupoDistribucion[] {
+  const grupos: GrupoDistribucion[] = [];
+  ordenEjemploPorGrupo.forEach((grupo) => {
+    const valor = dist[grupo];
+    if (valor === undefined || valor === null) return;
+    const num = typeof valor === "number" ? valor : parseFloat(String(valor));
+    if (!isNaN(num) && num > 0) grupos.push(grupo);
+  });
+  return grupos;
+}
+
+// Ordena los grupos según una plantilla de combinación del tiempo de comida (§7).
+// Los grupos con porción que no estén en la plantilla se agregan al final:
+// nunca se omite un grupo con porción asignada.
+function ordenPorPlantilla(
+  comida: Comida,
+  grupos: GrupoDistribucion[]
+): GrupoDistribucion[] {
+  const plantillas = PLANTILLAS_COMIDA[comida] || [];
+  const plantilla =
+    plantillas.length > 0 ? plantillas[Math.floor(Math.random() * plantillas.length)] : [];
+  const enPlantilla = plantilla.filter((g) => grupos.includes(g));
+  const resto = ordenEjemploPorGrupo.filter(
+    (g) => grupos.includes(g) && !enPlantilla.includes(g)
+  );
+  return [...enPlantilla, ...resto];
+}
+
+function elegir(opciones: string[]): string {
+  if (opciones.length === 0) return "";
+  return opciones[Math.floor(Math.random() * opciones.length)];
+}
+
+// Convierte una ración a su mitad legible: "1 taza de avena" → "½ taza de avena",
+// "60gr de pollo" → "30gr de pollo", "2 huevos" → "1 huevo", "4 galletas" → "2 galletas".
+function textoMedia(racion: string): string {
+  const r = racion.trim();
+  if (r.startsWith("½")) return `¼${r.slice(1)}`;
+  const gr = r.match(/^(\d+)\s*gr\b/i);
+  if (gr) {
+    const n = parseInt(gr[1], 10);
+    if (n > 0 && n % 2 === 0) return r.replace(/^(\d+)(\s*gr)/i, `${n / 2}$2`);
+    return `½ de ${r}`;
+  }
+  const m = r.match(/^(\d+)\s+(.*)$/);
+  if (m) {
+    const n = parseInt(m[1], 10);
+    const resto = m[2];
+    if (n === 1) return `½ ${resto}`;
+    if (n % 2 === 0) {
+      const mitad = n / 2;
+      if (mitad === 1) {
+        const primera = resto.split(" ")[0];
+        const singular = /[áéíóúa-z]s$/i.test(primera) && !/ces$/i.test(primera)
+          ? primera.replace(/s$/i, "")
+          : primera;
+        return `1 ${resto.replace(primera, singular)}`;
+      }
+      return `${mitad} ${resto}`;
+    }
+    return `½ de ${r}`;
+  }
+  return `½ de ${r}`;
+}
+
 function construirEjemplo(
+  comida: Comida,
   dist: Partial<Record<GrupoDistribucion, number | string>>,
+  usados: Set<string>,
   aversionesRaw?: string,
-  preferenciasRaw?: string
+  preferenciasRaw?: string,
+  legumbresSemanal?: number
 ): string {
   const partes: string[] = [];
   const aversiones = parsearAversiones(aversionesRaw);
   const preferencias = parsearAversiones(preferenciasRaw);
 
-  ordenEjemploPorGrupo.forEach((grupo) => {
+  ordenPorPlantilla(comida, gruposConPorcion(dist)).forEach((grupo) => {
     const valor = dist[grupo];
     if (valor === undefined || valor === null) return;
 
     const num = typeof valor === "number" ? valor : parseFloat(String(valor));
     if (isNaN(num) || num <= 0) return;
 
-    let opcionesFiltradas = filtrarPorAversiones(ejemplosAlimentos[grupo], aversiones);
+    let opcionesFiltradas = filtrarPorAversiones(
+      ejemplosPorComida[comida][grupo],
+      aversiones
+    );
     if (!opcionesFiltradas || opcionesFiltradas.length === 0) return;
 
-    // Priorizar alimentos preferidos por el paciente
-    const preferidas = opcionesFiltradas.filter((op) => coincideConPreferencias(op, preferencias));
-    if (preferidas.length > 0) {
-      opcionesFiltradas = [
-        ...preferidas,
-        ...opcionesFiltradas.filter((op) => !preferidas.includes(op)),
-      ];
+    // No repetir la misma preparación durante el día si queda alternativa (§10)
+    const sinUsar = opcionesFiltradas.filter((op) => !usados.has(op));
+    let primario = sinUsar.length > 0 ? sinUsar : opcionesFiltradas;
+    let secundario = opcionesFiltradas;
+
+    // Priorizar alimentos preferidos por el paciente (azar entre los preferidos)
+    if (preferencias.length > 0) {
+      const prefPrimario = primario.filter((op) => coincideConPreferencias(op, preferencias));
+      if (prefPrimario.length > 0) primario = prefPrimario;
+      const prefSecundario = secundario.filter((op) => coincideConPreferencias(op, preferencias));
+      if (prefSecundario.length > 0) secundario = prefSecundario;
     }
 
-    const idx = Math.floor(Math.random() * opcionesFiltradas.length);
-    const ejemplo = opcionesFiltradas[idx];
+    // Aritmética exacta de porciones (§6): enteras + una media si sobra ≥0.5
+    const enteras = Math.floor(num);
+    const conMedia = num - enteras >= 0.5 || enteras === 0;
+    const necesarios = enteras + (conMedia ? 1 : 0);
 
-    if (num === 0.5) {
-      partes.push(`½ de ${ejemplo.replace(/^\d+\s*(taza|rebanada|cda|cdas?|cdtas?)\s*/i, (m) => m)}`);
-    } else if (num === 1) {
-      partes.push(ejemplo);
-    } else {
-      const idx2 = (idx + 1) % opcionesFiltradas.length;
-      partes.push(ejemplo);
-      partes.push(opcionesFiltradas[idx2]);
-    }
+    const elegidos: string[] = [];
+    const tomarDe = (pool: string[]) => {
+      const copia = pool.filter((op) => !elegidos.includes(op));
+      while (elegidos.length < necesarios && copia.length > 0) {
+        const idx = Math.floor(Math.random() * copia.length);
+        elegidos.push(copia[idx]);
+        copia.splice(idx, 1);
+      }
+    };
+    tomarDe(primario);
+    tomarDe(secundario);
+    tomarDe(opcionesFiltradas);
+    if (elegidos.length === 0) return;
+
+    elegidos.forEach((op) => usados.add(op));
+    elegidos.forEach((op, i) => {
+      partes.push(conMedia && i === enteras ? textoMedia(op) : op);
+    });
   });
+
+  // Legumbres (porción semanal): se sugieren en un almuerzo (§5).
+  if (legumbresSemanal && legumbresSemanal > 0 && comida === "almuerzo") {
+    let opcionesLeg = filtrarPorAversiones(LEGUMBRES_EJEMPLOS, aversiones);
+    const libres = opcionesLeg.filter((op) => !usados.has(op));
+    if (libres.length > 0) opcionesLeg = libres;
+    if (opcionesLeg.length > 0) {
+      const legumbre = elegir(opcionesLeg);
+      partes.push(legumbre);
+      usados.add(legumbre);
+    }
+  }
 
   return partes.join(" + ");
 }
@@ -926,7 +941,8 @@ const horasPorDefecto: Record<Comida, string> = {
 export function sugerirEjemplosMenu(
   distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>,
   aversionesRaw?: string,
-  preferenciasRaw?: string
+  preferenciasRaw?: string,
+  porciones?: PorcionGrupo[]
 ): Record<Comida, EjemploComida> {
   const resultado: Record<Comida, EjemploComida> = {
     desayuno: { composicion: "", ejemplo: "", hora: horasPorDefecto.desayuno },
@@ -935,6 +951,11 @@ export function sugerirEjemplosMenu(
     meriendaPM: { composicion: "", ejemplo: "", hora: horasPorDefecto.meriendaPM },
     cena: { composicion: "", ejemplo: "", hora: horasPorDefecto.cena },
   };
+
+  const legumbresSemanal =
+    porciones?.find((p) => p.id === "legumbres")?.cantidad || 0;
+  // Alimentos ya elegidos en el día: evita repetir la misma preparación.
+  const usados = new Set<string>();
 
   comidasOrden.forEach((comida) => {
     const distComida = distribucion[comida] || {};
@@ -945,7 +966,14 @@ export function sugerirEjemplosMenu(
     if (!tieneDatos) return;
 
     resultado[comida].composicion = construirComposicion(distComida);
-    resultado[comida].ejemplo = construirEjemplo(distComida, aversionesRaw, preferenciasRaw);
+    resultado[comida].ejemplo = construirEjemplo(
+      comida,
+      distComida,
+      usados,
+      aversionesRaw,
+      preferenciasRaw,
+      legumbresSemanal
+    );
   });
 
   return resultado;
