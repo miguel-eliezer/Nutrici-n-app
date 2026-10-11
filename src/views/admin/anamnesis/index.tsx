@@ -10,12 +10,14 @@ import {
   MdAdd,
   MdCalendarToday,
   MdDateRange,
+  MdPictureAsPdf,
 } from "react-icons/md";
 import Recordatorio24h from "./Recordatorio24h";
 import { TiempoComidaData } from "./components/TiempoComida";
 import FrecuenciaConsumo, { FrecuenciaConsumoData } from "./FrecuenciaConsumo";
 import { calcularIngestaHabitual } from "utils/ingestaHabitual";
 import type { IngestaHabitualCalculada } from "utils/ingestaHabitual";
+import { generarPDFAnamnesis } from "utils/generarPDFAnamnesis";
 
 
 interface ResumenDiaData {
@@ -264,13 +266,25 @@ const AnamnesisAlimentaria = () => {
             </p>
           </div>
         </div>
-        <button
-          onClick={guardar}
-          className="flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 font-bold text-white transition-all hover:bg-brand-600 active:bg-brand-700"
-        >
-          {guardado ? <MdCheckCircle className="h-5 w-5" /> : <MdSave className="h-5 w-5" />}
-          {guardado ? "Guardado" : esNuevo ? "Guardar nueva anamnesis" : "Actualizar"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (id) generarPDFAnamnesis(id, data);
+            }}
+            className="flex items-center gap-1.5 rounded-lg border border-red-500 bg-red-500 px-3 py-1.5 text-xs font-bold text-white transition-all hover:bg-red-600 hover:border-red-600 active:bg-red-700"
+          >
+            <MdPictureAsPdf className="h-4 w-4" />
+            Generar PDF
+          </button>
+          <button
+            onClick={guardar}
+            className="flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 font-bold text-white transition-all hover:bg-brand-600 active:bg-brand-700"
+          >
+            {guardado ? <MdCheckCircle className="h-5 w-5" /> : <MdSave className="h-5 w-5" />}
+            {guardado ? "Guardado" : esNuevo ? "Guardar nueva anamnesis" : "Actualizar"}
+          </button>
+        </div>
       </div>
 
       {historial.length > 0 && (

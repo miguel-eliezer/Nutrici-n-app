@@ -15,6 +15,7 @@ import {
   MdCake,
   MdWaterDrop,
   MdRestaurant,
+  MdEgg,
 } from "react-icons/md";
 
 const ICONOS: Record<string, { icon: React.ReactNode; bg: string; color: string }> = {
@@ -26,6 +27,7 @@ const ICONOS: Record<string, { icon: React.ReactNode; bg: string; color: string 
   cereales: { icon: <MdRestaurant />, bg: "bg-teal-100", color: "text-teal-600" },
   azucares: { icon: <MdCake />, bg: "bg-violet-100", color: "text-violet-600" },
   grasas: { icon: <MdSpa />, bg: "bg-green-100", color: "text-green-700" },
+  lipidos: { icon: <MdEgg />, bg: "bg-amber-100", color: "text-amber-700" },
   bebidas: { icon: <MdWaterDrop />, bg: "bg-cyan-100", color: "text-cyan-600" },
 };
 
@@ -54,6 +56,7 @@ const GRUPOS_ORDEN: GrupoAlimento[] = [
   "frutas",
   "cereales",
   "azucares",
+  "lipidos",
   "grasas",
   "bebidas",
 ];

@@ -40,7 +40,6 @@ import {
   regimenPorDefecto,
   sugerirPrescripcion,
   clasificarPrescripcion,
-  detectarInconsistencias,
   validarMacros,
 } from "./utils/prescripcion";
 import {
@@ -159,6 +158,7 @@ const PlanNutricional = () => {
   const [objetivosPlan, setObjetivosPlan] = useState<any[]>([]);
   const [proximaConsultaPlan, setProximaConsultaPlan] = useState("");
   const [resumenConsultaPlan, setResumenConsultaPlan] = useState("");
+  const [fechaPlan, setFechaPlan] = useState("");
   const [clinica, setClinica] = useState<{
     antecedentesClinicos: { condiciones: string[]; otras: string };
     situacionClinica: { situaciones: string[]; otras: string; valoraciones: string[] };
@@ -175,6 +175,13 @@ const PlanNutricional = () => {
   const esPrimeraCreacion = useRef(false);
   const planBaseRef = useRef<PlanNutricionalData | null>(null);
   const prescAnteriorRef = useRef("");
+
+  useEffect(() => {
+    if (plan?.fecha) {
+      setFechaPlan(String(plan.fecha).slice(0, 10));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan?.id]);
 
   useEffect(() => {
     if (modoEdicion && plan) {
@@ -653,7 +660,6 @@ const PlanNutricional = () => {
       ...validarMacros(plan.pagina2.macronutrientes, cfgEnergia.toleranciaKcalPct, {
         pesoActual: datosEnergia.antropometria.peso,
       }),
-      ...detectarInconsistencias(plan.pagina2.prescripcionDietetica, clasificacionFinal),
       ...(!Array.isArray(regimen.fuentesProteicas) || regimen.fuentesProteicas.length === 0
         ? ["No se seleccionaron fuentes de proteína de alto valor biológico para el régimen."]
         : []),
@@ -674,7 +680,11 @@ const PlanNutricional = () => {
     const historial: PlanNutricionalData[] = raw ? JSON.parse(raw) : [];
     const indexExistente = historial.findIndex((p) => p.id === plan.id);
     const anterior = indexExistente >= 0 ? historial[indexExistente] : null;
-    const fechaGuardado = new Date().toISOString();
+    const horaActual = new Date().toTimeString().slice(0, 8);
+    const fechaElegida = fechaPlan ? new Date(`${fechaPlan}T${horaActual}`) : null;
+    const fechaGuardado = fechaElegida && !isNaN(fechaElegida.getTime())
+      ? fechaElegida.toISOString()
+      : new Date().toISOString();
     const planGuardar: PlanNutricionalData = {
       ...plan,
       fecha: fechaGuardado,
@@ -1187,76 +1197,36 @@ const PlanNutricional = () => {
   ) => {
     setPlan((prev) => {
       if (!prev) return prev;
-      const energia = prev.pagina2.macronutrientes.energia;
-      if (!energia) return prev;
+      const macros = prev.pagina2.macronutrientes;
+      const energia = Number(macros.energia) || 0;
+      const nuevo = Math.max(0, Math.min(100, valor));
 
-      const pctProteinas = prev.pagina2.macronutrientes.pctProteinas ?? 25;
-      const pctCarbohidratos = prev.pagina2.macronutrientes.pctCarbohidratos ?? 50;
-      const pctLipidos = prev.pagina2.macronutrientes.pctLipidos ?? 25;
+      const pctProteinas = campo === "pctProteinas" ? nuevo : macros.pctProteinas ?? 25;
+      const pctCarbohidratos = campo === "pctCarbohidratos" ? nuevo : macros.pctCarbohidratos ?? 50;
+      const pctLipidos = campo === "pctLipidos" ? nuevo : macros.pctLipidos ?? 25;
 
-      let nuevoPctP = pctProteinas;
-      let nuevoPctC = pctCarbohidratos;
-      let nuevoPctL = pctLipidos;
-
-      if (campo === "pctProteinas") {
-        nuevoPctP = Math.min(valor, 100);
-        const resto = Math.max(0, 100 - nuevoPctP);
-        const sumaOtros = pctCarbohidratos + pctLipidos;
-        if (sumaOtros > 0) {
-          nuevoPctC = Math.round((pctCarbohidratos / sumaOtros) * resto * 10) / 10;
-          nuevoPctL = Math.round((resto - nuevoPctC) * 10) / 10;
-        } else {
-          nuevoPctC = Math.round(resto / 2 * 10) / 10;
-          nuevoPctL = Math.round((resto - nuevoPctC) * 10) / 10;
-        }
-      } else if (campo === "pctCarbohidratos") {
-        nuevoPctC = Math.min(valor, 100);
-        const resto = Math.max(0, 100 - nuevoPctC);
-        const sumaOtros = pctProteinas + pctLipidos;
-        if (sumaOtros > 0) {
-          nuevoPctP = Math.round((pctProteinas / sumaOtros) * resto * 10) / 10;
-          nuevoPctL = Math.round((resto - nuevoPctP) * 10) / 10;
-        } else {
-          nuevoPctP = Math.round(resto / 2 * 10) / 10;
-          nuevoPctL = Math.round((resto - nuevoPctP) * 10) / 10;
-        }
-      } else {
-        nuevoPctL = Math.min(valor, 100);
-        const resto = Math.max(0, 100 - nuevoPctL);
-        const sumaOtros = pctProteinas + pctCarbohidratos;
-        if (sumaOtros > 0) {
-          nuevoPctP = Math.round((pctProteinas / sumaOtros) * resto * 10) / 10;
-          nuevoPctC = Math.round((resto - nuevoPctP) * 10) / 10;
-        } else {
-          nuevoPctP = Math.round(resto / 2 * 10) / 10;
-          nuevoPctC = Math.round((resto - nuevoPctP) * 10) / 10;
-        }
-      }
-
-      nuevoPctP = Math.max(0, Math.min(100, nuevoPctP));
-      nuevoPctC = Math.max(0, Math.min(100, nuevoPctC));
-      nuevoPctL = Math.max(0, Math.min(100, nuevoPctL));
-
-      const modoProteina = prev.pagina2.macronutrientes.proteinaModo || "porcentaje";
-      const objetivoGKg = Number(prev.pagina2.macronutrientes.proteinaObjetivoGKg) || 0;
+      const modoProteina = macros.proteinaModo || "porcentaje";
+      const objetivoGKg = Number(macros.proteinaObjetivoGKg) || 0;
       const datos = datosCalculoDe(prev);
-      const gramos = calcularGramosMacronutrientes(
-        energia,
-        { proteinas: nuevoPctP, carbohidratos: nuevoPctC, lipidos: nuevoPctL },
-        datos.antropometria.peso,
-        modoProteina,
-        objetivoGKg
-      );
+      const gramos = energia > 0
+        ? calcularGramosMacronutrientes(
+            energia,
+            { proteinas: pctProteinas, carbohidratos: pctCarbohidratos, lipidos: pctLipidos },
+            datos.antropometria.peso,
+            modoProteina,
+            objetivoGKg
+          )
+        : {};
 
       return {
         ...prev,
         pagina2: {
           ...prev.pagina2,
           macronutrientes: {
-            ...prev.pagina2.macronutrientes,
-            pctProteinas: nuevoPctP,
-            pctCarbohidratos: nuevoPctC,
-            pctLipidos: nuevoPctL,
+            ...macros,
+            pctProteinas,
+            pctCarbohidratos,
+            pctLipidos,
             ...gramos,
             proteinaModo: modoProteina,
             proteinaObjetivoGKg: objetivoGKg,
@@ -1735,6 +1705,7 @@ const PlanNutricional = () => {
               { key: "lacteos", label: "Lácteos" },
               { key: "proteinas_animales", label: "Carnes, pescados y huevos" },
               { key: "proteinas_vegetales", label: "Legumbres" },
+              { key: "lipidos", label: "Alimentos ricos en lípidos" },
               { key: "grasas", label: "Grasas y aceites" },
               { key: "azucares", label: "Azúcares" },
             ];
@@ -2387,33 +2358,7 @@ const PlanNutricional = () => {
             onBlur={() => {
               const actual = plan.pagina2.prescripcionDietetica;
               if (!actual.trim()) return;
-              const cfgE = configEnergiaDe(plan);
-              const datos = datosCalculoDe(plan);
-              const calcE = calcularEnergiaObjetivo(
-                cfgE,
-                datos.paciente,
-                datos.antropometria,
-                condicionesClinicaTexto()
-              );
-              const clasif = clasificarPrescripcion(plan.pagina2.macronutrientes, {
-                paciente: datos.paciente,
-                antropometria: datos.antropometria,
-                get: calcE.get,
-                rangoNormoPct: cfgE.rangoNormoPct,
-              });
-              const conflictos = detectarInconsistencias(actual, clasif);
-              if (conflictos.length === 0) {
-                prescAnteriorRef.current = actual;
-                return;
-              }
-              const confirmar = window.confirm(
-                `${conflictos.join("\n")}\n\nLa clasificación escrita no coincide con los valores calculados. ¿Guardar el texto de todos modos?`
-              );
-              if (confirmar) {
-                prescAnteriorRef.current = actual;
-              } else {
-                actualizarPagina2Campo("prescripcionDietetica", prescAnteriorRef.current);
-              }
+              prescAnteriorRef.current = actual;
             }}
             rows={8}
             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
@@ -3056,14 +3001,25 @@ const PlanNutricional = () => {
           <MdCalendarToday /> Próxima Consulta
         </h4>
         {modoEdicion ? (
-          <div className="max-w-md">
-            <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Fecha de pr&oacute;xima consulta</label>
-            <input
-              type="date"
-              value={proximaConsultaPlan}
-              onChange={(e) => setProximaConsultaPlan(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            />
+          <div className="max-w-md space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Fecha de esta consulta (del plan)</label>
+              <input
+                type="date"
+                value={fechaPlan}
+                onChange={(e) => setFechaPlan(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Fecha de pr&oacute;xima consulta</label>
+              <input
+                type="date"
+                value={proximaConsultaPlan}
+                onChange={(e) => setProximaConsultaPlan(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
+            </div>
           </div>
         ) : proximaConsultaPlan ? (
           <p className="text-sm font-bold text-navy-700">

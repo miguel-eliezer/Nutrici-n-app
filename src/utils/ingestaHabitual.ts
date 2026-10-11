@@ -1,4 +1,11 @@
 /** Equivalentes de anamnesis especificados por nutrición (por porción). */
+import { ALIMENTOS } from "data/alimentos";
+import type { GrupoAlimento } from "data/alimentos";
+
+const GRUPO_POR_ALIMENTO_ID: Record<string, GrupoAlimento> = Object.fromEntries(
+  ALIMENTOS.map((a) => [a.id, a.grupo])
+);
+
 export interface EquivalenteAnamnesis {
   clave: string;
   grupo: string;
@@ -30,7 +37,7 @@ export type ClaveEquivalente = (typeof EQUIVALENTES_ANAMNESIS)[number]["clave"];
 const VERDURAS_VERDES = new Set(["lechuga", "espinaca", "acelga", "rucula", "cilantro", "perejil"]);
 const CARNES_AG = new Set([
   "muslo_pollo", "carne_cerdo", "costilla_cerdo", "chuleta_cerdo", "chuleta_ahumada",
-  "pescado_azul", "mortadela", "morcilla", "salchicha", "riñonada",
+  "pescado_azul", "mortadela", "morcilla", "salchicha", "riñonada", "huevo",
 ]);
 const LACTEOS_AG = new Set(["leche_entera", "queso_amarillo", "queso_crema", "queso_parmesano"]);
 const LACTEOS_BG = new Set(["leche_descremada", "leche_soya", "suero_costenio"]);
@@ -47,14 +54,16 @@ export function claveEquivalenteAlimento(item: {
   const manual = item.grupoEquivalente;
   if (manual && Object.prototype.hasOwnProperty.call(POR_GRUPO, manual)) return manual as ClaveEquivalente;
   const id = String(item.alimentoId || "");
-  switch (item.grupoAlimento) {
+  const grupo = (id && GRUPO_POR_ALIMENTO_ID[id]) || item.grupoAlimento;
+  switch (grupo) {
     case "cereales": return "cereales";
     case "verduras": return VERDURAS_VERDES.has(id) ? "verduras_verdes" : "verduras_color";
     case "frutas": return "frutas";
     case "proteinas_animales": return CARNES_AG.has(id) ? "carnes_ag" : "carnes_bg";
     case "proteinas_vegetales": return "leguminosas";
     case "lacteos": return LACTEOS_AG.has(id) ? "lacteos_ag" : LACTEOS_BG.has(id) ? "lacteos_bg" : "lacteos_mg";
-    case "grasas": return ACEITES.has(id) ? "aceites" : "grasas";
+    case "grasas": return "aceites";
+    case "lipidos": return "grasas";
     case "azucares": return "azucar";
     case "bebidas": return id === "agua" ? null : "azucar";
     default: return null;

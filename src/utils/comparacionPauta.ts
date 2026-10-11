@@ -20,7 +20,8 @@ const MAPEO_A_PLAN: Record<GrupoAlimento, { clave: string; ids: string[] }> = {
   verduras: { clave: "verduras", ids: ["verduras_color", "verduras_hoja"] },
   cereales: { clave: "cereales", ids: ["cereales"] },
   azucares: { clave: "azucares", ids: ["azucar"] },
-  grasas: { clave: "grasas", ids: ["lipidos", "aceites"] },
+  lipidos: { clave: "lipidos", ids: ["lipidos"] },
+  grasas: { clave: "grasas", ids: ["aceites"] },
   bebidas: { clave: "bebidas", ids: [] },
 };
 
@@ -31,6 +32,7 @@ export const GRUPOS_COMPARACION = [
   "lacteos",
   "proteinas_animales",
   "proteinas_vegetales",
+  "lipidos",
   "grasas",
   "azucares",
 ] as const;
@@ -42,6 +44,7 @@ export const ETIQUETA_CORTA: Record<string, string> = {
   lacteos: "Lácteos",
   proteinas_animales: "Carnes, pescados y huevos",
   proteinas_vegetales: "Leguminosas y semillas",
+  lipidos: "Alimentos ricos en lípidos",
   grasas: "Aceites y grasas",
   azucares: "Azúcares y dulces",
 };
@@ -53,6 +56,7 @@ export const ENERGIA_POR_PORCION: Record<string, number> = {
   lacteos: 120,
   proteinas_animales: 120,
   proteinas_vegetales: 100,
+  lipidos: 175,
   grasas: 120,
   azucares: 100,
   bebidas: 0,
@@ -65,6 +69,7 @@ export const ICONO_GRUPO: Record<string, string> = {
   lacteos: "🥛",
   proteinas_animales: "🥩",
   proteinas_vegetales: "🫘",
+  lipidos: "🥜",
   grasas: "🫒",
   azucares: "🍬",
   bebidas: "🥤",

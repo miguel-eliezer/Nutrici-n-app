@@ -65,6 +65,11 @@ export const MEDIDAS_POR_GRUPO: Record<GrupoAlimento, MedidaPorcion[]> = {
     { medida: "cdas", etiqueta: "Cucharadas", cantidadPorPorcion: 1 },
     { medida: "g", etiqueta: "Gramos", cantidadPorPorcion: 13 },
   ],
+  lipidos: [
+    { medida: "unidades", etiqueta: "Unidades", cantidadPorPorcion: 1 },
+    { medida: "cdas", etiqueta: "Cucharadas", cantidadPorPorcion: 2 },
+    { medida: "g", etiqueta: "Gramos", cantidadPorPorcion: 15 },
+  ],
   bebidas: [
     { medida: "vasos", etiqueta: "Vasos", cantidadPorPorcion: 1 },
     { medida: "g", etiqueta: "Gramos", cantidadPorPorcion: 240 },
@@ -155,7 +160,7 @@ export const EQUIVALENCIAS_POR_ALIMENTO: Record<
   galletas_maria: { medida: "unidades", porcionesPorUnidad: 0.25, nota: "4 galletas María = 1 porción" },
   cotufas: { medida: "tazas", porcionesPorUnidad: 0.33, nota: "3 tazas de cotufas = 1 porción" },
   masa_pastelitos: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 lámina de masa = 1 porción" },
-  huevo: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 huevo = 1 porción (120 kcal)" },
+  huevo: { medida: "unidades", porcionesPorUnidad: 0.5, nota: "2 huevos = 1 porción de carnes AG" },
   aguacate: { medida: "unidades", porcionesPorUnidad: 4, nota: "1 aguacate mediano = 4 porciones de grasas (480 kcal); 1/4 = 120 kcal" },
   mantequilla_mani: { medida: "cdas", porcionesPorUnidad: 0.67, nota: "2 cdas de mantequilla de maní = 1 porción" },
   cambur: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 cambur mediano = 1 porción de fruta" },
@@ -205,6 +210,7 @@ export const MEDIDA_DEFAULT_POR_GRUPO: Record<GrupoAlimento, MEDIDAS_KEY> = {
   cereales: "g",
   azucares: "g",
   grasas: "g",
+  lipidos: "g",
   bebidas: "vasos",
 };
 

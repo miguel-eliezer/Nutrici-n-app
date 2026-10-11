@@ -6,6 +6,7 @@ export type GrupoAlimento =
   | "verduras"
   | "cereales"
   | "azucares"
+  | "lipidos"
   | "grasas"
   | "bebidas";
 
@@ -32,7 +33,8 @@ export const GRUPOS: Record<GrupoAlimento, string> = {
   verduras: "Verduras y hortalizas",
   cereales: "Cereales, tubérculos y derivados",
   azucares: "Azúcares y dulces",
-  grasas: "Grasas y aceites",
+  lipidos: "Alimentos ricos en lípidos",
+  grasas: "Aceites y grasas",
   bebidas: "Bebidas",
 };
 
@@ -227,17 +229,17 @@ export const ALIMENTOS: Alimento[] = [
   { id: "mayonesa", nombre: "Mayonesa", grupo: "grasas", calorias: 135, porcion: "1½ cdas 20g" },
   { id: "margarina", nombre: "Margarina", grupo: "grasas", calorias: 170, porcion: "1½ cdas 24g" },
   { id: "manteca_cerdo", nombre: "Manteca de cerdo", grupo: "grasas", calorias: 100, porcion: "1 cda 12g" },
-  { id: "aguacate", nombre: "Aguacate", grupo: "grasas", calorias: 160, porcion: "½ unidad pequeña 90g" },
+  { id: "aguacate", nombre: "Aguacate", grupo: "lipidos", calorias: 160, porcion: "½ unidad pequeña 90g" },
   { id: "aceitunas", nombre: "Aceitunas", grupo: "grasas", calorias: 30, porcion: "5 unidades 20g" },
   { id: "crema_leche", nombre: "Crema de leche", grupo: "grasas", calorias: 100, porcion: "¼ taza 60ml" },
-  { id: "mantequilla_mani", nombre: "Mantequilla de maní", grupo: "grasas", calorias: 190, porcion: "2 cdas 32g" },
-  { id: "maní", nombre: "Maní", grupo: "grasas", calorias: 140, porcion: "¼ taza 25g" },
-  { id: "nueces", nombre: "Nueces", grupo: "grasas", calorias: 130, porcion: "7 mitades 25g" },
-  { id: "almendras", nombre: "Almendras", grupo: "grasas", calorias: 140, porcion: "20 unidades 25g" },
-  { id: "semillas_girasol", nombre: "Semillas de girasol", grupo: "grasas", calorias: 130, porcion: "2 cdas 25g" },
-  { id: "semillas_ajonjoli", nombre: "Semillas de ajonjolí", grupo: "grasas", calorias: 130, porcion: "2½ cdas 25g" },
-  { id: "chía", nombre: "Chía", grupo: "grasas", calorias: 120, porcion: "2 cdas 25g" },
-  { id: "linaza", nombre: "Linaza", grupo: "grasas", calorias: 120, porcion: "2 cdas 25g" },
+  { id: "mantequilla_mani", nombre: "Mantequilla de maní", grupo: "lipidos", calorias: 190, porcion: "2 cdas 32g" },
+  { id: "maní", nombre: "Maní", grupo: "lipidos", calorias: 140, porcion: "¼ taza 25g" },
+  { id: "nueces", nombre: "Nueces", grupo: "lipidos", calorias: 130, porcion: "7 mitades 25g" },
+  { id: "almendras", nombre: "Almendras", grupo: "lipidos", calorias: 140, porcion: "20 unidades 25g" },
+  { id: "semillas_girasol", nombre: "Semillas de girasol", grupo: "lipidos", calorias: 130, porcion: "2 cdas 25g" },
+  { id: "semillas_ajonjoli", nombre: "Semillas de ajonjolí", grupo: "lipidos", calorias: 130, porcion: "2½ cdas 25g" },
+  { id: "chía", nombre: "Chía", grupo: "lipidos", calorias: 120, porcion: "2 cdas 25g" },
+  { id: "linaza", nombre: "Linaza", grupo: "lipidos", calorias: 120, porcion: "2 cdas 25g" },
 
   // ===== BEBIDAS =====
   { id: "agua", nombre: "Agua", grupo: "bebidas", calorias: 0, porcion: "1 vaso 250ml" },

@@ -61,6 +61,7 @@ const COLOR_GRUPO: Record<string, { bg: string; dot: string }> = {
   proteinas_animales: { bg: "#DCE8F6", dot: "#1F4F9E" },
   proteinas_vegetales: { bg: "#E9F3E7", dot: "#5AA657" },
   grasas: { bg: "#FBF3DC", dot: "#D9A93B" },
+  lipidos: { bg: "#F1EAD9", dot: "#B8860B" },
   azucares: { bg: "#F4EFF6", dot: "#9E7FB8" },
   bebidas: { bg: "#E0F1F0", dot: "#3D9E96" },
 };
@@ -73,6 +74,7 @@ const ETIQUETA_GRUPO_CORTO: Record<string, string> = {
   proteinas_animales: "Proteína (carnes y huevos)",
   proteinas_vegetales: "Leguminosas",
   grasas: "Grasas y aceites",
+  lipidos: "Alimentos ricos en lípidos",
   azucares: "Azúcares y dulces",
   bebidas: "Bebidas",
 };
@@ -88,7 +90,7 @@ const GRUPO_VISUAL_POR_EQUIVALENTE: Record<string, GrupoAlimento> = {
   lacteos_ag: "lacteos",
   lacteos_mg: "lacteos",
   lacteos_bg: "lacteos",
-  grasas: "grasas",
+  grasas: "lipidos",
   aceites: "grasas",
   azucar: "azucares",
 };

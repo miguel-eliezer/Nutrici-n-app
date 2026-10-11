@@ -59,6 +59,29 @@ function getEditId(): string | null {
   return new URLSearchParams(window.location.search).get("editar");
 }
 
+function calcularEdadYMes(fechaNacimiento: string): { anios: number | null; meses: number } {
+  if (!fechaNacimiento) return { anios: null, meses: 0 };
+  const nac = new Date(fechaNacimiento + "T00:00:00");
+  if (isNaN(nac.getTime())) return { anios: null, meses: 0 };
+  const hoy = new Date();
+  if (nac > hoy) return { anios: null, meses: 0 };
+  let anios = hoy.getFullYear() - nac.getFullYear();
+  let meses = hoy.getMonth() - nac.getMonth();
+  if (hoy.getDate() < nac.getDate()) meses -= 1;
+  if (meses < 0) {
+    anios -= 1;
+    meses += 12;
+  }
+  return { anios, meses };
+}
+
+function textoAniosM(anios: number, meses: number): string {
+  const a = `${anios} ${anios === 1 ? "año" : "años"}`;
+  if (meses <= 0) return a;
+  const m = `${meses} ${meses === 1 ? "mes" : "meses"}`;
+  return `${a} y ${m}`;
+}
+
 // Componente simple para email con selector de dominio
 const DOMINIOS_EMAIL = ["@gmail.com", "@hotmail.com", "@outlook.com", "@yahoo.com", "@icloud.com"];
 
@@ -215,7 +238,14 @@ const NFTMarketplace = () => {
   }, [editandoId, navigate]);
 
   const handleInputChange = (field: string, value: string) => {
-    setPaciente((prev) => ({ ...prev, [field]: value }));
+    setPaciente((prev) => {
+      const actualizado = { ...prev, [field]: value };
+      if (field === "fechaNacimiento") {
+        const { anios } = calcularEdadYMes(value);
+        if (anios !== null) actualizado.edad = String(anios);
+      }
+      return actualizado;
+    });
   };
 
   const handleCheckboxChange = (section: "app" | "apf", field: string, checked: boolean) => {
@@ -569,7 +599,26 @@ const NFTMarketplace = () => {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <InputField id="nombre" label="Nombre*" extra="" placeholder="Nombre completo" variant="default" value={paciente.nombre} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("nombre", e.target.value)} />
           <InputField id="cedula" label="Cédula*" extra="" placeholder="Número de cédula" variant="default" value={paciente.cedula} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("cedula", e.target.value)} />
-          <InputField id="edad" label="Edad*" extra="" placeholder="Edad en años" variant="default" type="number" value={paciente.edad} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("edad", e.target.value)} />
+          <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
+          <div>
+            <label htmlFor="edad" className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">Edad*</label>
+            <input
+              id="edad"
+              type="number"
+              placeholder="Se calcula con la fecha de nacimiento"
+              value={paciente.edad}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("edad", e.target.value)}
+              className={`focus:shadow-md h-11 w-full rounded-xl border bg-white px-3 text-sm text-gray-700 outline-none transition focus:border-brand-500 dark:bg-navy-800 dark:text-white ${paciente.fechaNacimiento ? "border-brand-400" : "border-gray-300 dark:border-white/10"}`}
+            />
+            {(() => {
+              const { anios, meses } = calcularEdadYMes(paciente.fechaNacimiento);
+              if (anios === null) return null;
+              if (anios < 20 && meses > 0) {
+                return <p className="mt-1 text-xs text-brand-600">Edad: {textoAniosM(anios, meses)}</p>;
+              }
+              return <p className="mt-1 text-xs text-gray-400">Calculada desde la fecha de nacimiento.</p>;
+            })()}
+          </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">Sexo</label>
             <div className="flex gap-2">
@@ -592,7 +641,6 @@ const NFTMarketplace = () => {
               ))}
             </div>
           </div>
-          <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
           {(parseInt(paciente.edad, 10) || 0) > 0 && (parseInt(paciente.edad, 10) || 0) < 20 && (
             <InputField id="representante" label="Nombre del representante" extra="" placeholder="Nombre del representante o tutor" variant="default" value={paciente.representante || ""} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("representante", e.target.value)} />
           )}

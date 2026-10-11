@@ -543,12 +543,12 @@ function reemplazarPaginaDatosPaciente(
 
   // Table (left side 63%)
   const tableContainer = document.createElement("div");
-  tableContainer.style.flex = "0 0 63%";
+  tableContainer.style.flex = "0 0 54%";
 
   const table = document.createElement("table");
   table.style.width = "100%";
   table.style.borderCollapse = "collapse";
-  table.style.fontSize = "17px";
+  table.style.fontSize = "15px";
 
   const thead = document.createElement("thead");
   const hr = document.createElement("tr");
@@ -556,10 +556,10 @@ function reemplazarPaginaDatosPaciente(
   hr.style.color = "#fff";
   ["Grupo de alimentos", "Consumo actual", "Pauta propuesta", "Diferencia"].forEach((txt) => {
     const th = document.createElement("th");
-    th.style.padding = "9px 12px";
+    th.style.padding = "6px 8px";
     th.style.textAlign = "left";
     th.style.fontWeight = "700";
-    th.style.fontSize = "17px";
+    th.style.fontSize = "15px";
     th.textContent = txt;
     hr.appendChild(th);
   });
@@ -572,31 +572,31 @@ function reemplazarPaginaDatosPaciente(
     tr.style.backgroundColor = i % 2 === 0 ? "#f4f7f6" : "#fff";
 
     const tdGrupo = document.createElement("td");
-    tdGrupo.style.padding = "8px 12px";
+    tdGrupo.style.padding = "6px 8px";
     tdGrupo.style.fontWeight = "500";
     tdGrupo.style.borderBottom = "1px solid #ebede0";
-    tdGrupo.style.fontSize = "17px";
+    tdGrupo.style.fontSize = "15px";
     tdGrupo.textContent = f.nombre;
     tr.appendChild(tdGrupo);
 
     const tdConsumo = document.createElement("td");
-    tdConsumo.style.padding = "8px 12px";
+    tdConsumo.style.padding = "6px 8px";
     tdConsumo.style.borderBottom = "1px solid #ebede0";
-    tdConsumo.style.fontSize = "17px";
+    tdConsumo.style.fontSize = "15px";
     tdConsumo.textContent = f.consumido > 0 ? `${f.consumido} porciones` : "No reportado";
     tr.appendChild(tdConsumo);
 
     const tdPauta = document.createElement("td");
-    tdPauta.style.padding = "8px 12px";
+    tdPauta.style.padding = "6px 8px";
     tdPauta.style.borderBottom = "1px solid #ebede0";
-    tdPauta.style.fontSize = "17px";
+    tdPauta.style.fontSize = "15px";
     tdPauta.textContent = f.pauta > 0 ? `${f.pauta} porciones/día` : "-";
     tr.appendChild(tdPauta);
 
     const tdDif = document.createElement("td");
-    tdDif.style.padding = "8px 12px";
+    tdDif.style.padding = "6px 8px";
     tdDif.style.borderBottom = "1px solid #ebede0";
-    tdDif.style.fontSize = "17px";
+    tdDif.style.fontSize = "15px";
     tdDif.style.fontWeight = "700";
     tdDif.style.textAlign = "center";
     if (f.diferencia === 0) {
@@ -617,35 +617,51 @@ function reemplazarPaginaDatosPaciente(
 
   // Commentary (right side -33%)
   const commentary = document.createElement("div");
-  commentary.style.flex = "0 0 34%";
-  commentary.style.fontSize = "17px";
-  commentary.style.lineHeight = "1.55";
+  commentary.style.flex = "0 0 46%";
   commentary.style.color = "#333";
   commentary.style.paddingTop = "4px";
-  commentary.style.paddingLeft = "28px";
+  commentary.style.paddingLeft = "18px";
+  commentary.style.boxSizing = "border-box";
 
   const observacionTexto = anamnesis?.observacion || plan?.pagina2?.diagnosticoIntegrado || "";
-  if (observacionTexto) {
-    const obsP = document.createElement("p");
-    obsP.style.margin = "0";
-    obsP.style.textAlign = "justify";
-    obsP.textContent = observacionTexto;
-    commentary.appendChild(obsP);
-  } else {
+  let textoComentario = observacionTexto;
+  if (!textoComentario) {
     const criticas = filas.filter((f) => Math.abs(f.diferencia) >= 1);
     if (criticas.length > 0) {
-      const obsP = document.createElement("p");
-      obsP.style.margin = "0";
-      obsP.style.textAlign = "justify";
       const textoObservacion = criticas.map((f) => {
         const dir = f.diferencia > 0 ? "por encima" : "por debajo";
         return `${f.nombre}: consumo actual ${dir} de lo recomendado (${f.consumido} vs ${f.pauta} porciones).`;
       }).join(" ");
-      obsP.textContent =
+      textoComentario =
         "Se observa una alimentación con distribución poco equilibrada, destacando un consumo elevado de alimentos ricos en grasas, especialmente frutos secos, junto con una baja y poco distribuida ingesta de proteínas y cereales. " +
         textoObservacion;
-      commentary.appendChild(obsP);
     }
+  }
+
+  // Ajustar el tamaño de fuente según el largo del texto para que no se corte.
+  const largoComentario = textoComentario.length;
+  const fontSizeComentario = largoComentario > 1700
+    ? 12
+    : largoComentario > 1300
+    ? 13
+    : largoComentario > 1000
+    ? 14
+    : largoComentario > 750
+    ? 15
+    : largoComentario > 500
+    ? 16
+    : largoComentario > 320
+    ? 17
+    : 18;
+  commentary.style.fontSize = `${fontSizeComentario}px`;
+  commentary.style.lineHeight = "1.4";
+
+  if (textoComentario) {
+    const obsP = document.createElement("p");
+    obsP.style.margin = "0";
+    obsP.style.textAlign = "justify";
+    obsP.textContent = textoComentario;
+    commentary.appendChild(obsP);
   }
 
   tableWrap.appendChild(commentary);
@@ -664,9 +680,11 @@ interface RegistroAntropometriaBasico {
   ffmi?: number | string;
   subescapular?: number | string;
   suprailiaco?: number | string;
+  tricipital?: number | string;
   bicipital?: number | string;
   braquial?: number | string;
   pantorrilla?: number | string;
+  plieguesCalculados?: boolean;
   riesgoMetabolico?: string;
   reservaProteica?: string;
 }
@@ -1801,7 +1819,7 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any, antropome
 
   if (narrativa) {
     const prescBody = document.createElement("div");
-    prescBody.style.fontSize = "15.5px";
+    prescBody.style.fontSize = "21px";
     prescBody.style.lineHeight = "1.65";
     prescBody.style.color = "#333";
     prescBody.style.whiteSpace = "pre-line";
@@ -1887,6 +1905,12 @@ function reemplazarPagina3ConBloqueLimpio(
   const resumenSpans = container.querySelectorAll<HTMLElement>('[data-plan-key="resumenPagina3"]');
   resumenSpans.forEach((s) => { s.remove(); });
 
+  // Quitar etiquetas de plantilla que no corresponden al texto de interpretación
+  container.querySelectorAll<HTMLElement>("span").forEach((sp) => {
+    const t = (sp.textContent || "").trim();
+    if (/^Reserva proteica/i.test(t)) sp.remove();
+  });
+
   // Si es mujer, cubrir la imagen del abdomen con cinta métrica
   // y eliminar el span "Aceites" (color de fondo del cuadro de cintura)
   if (esMujer) {
@@ -1938,13 +1962,40 @@ function reemplazarPagina3ConBloqueLimpio(
   const labelSexo = esFem ? "femenina" : "masculina";
   const edadVal = paciente?.edad || "";
 
-  const diagnosticoGuardado = String(planData?.pagina2?.diagnosticoIntegrado || "").trim();
-  const parrafos = diagnosticoGuardado
-    ? [diagnosticoGuardado]
-    : [
-        `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm, presentando un IMC de ${imcFmt} kg/m², correspondiente a ${clasifFmt}. Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa, lo que evidencia un exceso importante de tejido adiposo.`,
-        `La evaluación de la composición corporal estima una masa magra de ${masaMagra.toFixed(2)} kg con un FFMI de ${ffmFmt}. La circunferencia de cintura es de ${cinturaFmt} cm, lo que evidencia adiposidad central y representa un factor adicional de riesgo cardiometabólico.`,
-      ];
+  const tieneGrasa = grasaPct > 0;
+  const tieneMagra = masaMagra > 0;
+  const tieneCintura = Number(registro?.cintura) > 0;
+
+  const numPliegue = (v: any) => Number(v) > 0;
+  const tienePliegues =
+    numPliegue(registro?.tricipital) ||
+    numPliegue(registro?.bicipital) ||
+    numPliegue(registro?.subescapular) ||
+    numPliegue(registro?.suprailiaco) ||
+    (registro as any)?.plieguesCalculados === true;
+
+  const usarGrasa = tieneGrasa && tienePliegues;
+  const usarMagra = tieneMagra && tienePliegues;
+
+  const parrafo1 =
+    `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm, presentando un IMC de ${imcFmt} kg/m², correspondiente a ${clasifFmt}.` +
+    (usarGrasa
+      ? ` Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa, lo que evidencia un exceso importante de tejido adiposo.`
+      : "");
+  const partes2: string[] = [];
+  if (usarMagra) {
+    partes2.push(
+      `La evaluación de la composición corporal estima una masa magra de ${masaMagra.toFixed(2)} kg con un FFMI de ${ffmFmt}.`
+    );
+  }
+  if (tieneCintura) {
+    partes2.push(
+      `La circunferencia de cintura es de ${cinturaFmt} cm, lo que evidencia adiposidad central y representa un factor adicional de riesgo cardiometabólico.`
+    );
+  }
+  // La página "Estado nutricional actual" muestra la interpretación completa
+  // construida a partir de la antropometría (no el diagnóstico breve del plan).
+  const parrafos = [parrafo1, partes2.join(" ")].filter((p) => p.trim() !== "");
   const textoMeta = String(planData?.pagina2?.metaProximaSesion || "").trim() ||
     `Preservar la masa magra y las reservas musculares actuales, favoreciendo el mantenimiento de su funcionalidad, mientras se busca una reducción progresiva y controlada del exceso de masa grasa (${grasaFmt}% a ${grasaObj}%) y de la adiposidad central, evitando restricciones energéticas agresivas que puedan comprometer la masa muscular o ser desfavorables para su salud ósea.`;
 
@@ -1952,20 +2003,20 @@ function reemplazarPagina3ConBloqueLimpio(
   const coverNarr = document.createElement("div");
   coverNarr.style.position = "absolute";
   coverNarr.style.left = "300px";
-  coverNarr.style.top = "260px";
-  coverNarr.style.width = "610px";
-  coverNarr.style.height = "480px";
+  coverNarr.style.top = "262px";
+  coverNarr.style.width = "607px";
+  coverNarr.style.height = "470px";
   coverNarr.style.backgroundColor = "#fff";
   coverNarr.style.zIndex = "2";
   container.appendChild(coverNarr);
 
   const narrDiv = document.createElement("div");
   narrDiv.style.position = "absolute";
-  narrDiv.style.left = "355px";
-  narrDiv.style.top = "260px";
-  narrDiv.style.width = "530px";
+  narrDiv.style.left = "306px";
+  narrDiv.style.top = "268px";
+  narrDiv.style.width = "595px";
   narrDiv.style.zIndex = "3";
-  narrDiv.style.fontSize = "16px";
+  narrDiv.style.fontSize = "18px";
   narrDiv.style.fontFamily = 'Lora-Regular_1hl, serif';
   narrDiv.style.color = "#333";
   narrDiv.style.lineHeight = "1.55";
@@ -2395,7 +2446,11 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   } catch { anamnesisReciente = null; }
 
   const ultimoPlan = planActual || obtenerUltimoPlan(pacienteId);
-  const ctx = buildContexto(paciente, r, paciente.proximaConsulta);
+  // La "fecha de consulta" del PDF corresponde a la fecha elegida para el plan.
+  const registroParaContexto = ultimoPlan?.fecha
+    ? { ...(r || {}), fecha: ultimoPlan.fecha }
+    : r;
+  const ctx = buildContexto(paciente, registroParaContexto, paciente.proximaConsulta);
 
   // 1. Cargar HTML base
   const res = await fetch("/Plan nutricional.html?v=" + Date.now());

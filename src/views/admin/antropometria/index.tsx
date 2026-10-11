@@ -295,6 +295,7 @@ const Antropometria = () => {
             ...prev,
             peso: encontrado.peso || "",
             talla: encontrado.talla || "",
+            fechaNacimiento: encontrado.fechaNacimiento || prev.fechaNacimiento || "",
             edad: encontrado.edad || "",
             sexo: encontrado.sexo || "masculino",
           }));
@@ -1021,6 +1022,20 @@ const Antropometria = () => {
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                    Fecha de nacimiento
+                  </label>
+                  <input
+                    type="date"
+                    name="fechaNacimiento"
+                    value={datos.fechaNacimiento}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                    placeholder="YYYY-MM-DD"
+                  />
+                  <p className="mt-1 text-xs text-gray-400">La edad se calcula automáticamente.</p>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
                     Edad (años)
                   </label>
                   <input
@@ -1031,6 +1046,19 @@ const Antropometria = () => {
                     className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
                     placeholder="Ej: 30"
                   />
+                  {(() => {
+                    const nac = datos.fechaNacimiento ? new Date(datos.fechaNacimiento + "T00:00:00") : null;
+                    if (!nac || isNaN(nac.getTime()) || resultados.edadMeses <= 0) return null;
+                    const anios = Math.floor(resultados.edadMeses / 12);
+                    const meses = resultados.edadMeses % 12;
+                    if (anios >= 20) return null;
+                    return (
+                      <p className="mt-1 text-xs text-brand-600">
+                        {anios} {anios === 1 ? "año" : "años"}
+                        {meses > 0 && ` y ${meses} ${meses === 1 ? "mes" : "meses"}`}
+                      </p>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
