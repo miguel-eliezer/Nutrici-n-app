@@ -36,6 +36,8 @@ interface AntropometriaInfo {
   grasaCorporal: number;
   masaMagra: number;
   ffmi: number;
+  diagnosticoAntropometrico?: string;
+  metas?: string;
   subescapular?: number;
   suprailiaco?: number;
   bicipital?: number;
@@ -117,6 +119,8 @@ export function usePlanPaciente(pacienteId: string | undefined): UsePlanPaciente
         grasaCorporal: Number(ultimo.grasaCorporal) || 0,
         masaMagra: Number(ultimo.masaMagra) || 0,
         ffmi: Number(ultimo.ffmi) || 0,
+        diagnosticoAntropometrico: ultimo.diagnosticoAntropometrico || "",
+        metas: ultimo.metas || "",
         subescapular: Number(ultimo.subescapular) || undefined,
         suprailiaco: Number(ultimo.suprailiaco) || undefined,
         bicipital: Number(ultimo.bicipital) || undefined,

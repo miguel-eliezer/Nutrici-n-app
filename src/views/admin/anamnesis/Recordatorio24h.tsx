@@ -21,11 +21,14 @@ import {
 import {
   resumenDia,
   consumoPorGrupos,
-  energiaEstimada,
   requerimientoEnergia,
-  ENERGIA_POR_PORCION,
   ICONO_GRUPO,
 } from "utils/comparacionPauta";
+import {
+  calcularIngestaHabitual,
+  EQUIVALENTES_ANAMNESIS,
+  equivalenteDeItem,
+} from "utils/ingestaHabitual";
 import type { ItemComida, TiempoComidaData } from "./components/TiempoComida";
 import type { PlanNutricionalData } from "views/admin/plan/types";
 
@@ -73,6 +76,26 @@ const ETIQUETA_GRUPO_CORTO: Record<string, string> = {
   azucares: "Azúcares y dulces",
   bebidas: "Bebidas",
 };
+
+const GRUPO_VISUAL_POR_EQUIVALENTE: Record<string, GrupoAlimento> = {
+  cereales: "cereales",
+  verduras_color: "verduras",
+  verduras_verdes: "verduras",
+  frutas: "frutas",
+  carnes_ag: "proteinas_animales",
+  carnes_bg: "proteinas_animales",
+  leguminosas: "proteinas_vegetales",
+  lacteos_ag: "lacteos",
+  lacteos_mg: "lacteos",
+  lacteos_bg: "lacteos",
+  grasas: "grasas",
+  aceites: "grasas",
+  azucar: "azucares",
+};
+
+function grupoVisualDesdeEquivalente(clave?: string): GrupoAlimento | undefined {
+  return clave ? GRUPO_VISUAL_POR_EQUIVALENTE[clave] : undefined;
+}
 
 function nuevoItem(): ItemComida {
   return {
@@ -202,7 +225,8 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
 
   const filasResumen = resumenDia(tiempos, planPorciones, recomendados);
   const consumo = consumoPorGrupos(tiempos);
-  const energia = Math.round(energiaEstimada(consumo, tiempos));
+  const resumenIngesta = calcularIngestaHabitual(tiempos);
+  const energia = resumenIngesta.kcal;
   const requerimiento = pacienteId ? requerimientoEnergia(pacienteId) : null;
 
   const agregarTiempo = (nombreSugerido?: string, horaSugerida?: string) => {
@@ -331,7 +355,9 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     // Sugerencias filtradas por el tiempo de comida (no bloquea lo escrito a mano)
     const nombreTiempo = tiempos.find((t) => t.id === idT)?.nombre ?? "";
     const alimentosSugeridos = alimentosSugeridosPara(nombreTiempo);
-    const grupo = (item.grupoAlimento || alimRender?.grupo || "") as GrupoAlimento | undefined;
+    const grupo = (
+      grupoVisualDesdeEquivalente(item.grupoEquivalente) || item.grupoAlimento || alimRender?.grupo || ""
+    ) as GrupoAlimento | undefined;
     const colores = grupo ? COLOR_GRUPO[grupo] : null;
     const especial = equivalenciaPorAlimento(item.alimentoId || alimRender?.id);
     const medidas = medidasParaGrupo(grupo);
@@ -357,9 +383,10 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     const porcNum = item.porciones
       ? parseFloat(String(item.porciones).replace(",", "."))
       : porcCalculada;
+    const equivalente = equivalenteDeItem(item);
     const kcalItem =
       !isNaN(porcNum) && porcNum > 0
-        ? Math.round(porcNum * (ENERGIA_POR_PORCION[grupo] || 0))
+        ? Math.round(porcNum * (equivalente?.kcal || 0))
         : 0;
 
     return (
@@ -399,11 +426,10 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                 className="w-full rounded-lg border-0 bg-transparent px-0 py-1 text-sm font-semibold text-navy-700 outline-none placeholder:font-normal placeholder:text-gray-400 dark:text-white"
               />
               {item.alimentoId && (() => {
-                const alimInfo = ALIMENTOS.find(a => a.id === item.alimentoId);
-                if (alimInfo?.calorias) {
+                if (equivalente) {
                   return (
                     <span className="text-[11px] text-gray-400 dark:text-gray-500">
-                      {alimInfo.calorias} kcal · {alimInfo.porcion || "porción típica"}
+                      {equivalente.kcal} kcal por porción equivalente · {equivalente.grupo}
                     </span>
                   );
                 }
@@ -469,9 +495,8 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
             style={{ backgroundColor: colores?.bg || "#F3F4F6" }}
           >
             {item.alimentoId ? (() => {
-              const alimInfo = ALIMENTOS.find(a => a.id === item.alimentoId);
               if (porcNum > 0) {
-                const kcal = alimInfo?.calorias ? Math.round(alimInfo.calorias * porcNum) : null;
+                const kcal = equivalente ? Math.round(equivalente.kcal * porcNum) : null;
                 return (
                   <>
                     <span className="font-bold" style={{ color: colores?.dot || "#6B7280" }}>
@@ -483,7 +508,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                       </span>
                     )}
                     <span className="text-[10px] text-gray-600 dark:text-gray-300">
-                      {grupo ? ETIQUETA_GRUPO_CORTO[grupo] || grupo : ""}
+                      {equivalente?.grupo || (grupo ? ETIQUETA_GRUPO_CORTO[grupo] || grupo : "")}
                     </span>
                   </>
                 );
@@ -491,16 +516,47 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
               return (
                 <>
                   <span className="font-bold text-gray-400">
-                    {alimInfo?.calorias ? `${alimInfo.calorias} kcal` : "—"}
+                    {equivalente?.kcal ? `${equivalente.kcal} kcal/porción` : "—"}
                   </span>
                   <span className="text-[10px] text-gray-600 dark:text-gray-300">
-                    {alimInfo?.porcion || "Ingrese cantidad"}
+                    {equivalente?.nombre || "Ingrese cantidad"}
                   </span>
                 </>
               );
             })() : (
               <span className="font-bold text-gray-400">—</span>
             )}
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="text-[10px] font-bold uppercase tracking-wide text-gray-400">
+              Porciones (editable)
+              <input
+                type="number"
+                min="0"
+                step="0.25"
+                value={item.porciones ?? ""}
+                onChange={(e) => actualizarItem(idT, item.id, { porciones: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium normal-case text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+              />
+            </label>
+            <label className="text-[10px] font-bold uppercase tracking-wide text-gray-400">
+              Grupo equivalente
+              <select
+                value={item.grupoEquivalente || equivalente?.clave || ""}
+                 onChange={(e) => {
+                   const grupoEquivalente = e.target.value;
+                   actualizarItem(idT, item.id, {
+                     grupoEquivalente,
+                     grupoAlimento: grupoVisualDesdeEquivalente(grupoEquivalente) || item.grupoAlimento,
+                   });
+                 }}
+                className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium normal-case text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+              >
+                {EQUIVALENTES_ANAMNESIS.map((e) => (
+                   <option key={e.clave} value={e.clave}>{e.nombre}</option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
 
@@ -681,7 +737,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
             </p>
           )}
 
-          <div className="mt-4 rounded-xl bg-brand-50 p-3 dark:bg-brand-900/20">
+            <div className="mt-4 rounded-xl bg-brand-50 p-3 dark:bg-brand-900/20">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
@@ -698,15 +754,6 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                 </p>
               </div>
             </div>
-            {/* Ver detalle de macronutrientes (pendiente de implementar)
-            <button
-              type="button"
-              onClick={() => {}}
-              className="mt-2 flex items-center gap-1 text-xs font-semibold text-brand-500 hover:underline"
-            >
-              Ver detalle de macronutrientes <span aria-hidden="true">›</span>
-            </button>
-            */}
           </div>
         </div>
       </div>

@@ -53,12 +53,128 @@ export interface ObjetivoPlan {
   ejemplo: string;
 }
 
+export type MetodoEnergetico =
+  | "mifflin"
+  | "factorial"
+  | "kcalkg"
+  | "ingesta"
+  | "personalizado";
+
+export type TipoPesoCalculo =
+  | "actual"
+  | "minimo"
+  | "maximo"
+  | "objetivo"
+  | "ajustado"
+  | "personalizado";
+
+export type ObjetivoPeso = "aumentar" | "mantener" | "reducir" | "personalizado";
+
+export type ModoProteina = "porcentaje" | "gkg";
+
+export type TipoCarbohidratoRegimen = "simples_complejos" | "complejos_fibra";
+export type VolumenRegimen = "disminuido" | "normal" | "aumentado";
+export type HorarioRegimen = "automatico" | "fraccionado" | "tres_comidas" | "concentrado";
+
+/** Selecciones estructuradas del régimen, además del texto clínico editable. */
+export interface RegimenPlan {
+  tipoCarbohidratos: TipoCarbohidratoRegimen;
+  fuentesProteicas: string[];
+  incluirMufa: boolean;
+  incluirPufa: boolean;
+  horario: HorarioRegimen;
+  volumen: VolumenRegimen;
+  sabor: string;
+}
+
+/** Snapshot de ingesta habitual de la anamnesis asociado al plan. */
+export interface IngestaHabitualResumenPlan {
+  porciones: Record<string, number>;
+  porcionesPorComida: Record<string, Record<string, number>>;
+  kcal: number;
+  proteinas: number;
+  carbohidratos: number;
+  lipidos: number;
+}
+
+/** Registro inmutable de cada guardado clínico relevante. */
+export interface AuditoriaCambioPlan {
+  fecha: string;
+  usuario: string;
+  cambios: string[];
+  metodo?: MetodoEnergetico;
+  formula?: string;
+  tmbCalculada?: number;
+  getEstimado?: number;
+  pesoCalculoKg?: number;
+  energiaCalculada?: number;
+  energiaPrescrita?: number;
+  macronutrientes?: {
+    energia: number;
+    proteinas: number;
+    carbohidratos: number;
+    lipidos: number;
+    pctProteinas?: number;
+    pctCarbohidratos?: number;
+    pctLipidos?: number;
+    proteinaModo?: ModoProteina;
+    proteinaObjetivoGKg?: number;
+  };
+  clasificaciones?: {
+    energetico: string;
+    proteico: string;
+    glucidico: string;
+    lipidico: string;
+  };
+  regimen?: RegimenPlan;
+  ingestaHabitual?: IngestaHabitualResumenPlan;
+}
+
+/** §3–§5 y §10: configuración energética, peso de cálculo y auditoría. */
+export interface ConfigEnergiaPlan {
+  metodo: MetodoEnergetico;
+  pesoCalculo: TipoPesoCalculo;
+  pesoObjetivo: number;
+  pesoPersonalizado: number;
+  /** Peso de referencia para el peso ajustado; 0 = auto (mínimo saludable o peso objetivo). */
+  pesoReferenciaAjuste: number;
+  coeficienteAjustado: number;
+  factorActividad: number;
+  factorClinico: number;
+  kcalPorKg: number;
+  ingestaHabitualKcal: number;
+  /** ±% sobre la ingesta habitual (+5…+20 / −5…−20 / personalizado). */
+  ajusteIngestaPct: number;
+  kcalPersonalizadas: number;
+  objetivoPeso: ObjetivoPeso;
+  superavitPct: number;
+  deficitPct: number;
+  /** Kcal objetivo cuando la profesional elige un objetivo energético personalizado. */
+  energiaObjetivoPersonalizada: number;
+  /** Rango de "normocalórico" alrededor del mantenimiento estimado (%). */
+  rangoNormoPct: number;
+  /** Tolerancia de redondeo kcal↔gramos para validaciones (§9). */
+  toleranciaKcalPct: number;
+  /** Auditoría §10. */
+  pesoCalculoKg: number;
+  energiaCalculada: number;
+  energiaEditadaManual: boolean;
+  descripcionCalculo: string;
+  tmbCalculada?: number;
+  getEstimado?: number;
+  energiaBase?: number;
+  fechaCalculo?: string;
+}
+
 export interface Pagina2Plan {
   diagnosticoIntegrado: string;
   odin: string;
   metaProximaSesion: string;
   prescripcionDietetica: string;
   objetivos: ObjetivoPlan[];
+  configEnergia?: ConfigEnergiaPlan;
+  regimen?: RegimenPlan;
+  ingestaHabitual?: IngestaHabitualResumenPlan;
   macronutrientes: {
     energia: number;
     proteinas: number;
@@ -67,6 +183,8 @@ export interface Pagina2Plan {
     pctProteinas?: number;
     pctCarbohidratos?: number;
     pctLipidos?: number;
+    proteinaModo?: ModoProteina;
+    proteinaObjetivoGKg?: number;
   };
 }
 
@@ -106,4 +224,6 @@ export interface PlanNutricionalData {
   distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>;
   ejemplosMenu: Record<Comida, EjemploComida>;
   hidratacion: string;
+  profesionalResponsable?: string;
+  auditoria?: AuditoriaCambioPlan[];
 }

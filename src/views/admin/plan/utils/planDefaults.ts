@@ -8,8 +8,14 @@ import {
   Pagina4Plan,
   Pagina5Plan,
   ObjetivoPlan,
+  ConfigEnergiaPlan,
 } from "../types";
-import { sugerirPrescripcion } from "./prescripcion";
+import { regimenPorDefecto, sugerirPrescripcion } from "./prescripcion";
+import {
+  calcularEnergiaObjetivo,
+  defaultConfigEnergia,
+  registrarResultadoEnergia,
+} from "./requerimientos";
 import {
   buildContexto,
   generarResumenPagina3,
@@ -326,25 +332,12 @@ export function generarMetaProximaSesion(
 
 export function calcularMacronutrientes(
   paciente: { edad: string; sexo: string },
-  antropometria: { peso?: number | string; talla?: number | string }
-): { energia: number; proteinas: number; carbohidratos: number; lipidos: number; pctProteinas?: number; pctCarbohidratos?: number; pctLipidos?: number } {
-  const peso = Number(antropometria?.peso) || 0;
-  const talla = Number(antropometria?.talla) || 0;
-  const edad = parseInt(paciente?.edad || "0", 10) || 30;
-  const sexo = (paciente?.sexo || "").toLowerCase();
-
-  if (!peso || !talla) {
-    return { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 };
-  }
-
-  // Mifflin-St Jeor
-  let bmr = 10 * peso + 6.25 * talla - 5 * edad;
-  bmr += sexo === "masculino" ? 5 : -161;
-
-  const tdee = bmr * 1.375;
-  const imc = peso / ((talla / 100) * (talla / 100));
-  const deficit = imc >= 25 ? 500 : 0;
-  const energia = Math.round(tdee - deficit);
+  antropometria: { peso?: number | string; talla?: number | string; imc?: number | string },
+  config?: ConfigEnergiaPlan
+): { energia: number; proteinas: number; carbohidratos: number; lipidos: number; pctProteinas?: number; pctCarbohidratos?: number; pctLipidos?: number; proteinaModo?: "porcentaje" | "gkg"; proteinaObjetivoGKg?: number } {
+  const cfg = config ?? defaultConfigEnergia(paciente, antropometria);
+  // §3–§5: energía por el método y peso de cálculo configurados (no Mifflin fijo).
+  const energia = Math.max(0, calcularEnergiaObjetivo(cfg, paciente, antropometria).energiaCalculada);
 
   const pctP = 25;
   const pctC = 50;
@@ -354,13 +347,15 @@ export function calcularMacronutrientes(
   const lipidos = Math.round(((energia * (pctL / 100)) / 9) * 10) / 10;
 
   return {
-    energia: Math.max(0, energia),
+    energia,
     proteinas: Math.max(0, proteinas),
     carbohidratos: Math.max(0, carbohidratos),
     lipidos: Math.max(0, lipidos),
     pctProteinas: pctP,
     pctCarbohidratos: pctC,
     pctLipidos: pctL,
+    proteinaModo: "porcentaje",
+    proteinaObjetivoGKg: 0,
   };
 }
 
@@ -375,16 +370,39 @@ export function pagina2PorDefecto(
   objetivos?: ObjetivoPlan[],
   contextoClinico?: ContextoClinicoPlan
 ): Pagina2Plan {
+  const configEnergia = defaultConfigEnergia(paciente, antropometria);
+  const calcRes =
+    paciente && antropometria
+      ? calcularEnergiaObjetivo(configEnergia, paciente, antropometria)
+      : null;
+  if (calcRes) {
+    Object.assign(configEnergia, registrarResultadoEnergia(configEnergia, calcRes));
+  }
+  configEnergia.energiaCalculada = calcRes?.energiaCalculada ?? 0;
+  configEnergia.pesoCalculoKg = calcRes?.pesoCalculoKg ?? 0;
+  configEnergia.descripcionCalculo = calcRes?.descripcion ?? "";
+  configEnergia.energiaEditadaManual = false;
+
   const macros =
     paciente && antropometria
-      ? calcularMacronutrientes(paciente, antropometria)
+      ? calcularMacronutrientes(paciente, antropometria, configEnergia)
       : { energia: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 };
 
   const prescripcionDefault = sugerirPrescripcion(macros, {
     paciente,
     antropometria,
     comidasDia: 5,
+    get: calcRes?.get,
+    rangoNormoPct: configEnergia.rangoNormoPct,
+    regimen: regimenPorDefecto(),
   });
+
+  const imc = Number(antropometria?.imc) || 0;
+  const metaAntropometrica = imc > 0 && imc < 18.5
+    ? "Aumentar progresivamente el peso hasta alcanzar el rango antropométrico de referencia, preservando la masa muscular."
+    : imc >= 25
+    ? "Reducir progresivamente el peso y el perímetro de cintura, preservando la masa magra."
+    : "Mantener el peso, la composición corporal y el perímetro de cintura dentro del rango antropométrico de referencia.";
 
   return {
     diagnosticoIntegrado:
@@ -405,9 +423,11 @@ export function pagina2PorDefecto(
           )
         : "",
     odin: "",
-    metaProximaSesion: "",
+    metaProximaSesion: metaAntropometrica,
     prescripcionDietetica: prescripcionDefault,
     objetivos: objetivos && objetivos.length > 0 ? objetivos : [{ titulo: "", ejemplo: "" }],
+    configEnergia,
+    regimen: regimenPorDefecto(),
     macronutrientes: macros,
   };
 }
@@ -445,10 +465,42 @@ export function completarPagina2SiVacio(
     plan.pagina2.objetivos,
     contextoClinico
   );
+  // Planes guardados antes de §3–§5: completa la configuración energética y
+  // deja la auditoría calculada vs prescrita (§10).
+  const configOriginal = plan.pagina2.configEnergia;
+  let configEnergia: ConfigEnergiaPlan = {
+    ...defaultConfigEnergia(paciente, antropometria),
+    ...(configOriginal || {}),
+  };
+  const calcAuditoria = calcularEnergiaObjetivo(configEnergia, paciente, antropometria);
+  const energiaCalculadaAnterior = Number(configOriginal?.energiaCalculada) || 0;
+  const energiaCalculadaNueva = energiaCalculadaAnterior > 0
+    ? energiaCalculadaAnterior
+    : calcAuditoria.energiaCalculada;
+  configEnergia = {
+    ...registrarResultadoEnergia(configEnergia, calcAuditoria, configOriginal?.fechaCalculo || new Date().toISOString()),
+    tmbCalculada: Number(configOriginal?.tmbCalculada) > 0 ? configOriginal!.tmbCalculada : calcAuditoria.tmb,
+    getEstimado: Number(configOriginal?.getEstimado) > 0 ? configOriginal!.getEstimado : calcAuditoria.get,
+    energiaBase: Number(configOriginal?.energiaBase) > 0 ? configOriginal!.energiaBase : calcAuditoria.energiaBase,
+    pesoCalculoKg: Number(configOriginal?.pesoCalculoKg) > 0 ? configOriginal!.pesoCalculoKg : calcAuditoria.pesoCalculoKg,
+    energiaCalculada: energiaCalculadaNueva,
+    descripcionCalculo:
+      energiaCalculadaAnterior > 0 && configOriginal?.descripcionCalculo
+        ? configOriginal.descripcionCalculo
+        : calcAuditoria.descripcion,
+    energiaEditadaManual:
+      energiaCalculadaAnterior > 0
+        ? !!configOriginal?.energiaEditadaManual
+        : plan.pagina2.macronutrientes.energia > 0 &&
+          calcAuditoria.energiaCalculada > 0 &&
+          plan.pagina2.macronutrientes.energia !== calcAuditoria.energiaCalculada,
+  };
   return {
     ...plan,
     pagina2: {
       ...plan.pagina2,
+      configEnergia,
+      regimen: { ...regimenPorDefecto(), ...(plan.pagina2.regimen || {}) },
       diagnosticoIntegrado:
         plan.pagina2.diagnosticoIntegrado || defaults.diagnosticoIntegrado,
       odin: plan.pagina2.odin || defaults.odin,
@@ -457,7 +509,11 @@ export function completarPagina2SiVacio(
       prescripcionDietetica:
         plan.pagina2.prescripcionDietetica || defaults.prescripcionDietetica,
       macronutrientes: plan.pagina2.macronutrientes.energia
-        ? plan.pagina2.macronutrientes
+        ? {
+            ...plan.pagina2.macronutrientes,
+            proteinaModo: plan.pagina2.macronutrientes.proteinaModo || "porcentaje",
+            proteinaObjetivoGKg: Number(plan.pagina2.macronutrientes.proteinaObjetivoGKg) || 0,
+          }
         : defaults.macronutrientes,
     },
   };
@@ -469,7 +525,7 @@ export function crearPlanVacio(
   sexo: string
 ): PlanNutricionalData {
   return {
-    id: Date.now().toString(),
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     pacienteId,
     fecha: new Date().toISOString(),
     datosPaciente: {
@@ -822,7 +878,7 @@ function elegir(opciones: string[]): string {
 
 // Convierte una ración a su mitad legible: "1 taza de avena" → "½ taza de avena",
 // "60gr de pollo" → "30gr de pollo", "2 huevos" → "1 huevo", "4 galletas" → "2 galletas".
-function textoMedia(racion: string): string {
+export function textoMedia(racion: string): string {
   const r = racion.trim();
   if (r.startsWith("½")) return `¼${r.slice(1)}`;
   const gr = r.match(/^(\d+)\s*gr\b/i);

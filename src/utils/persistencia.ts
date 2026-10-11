@@ -428,6 +428,12 @@ function hidratarDesdeArchivos(archivos: Record<string, string>) {
   // Si no hay archivos, NO tocar localStorage: se migrará desde él.
   if (Object.keys(archivos).length === 0) return;
 
+  const localAntes: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key) localAntes[key] = localStorage.getItem(key) || "";
+  }
+
   hidratando = true;
   try {
     localStorage.clear();
@@ -492,6 +498,42 @@ function hidratarDesdeArchivos(archivos: Record<string, string>) {
     for (const r of leerCarpeta(archivos, CARPETA_OTROS)) {
       const clave = r.slice(CARPETA_OTROS.length + 1).replace(/\.json$/i, "");
       if (clave) localStorage.setItem(clave, archivos[r]);
+    }
+
+    // No perder datos antiguos que todavía estaban en localStorage.
+    for (const [key, value] of Object.entries(localAntes)) {
+      const actual = localStorage.getItem(key);
+      if (actual == null) {
+        localStorage.setItem(key, value);
+        continue;
+      }
+
+      const esHistorial =
+        key === "historiasClinicas" ||
+        key === "registrosAntropometria" ||
+        key.startsWith(PREFIJO_ANAMNESIS) ||
+        key.startsWith(PREFIJO_PLANES) ||
+        key.startsWith(PREFIJO_NOTAS) ||
+        key.startsWith(PREFIJO_CONSULTAS) ||
+        key.startsWith(PREFIJO_NOTAS_RAPIDAS);
+      if (!esHistorial) continue;
+
+      try {
+        const listaArchivo = JSON.parse(actual);
+        const listaLocal = JSON.parse(value);
+        if (!Array.isArray(listaArchivo) || !Array.isArray(listaLocal)) continue;
+        const ids = new Set(listaArchivo.map((item: any) => String(item?.id ?? "")));
+        const combinada = [
+          ...listaArchivo,
+          ...listaLocal.filter((item: any) => {
+            const itemId = String(item?.id ?? "");
+            return !itemId || !ids.has(itemId);
+          }),
+        ];
+        localStorage.setItem(key, JSON.stringify(combinada));
+      } catch {
+        // Conservar la versión de archivo si el formato antiguo no es JSON válido.
+      }
     }
   } finally {
     hidratando = false;

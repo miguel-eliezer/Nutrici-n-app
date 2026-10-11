@@ -14,6 +14,8 @@ import {
 import Recordatorio24h from "./Recordatorio24h";
 import { TiempoComidaData } from "./components/TiempoComida";
 import FrecuenciaConsumo, { FrecuenciaConsumoData } from "./FrecuenciaConsumo";
+import { calcularIngestaHabitual } from "utils/ingestaHabitual";
+import type { IngestaHabitualCalculada } from "utils/ingestaHabitual";
 
 
 interface ResumenDiaData {
@@ -24,6 +26,7 @@ export interface AnamnesisData {
   pacienteId: string;
   fecha: string;
   recordatorio24h: TiempoComidaData[];
+  resumenIngesta?: IngestaHabitualCalculada;
   resumenDia?: ResumenDiaData;
   resumenDiaRecomendado?: ResumenDiaData;
   frecuenciaConsumo?: FrecuenciaConsumoData;
@@ -170,6 +173,7 @@ const AnamnesisAlimentaria = () => {
       ...data,
       pacienteId: id,
       fecha: new Date().toISOString(),
+      resumenIngesta: calcularIngestaHabitual(data.recordatorio24h || []),
     };
 
     // Sincronizar resumen del día con historiasClinicas

@@ -19,6 +19,7 @@ export interface ItemComida {
   cantidadValor: string;
   medida: string;
   porciones: string;
+  grupoEquivalente?: string;
   preparacion: string;
 }
 

@@ -67,6 +67,8 @@ interface Resultados {
   rangoPesoIdealMin: number;
   rangoPesoIdealMax: number;
   pesoIdealPromedio: number;
+  pesoMinimoReferenciaEnergetica: number;
+  pesoMaximoReferenciaEnergetica: number;
   densidadCorporal: number;
   grasaCorporal: number;
   clasificacionGrasa: string;
@@ -137,6 +139,8 @@ const estadoInicialResultados = (): Resultados => ({
   rangoPesoIdealMin: 0,
   rangoPesoIdealMax: 0,
   pesoIdealPromedio: 0,
+  pesoMinimoReferenciaEnergetica: 0,
+  pesoMaximoReferenciaEnergetica: 0,
   densidadCorporal: 0,
   grasaCorporal: 0,
   clasificacionGrasa: "",
@@ -195,7 +199,9 @@ const Antropometria = () => {
       const registrosRaw = localStorage.getItem("registrosAntropometria");
       if (registrosRaw) {
         const todosRegistros = JSON.parse(registrosRaw);
-        const registro = todosRegistros.find((r: any) => r.id === registroId);
+        const registro = Array.isArray(todosRegistros)
+          ? todosRegistros.find((r: any) => String(r.id) === String(registroId))
+          : null;
 
         if (registro) {
           setRegistroActual(registro);
@@ -240,6 +246,8 @@ const Antropometria = () => {
             rangoPesoIdealMin: registro.rangoPesoIdealMin || 0,
             rangoPesoIdealMax: registro.rangoPesoIdealMax || 0,
             pesoIdealPromedio: registro.pesoIdealPromedio || 0,
+            pesoMinimoReferenciaEnergetica: registro.pesoMinimoReferenciaEnergetica || 0,
+            pesoMaximoReferenciaEnergetica: registro.pesoMaximoReferenciaEnergetica || 0,
             densidadCorporal: registro.densidadCorporal || 0,
             grasaCorporal: registro.grasaCorporal || 0,
             clasificacionGrasa: registro.clasificacionGrasa || "",
@@ -402,6 +410,26 @@ const Antropometria = () => {
       }
     }
   }, [datos.talla, datos.edad, datos.sexo, datos.fechaNacimiento]);
+
+  // Referencias §4 del módulo energético (separadas del rango antropométrico por edad).
+  useEffect(() => {
+    const talla = Number(datos.talla);
+    const edad = parseInt(datos.edad, 10) || 0;
+    if (talla > 0 && edad >= 18) {
+      const tallaM = talla / 100;
+      setResultados((prev) => ({
+        ...prev,
+        pesoMinimoReferenciaEnergetica: Math.round(18.5 * tallaM * tallaM * 100) / 100,
+        pesoMaximoReferenciaEnergetica: Math.round(24.9 * tallaM * tallaM * 100) / 100,
+      }));
+    } else {
+      setResultados((prev) => ({
+        ...prev,
+        pesoMinimoReferenciaEnergetica: 0,
+        pesoMaximoReferenciaEnergetica: 0,
+      }));
+    }
+  }, [datos.talla, datos.edad]);
 
   // Calcular relación cintura/cadera
   useEffect(() => {
@@ -876,7 +904,7 @@ const Antropometria = () => {
     };
 
     if (esModoVer && registroExistenteId) {
-      const indice = registros.findIndex((r: any) => r.id === registroExistenteId);
+        const indice = registros.findIndex((r: any) => String(r.id) === String(registroExistenteId));
       if (indice !== -1) {
         registros[indice] = {
           ...registros[indice],
@@ -1429,10 +1457,10 @@ const Antropometria = () => {
               </div>
             )}
 
-            <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">
+            <div className="mb-6 rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-brand-900/20">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                  Rango de Peso Ideal
+                   Rango Peso Ideal
                 </span>
                 <MdAccessibility className="h-5 w-5 text-brand-500" />
               </div>
@@ -1442,18 +1470,37 @@ const Antropometria = () => {
                     {resultados.rangoPesoIdealMin} - {resultados.rangoPesoIdealMax} kg
                   </div>
                   <div className="text-sm text-gray-500">
-                    Promedio: {resultados.pesoIdealPromedio} kg
+                     Promedio: {resultados.pesoIdealPromedio} kg
                   </div>
                   <div className="text-xs text-gray-400">
                     {resultados.esPediatrico
                       ? "Basado en Z-scores OMS (-1 a +1 DE)"
-                      : "Basado en IMC 18.5 - 24.9 (OMS)"}
+                      : parseInt(datos.edad, 10) >= 60
+                      ? "Rango por IMC 22–27 para adulto mayor"
+                      : "Rango por IMC 18,5–24,9"}
                   </div>
                 </>
               ) : (
                 <div className="text-sm text-gray-400">Ingrese talla</div>
               )}
             </div>
+
+            {false && !resultados.esPediatrico && resultados.pesoMinimoReferenciaEnergetica > 0 && (
+              <div className="mb-6 rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-brand-900/20">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
+                    Referencias para cálculo energético
+                  </span>
+                  <MdCalculate className="h-5 w-5 text-brand-500" />
+                </div>
+                <div className="text-lg font-bold text-navy-700 dark:text-white">
+                  {resultados.pesoMinimoReferenciaEnergetica}–{resultados.pesoMaximoReferenciaEnergetica} kg
+                </div>
+                <p className="text-xs text-brand-700 dark:text-brand-300">
+                  IMC 18,5–24,9 × talla². Son referencias calculadas, no un “peso ideal”. En el Plan se elige cuál usar.
+                </p>
+              </div>
+            )}
 
             {!resultados.esPediatrico && (
             <div className="mb-6 rounded-xl bg-gray-50 p-4 dark:bg-navy-800">

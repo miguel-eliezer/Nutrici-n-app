@@ -431,6 +431,16 @@ export function renderizarPagina15(
   headerSpan.textContent = "EJEMPLO DE MENÚ ";
   container.appendChild(headerSpan);
 
+  const pacienteSpan = document.createElement("span");
+  pacienteSpan.className = "t s3d";
+  const nombreVisible = String(plan.datosPaciente?.nombre || "").trim();
+  pacienteSpan.setAttribute(
+    "style",
+    "position:absolute;left:1848px;bottom:1049px;width:307px;display:block;text-align:center;font-size:27px;letter-spacing:0.5px;"
+  );
+  pacienteSpan.textContent = nombreVisible.toUpperCase();
+  container.appendChild(pacienteSpan);
+
   if (plan.hidratacion) {
     const hidSpan = document.createElement("span");
     hidSpan.className = "t s3v";

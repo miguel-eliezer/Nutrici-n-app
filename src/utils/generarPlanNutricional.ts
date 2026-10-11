@@ -18,6 +18,10 @@ import {
 } from "./resumenAntropometria";
 import { calcularComparacion } from "utils/comparacionPauta";
 import { obtenerEtiquetasClinicas } from "data/condicionesClinicas";
+import {
+  calcularEnergiaObjetivo,
+  resolverDatosClinicosCalculo,
+} from "views/admin/plan/utils/requerimientos";
 
 function getPageDims(page: HTMLElement): { pxW: number; pxH: number } | null {
   const style = page.getAttribute("style") || "";
@@ -1536,7 +1540,7 @@ function crearPaginaDistribucionPorcionesDia(planData: any): HTMLElement {
   return page;
 }
 
-function crearPaginaDistribucionCalorica(planData: any, paciente: any): HTMLElement | null {
+function crearPaginaDistribucionCalorica(planData: any, paciente: any, antropometriaVigente?: any): HTMLElement | null {
   const PAGE_W = 2200;
   const PAGE_H = 1237;
   const VERDE = "#2C5F5D";
@@ -1633,9 +1637,16 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any): HTMLElem
   const lipidos = fmtGrDistribucion(macros.lipidos, 2);
   const carbohidratos = fmtGrDistribucion(macros.carbohidratos, 0);
 
-  const pctP = Number(macros.pctProteinas) || 25;
-  const pctC = Number(macros.pctCarbohidratos) || 50;
-  const pctL = Number(macros.pctLipidos) || 25;
+  const energiaMacros = Number(macros.energia) || 0;
+  const pctP = energiaMacros > 0
+    ? ((Number(macros.proteinas) || 0) * 4 / energiaMacros) * 100
+    : Number(macros.pctProteinas) || 25;
+  const pctC = energiaMacros > 0
+    ? ((Number(macros.carbohidratos) || 0) * 4 / energiaMacros) * 100
+    : Number(macros.pctCarbohidratos) || 50;
+  const pctL = energiaMacros > 0
+    ? ((Number(macros.lipidos) || 0) * 9 / energiaMacros) * 100
+    : Number(macros.pctLipidos) || 25;
   const totalPct = pctP + pctC + pctL || 100;
 
   const aL = (pctL / totalPct) * 100;
@@ -1677,6 +1688,64 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any): HTMLElem
   }
 
   colValores.appendChild(lineaValor("Energía", `${energia} Kcal`));
+  // TEMPORAL: filas adicionales del PDF v2 desactivadas; se conservan para reactivarlas después.
+  if (false) {
+  const cfgEnergiaPdf = planData?.pagina2?.configEnergia;
+  if (cfgEnergiaPdf && planData?.datosPaciente && planData?.datosAntropometricos) {
+    const datosPdf = resolverDatosClinicosCalculo(
+      planData.datosPaciente,
+      planData.datosAntropometricos,
+      { edad: String(paciente?.edad || calcularEdad(paciente?.fechaNacimiento) || ""), sexo: paciente?.sexo || "" },
+      antropometriaVigente
+    );
+    const calcEPdf = calcularEnergiaObjetivo(
+      cfgEnergiaPdf,
+      datosPdf.paciente,
+      datosPdf.antropometria
+    );
+    const kcalHabituales = Number(planData?.pagina2?.ingestaHabitual?.kcal) || 0;
+    if (kcalHabituales > 0) {
+      colValores.appendChild(
+        lineaValor("Ingesta habitual", `${fmtKcalDistribucion(kcalHabituales)} Kcal`)
+      );
+    }
+    if (calcEPdf.get > 0) {
+      colValores.appendChild(
+        lineaValor("Requerimiento (GET)", `${fmtKcalDistribucion(calcEPdf.get)} Kcal`)
+      );
+    }
+    // §10: diferenciar claramente el valor calculado del finalmente prescrito
+    if (calcEPdf.energiaCalculada > 0 && calcEPdf.energiaCalculada !== Number(macros.energia)) {
+      colValores.appendChild(
+        lineaValor("Energía calculada", `${fmtKcalDistribucion(calcEPdf.energiaCalculada)} Kcal`)
+      );
+    }
+    const metodosPdf: Record<string, string> = {
+      mifflin: "Mifflin-St Jeor",
+      factorial: "Factorial",
+      kcalkg: "kcal/kg",
+      ingesta: "Ingesta ajustada",
+      personalizado: "Personalizado",
+    };
+    const origenPdf: Record<string, string> = {
+      actual: "actual",
+      minimo: "mínimo saludable",
+      maximo: "máximo saludable",
+      objetivo: "objetivo",
+      ajustado: "ajustado",
+      personalizado: "personalizado",
+    };
+    const partesPdf: string[] = [metodosPdf[cfgEnergiaPdf.metodo] || cfgEnergiaPdf.metodo];
+    if (cfgEnergiaPdf.pesoCalculoKg > 0) {
+      partesPdf.push(
+        `peso de cálculo ${fmtGrDistribucion(cfgEnergiaPdf.pesoCalculoKg, 1)} kg (${
+          origenPdf[cfgEnergiaPdf.pesoCalculo] || cfgEnergiaPdf.pesoCalculo
+        })`
+      );
+    }
+    colValores.appendChild(lineaValor("Método", partesPdf.join(" · ")));
+  }
+  }
   colValores.appendChild(lineaValor("Proteínas", `${proteinas} gr`));
   colValores.appendChild(lineaValor("Lípidos", `${lipidos} gr`));
   colValores.appendChild(lineaValor("Carbohidratos", `${carbohidratos} gr`));
@@ -1803,7 +1872,7 @@ function agregarEncabezadoPlan(container: Element | ParentNode) {
 
 function reemplazarPagina3ConBloqueLimpio(
   page: HTMLElement,
-  planData: { pagina2?: { diagnosticoIntegrado?: string } },
+  planData: { pagina2?: { diagnosticoIntegrado?: string; metaProximaSesion?: string } },
   registro: RegistroAntropometriaBasico | undefined,
   esMujer: boolean = false,
   paciente?: any
@@ -1869,11 +1938,15 @@ function reemplazarPagina3ConBloqueLimpio(
   const labelSexo = esFem ? "femenina" : "masculina";
   const edadVal = paciente?.edad || "";
 
-  const parrafos = [
-    `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm, presentando un IMC de ${imcFmt} kg/m², correspondiente a ${clasifFmt}. Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa, lo que evidencia un exceso importante de tejido adiposo.`,
-    `La evaluación de la composición corporal estima una masa magra de ${masaMagra.toFixed(2)} kg con un FFMI de ${ffmFmt}. La circunferencia de cintura es de ${cinturaFmt} cm, lo que evidencia adiposidad central y representa un factor adicional de riesgo cardiometabólico.`,
-  ];
-  const textoMeta = `Preservar la masa magra y las reservas musculares actuales, favoreciendo el mantenimiento de su funcionalidad, mientras se busca una reducción progresiva y controlada del exceso de masa grasa (${grasaFmt}% a ${grasaObj}%) y de la adiposidad central, evitando restricciones energéticas agresivas que puedan comprometer la masa muscular o ser desfavorables para su salud ósea.`;
+  const diagnosticoGuardado = String(planData?.pagina2?.diagnosticoIntegrado || "").trim();
+  const parrafos = diagnosticoGuardado
+    ? [diagnosticoGuardado]
+    : [
+        `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm, presentando un IMC de ${imcFmt} kg/m², correspondiente a ${clasifFmt}. Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa, lo que evidencia un exceso importante de tejido adiposo.`,
+        `La evaluación de la composición corporal estima una masa magra de ${masaMagra.toFixed(2)} kg con un FFMI de ${ffmFmt}. La circunferencia de cintura es de ${cinturaFmt} cm, lo que evidencia adiposidad central y representa un factor adicional de riesgo cardiometabólico.`,
+      ];
+  const textoMeta = String(planData?.pagina2?.metaProximaSesion || "").trim() ||
+    `Preservar la masa magra y las reservas musculares actuales, favoreciendo el mantenimiento de su funcionalidad, mientras se busca una reducción progresiva y controlada del exceso de masa grasa (${grasaFmt}% a ${grasaObj}%) y de la adiposidad central, evitando restricciones energéticas agresivas que puedan comprometer la masa muscular o ser desfavorables para su salud ósea.`;
 
   // Cover div to hide template elements that overlap with the narrative
   const coverNarr = document.createElement("div");
@@ -2409,15 +2482,23 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   const defaultPagina2 = pagina2PorDefecto(pacBase, antBase, undefined, contextoClinico);
   const existingPagina2 = ultimoPlan?.pagina2;
   const pagina2Data: Pagina2Plan = {
-    diagnosticoIntegrado: existingPagina2?.diagnosticoIntegrado || defaultPagina2.diagnosticoIntegrado,
-    odin: existingPagina2?.odin && existingPagina2.odin !== "—" ? existingPagina2.odin : defaultPagina2.odin,
-    metaProximaSesion: existingPagina2?.metaProximaSesion || defaultPagina2.metaProximaSesion,
-    prescripcionDietetica: existingPagina2?.prescripcionDietetica || defaultPagina2.prescripcionDietetica,
+    diagnosticoIntegrado: existingPagina2?.diagnosticoIntegrado ?? defaultPagina2.diagnosticoIntegrado,
+    odin: existingPagina2?.odin !== undefined && existingPagina2.odin !== "—" ? existingPagina2.odin : defaultPagina2.odin,
+    metaProximaSesion: existingPagina2?.metaProximaSesion ?? defaultPagina2.metaProximaSesion,
+    prescripcionDietetica: existingPagina2?.prescripcionDietetica ?? defaultPagina2.prescripcionDietetica,
     objetivos:
-      existingPagina2?.objetivos?.length
+      Array.isArray(existingPagina2?.objetivos)
         ? existingPagina2.objetivos
         : defaultPagina2.objetivos,
-    macronutrientes: defaultPagina2.macronutrientes,
+    macronutrientes:
+      existingPagina2?.macronutrientes
+        ? { ...defaultPagina2.macronutrientes, ...existingPagina2.macronutrientes }
+        : defaultPagina2.macronutrientes,
+    configEnergia: existingPagina2?.configEnergia || defaultPagina2.configEnergia,
+    regimen: existingPagina2?.regimen
+      ? { ...defaultPagina2.regimen, ...existingPagina2.regimen }
+      : defaultPagina2.regimen,
+    ingestaHabitual: existingPagina2?.ingestaHabitual,
   };
   const pagina4Data: Pagina4Plan = ultimoPlan?.pagina4 || {
     puntos: [],
@@ -2433,6 +2514,12 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   );
   planData.pagina2 = pagina2Data;
   planData.pagina4 = pagina4Data;
+  // El nombre visible debe coincidir con el de la portada (historia clínica del paciente).
+  planData.datosPaciente = {
+    nombre: paciente.nombre || planData.datosPaciente?.nombre || "",
+    edad: String(planData.datosPaciente?.edad ?? edadPaciente ?? ""),
+    sexo: planData.datosPaciente?.sexo || paciente.sexo || "masculino",
+  };
 
   if (allPages[1]) reemplazarPaginaDatosPaciente(allPages[1], paciente, anamnesisReciente, planData);
 
@@ -2478,7 +2565,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
 
   // ── Insertar página de distribución de la molécula calórica después de puntos a mejorar
   const idxUltimaPuntos = pagesList.indexOf(allPages[3]) + paginasExtraCount;
-  const paginaDistribucion = crearPaginaDistribucionCalorica(planData, paciente);
+  const paginaDistribucion = crearPaginaDistribucionCalorica(planData, paciente, r);
   if (paginaDistribucion) {
     pagesList.splice(idxUltimaPuntos + 1, 0, paginaDistribucion);
   }

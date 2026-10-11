@@ -41,6 +41,8 @@ interface RegistroAntropometrico {
   rangoPesoIdealMin: number;
   rangoPesoIdealMax: number;
   pesoIdealPromedio: number;
+  pesoMinimoReferenciaEnergetica?: number;
+  pesoMaximoReferenciaEnergetica?: number;
   densidadCorporal: number;
   grasaCorporal: number;
   clasificacionGrasa: string;
@@ -79,6 +81,16 @@ interface RegistroAntropometrico {
   metas?: string;
 }
 
+function referenciasEnergeticas(registro: RegistroAntropometrico) {
+  if (registro.esPediatrico || Number(registro.edad) < 18) return { minimo: 0, maximo: 0 };
+  const tallaM = Number(registro.talla) / 100;
+  if (!(tallaM > 0)) return { minimo: 0, maximo: 0 };
+  return {
+    minimo: Number(registro.pesoMinimoReferenciaEnergetica) || Math.round(18.5 * tallaM * tallaM * 100) / 100,
+    maximo: Number(registro.pesoMaximoReferenciaEnergetica) || Math.round(24.9 * tallaM * tallaM * 100) / 100,
+  };
+}
+
 const ListaAntropometria = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -103,9 +115,11 @@ const ListaAntropometria = () => {
     const registrosRaw = localStorage.getItem("registrosAntropometria");
     if (registrosRaw) {
       const todosRegistros = JSON.parse(registrosRaw);
-      const registrosPaciente = todosRegistros.filter(
-        (r: RegistroAntropometrico) => String(r.pacienteId) === String(id),
-      );
+      const registrosPaciente = Array.isArray(todosRegistros)
+        ? todosRegistros.filter(
+            (r: RegistroAntropometrico) => String(r.pacienteId) === String(id),
+          )
+        : [];
       registrosPaciente.sort(
         (a: RegistroAntropometrico, b: RegistroAntropometrico) =>
           new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
@@ -126,9 +140,11 @@ const ListaAntropometria = () => {
       const registrosRaw = localStorage.getItem("registrosAntropometria");
       if (registrosRaw) {
         const todosRegistros = JSON.parse(registrosRaw);
-        const nuevosRegistros = todosRegistros.filter(
-          (r: RegistroAntropometrico) => r.id !== registroId,
-        );
+        const nuevosRegistros = Array.isArray(todosRegistros)
+          ? todosRegistros.filter(
+              (r: RegistroAntropometrico) => String(r.id) !== String(registroId),
+            )
+          : [];
         localStorage.setItem(
           "registrosAntropometria",
           JSON.stringify(nuevosRegistros),
@@ -342,7 +358,7 @@ const ListaAntropometria = () => {
                           <div className="flex items-center gap-2">
                             <MdCalculate className="h-4 w-4 text-brand-500" />
                             <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
-                              Rango Peso Ideal
+                               Rango Peso Ideal
                             </span>
                           </div>
                           <span className="text-sm font-bold text-brand-700 dark:text-brand-300">
@@ -352,7 +368,7 @@ const ListaAntropometria = () => {
                           </span>
                         </div>
                         <p className="text-xs text-brand-700 dark:text-brand-300">
-                          Promedio: {registro.pesoIdealPromedio || "--"} kg
+                           Promedio: {registro.pesoIdealPromedio || "--"} kg
                           {registro.pesoIdealPromedio && Number(registro.talla) > 0
                             ? ` (IMC ${(
                                 registro.pesoIdealPromedio /
@@ -360,7 +376,34 @@ const ListaAntropometria = () => {
                               ).toFixed(1)})`
                             : ""}
                         </p>
+                        <p className="mt-1 text-[10px] text-gray-400">
+                          {registro.esPediatrico
+                            ? "Basado en referencias pediátricas OMS."
+                            : registro.esAdultoMayorFlag || Number(registro.edad) >= 60
+                            ? "Rango por IMC 22–27 para adulto mayor."
+                            : "Rango por IMC 18,5–24,9."}
+                        </p>
                       </div>
+                      {false && (() => {
+                        const refEnergia = referenciasEnergeticas(registro);
+                        if (!(refEnergia.minimo > 0 && refEnergia.maximo > 0)) return null;
+                        return (
+                          <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-700 dark:bg-blue-900/20">
+                            <div className="mb-1 flex items-center justify-between">
+                              <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                                Referencias para cálculo energético
+                              </span>
+                              <MdCalculate className="h-4 w-4 text-blue-500" />
+                            </div>
+                            <p className="text-sm font-bold text-navy-700 dark:text-white">
+                              {refEnergia.minimo}–{refEnergia.maximo} kg
+                            </p>
+                            <p className="text-xs text-blue-700 dark:text-blue-300">
+                              IMC 18,5–24,9 × talla²; referencia calculada, no “peso ideal”.
+                            </p>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 

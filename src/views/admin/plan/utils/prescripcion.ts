@@ -5,6 +5,8 @@
  * §9: validaciones de coherencia (suma 100%, gramos↔kcal, etiquetas contradictorias).
  */
 
+import type { RegimenPlan } from "../types";
+
 export interface MacrosPrescripcion {
   energia: number;
   proteinas: number;
@@ -13,12 +15,44 @@ export interface MacrosPrescripcion {
   pctProteinas?: number;
   pctCarbohidratos?: number;
   pctLipidos?: number;
+  proteinaModo?: "porcentaje" | "gkg";
+  proteinaObjetivoGKg?: number;
 }
 
 export interface ContextoPrescripcion {
   paciente?: { edad?: string; sexo?: string };
   antropometria?: { peso?: number; talla?: number; imc?: number };
   comidasDia?: number;
+  /** Mantenimiento estimado (GET) según la config §3–§5 del plan. */
+  get?: number;
+  /** Rango de "normocalórico" respecto al mantenimiento (%) — configurable §5. */
+  rangoNormoPct?: number;
+  regimen?: RegimenPlan;
+}
+
+export interface GramosMacrosCalculados {
+  proteinas: number;
+  carbohidratos: number;
+  lipidos: number;
+}
+
+/** Conversión kcal/% o proteína por g/kg; C y L siempre se derivan de su %VCT. */
+export function calcularGramosMacronutrientes(
+  energia: number,
+  porcentajes: { proteinas: number; carbohidratos: number; lipidos: number },
+  pesoActual: number,
+  proteinaModo: "porcentaje" | "gkg" = "porcentaje",
+  proteinaObjetivoGKg = 0
+): GramosMacrosCalculados {
+  const kcal = Math.max(0, Number(energia) || 0);
+  const proteinas = proteinaModo === "gkg" && proteinaObjetivoGKg > 0 && pesoActual > 0
+    ? proteinaObjetivoGKg * pesoActual
+    : kcal * (Number(porcentajes.proteinas) || 0) / 100 / 4;
+  return {
+    proteinas: Math.round(proteinas * 10) / 10,
+    carbohidratos: Math.round((kcal * (Number(porcentajes.carbohidratos) || 0) / 100 / 4) * 10) / 10,
+    lipidos: Math.round((kcal * (Number(porcentajes.lipidos) || 0) / 100 / 9) * 10) / 10,
+  };
 }
 
 export interface ClasificacionPrescripcion {
@@ -28,8 +62,6 @@ export interface ClasificacionPrescripcion {
   lipidico: "hipolipídico" | "normolipídico" | "hiperlipídico";
 }
 
-/** Rango de "normocalórico" alrededor del mantenimiento estimado (§5). */
-const RANGO_NORMO_ENERGETICO = 0.05;
 const FACTOR_ACTIVIDAD = 1.375;
 /** Tolerancia para bordes de clasificación (0.8 g/kg, 20% VCT, etc.). */
 const EPS = 1e-6;
@@ -110,10 +142,14 @@ export function clasificarPrescripcion(
       : "hiperlipídico";
 
   let energetico: ClasificacionPrescripcion["energetico"] = "normocalórico";
-  const get = calcularTMBGET(contexto.paciente, contexto.antropometria)?.get ?? 0;
-  if (get > 0 && energia > 0) {
-    if (energia > get * (1 + RANGO_NORMO_ENERGETICO)) energetico = "hipercalórico";
-    else if (energia < get * (1 - RANGO_NORMO_ENERGETICO)) energetico = "hipocalórico";
+  const getRef =
+    contexto.get && contexto.get > 0
+      ? Math.round(contexto.get)
+      : calcularTMBGET(contexto.paciente, contexto.antropometria)?.get ?? 0;
+  const rangoNormo = (Number(contexto.rangoNormoPct) > 0 ? Number(contexto.rangoNormoPct) : 5) / 100;
+  if (getRef > 0 && energia > 0) {
+    if (energia > getRef * (1 + rangoNormo)) energetico = "hipercalórico";
+    else if (energia < getRef * (1 - rangoNormo)) energetico = "hipocalórico";
   } else {
     const imc = Number(contexto.antropometria?.imc) || 0;
     if (imc >= 30) energetico = "hipocalórico";
@@ -123,18 +159,28 @@ export function clasificarPrescripcion(
   return { energetico, proteico, glucidico, lipidico };
 }
 
-const VARIANTES_CHO = [
-  "simples y complejos con predominio de integrales",
-  "complejos ricos en fibra (avena, legumbres y cereales integrales)",
-  "complejos de bajo índice glucémico ricos en fibra dietaria",
-];
+export const regimenPorDefecto = (): RegimenPlan => ({
+  tipoCarbohidratos: "complejos_fibra",
+  fuentesProteicas: ["huevo", "lácteos", "aves", "pescados", "carnes magras"],
+  incluirMufa: true,
+  incluirPufa: true,
+  horario: "automatico",
+  volumen: "normal",
+  sabor: "agradable",
+});
 
 /** §7: horario según el número de comidas del plan. */
-export function textoHorario(comidasDia?: number): string {
+export function textoHorario(
+  comidasDia?: number,
+  seleccion: RegimenPlan["horario"] = "automatico"
+): string {
   const n =
     comidasDia && Number.isFinite(comidasDia) && comidasDia > 0
       ? Math.floor(comidasDia)
       : 5;
+  if (seleccion === "fraccionado") return `horario fraccionado en ${Math.max(4, n)} tomas`;
+  if (seleccion === "tres_comidas") return "horario de 3 comidas al día";
+  if (seleccion === "concentrado") return `horario concentrado en ${Math.min(2, Math.max(1, n))} comidas`;
   if (n >= 4) return `horario fraccionado en ${n} tomas`;
   if (n === 3) return "horario de 3 comidas al día";
   return `horario concentrado en ${n} ${n === 1 ? "comida" : "comidas"}`;
@@ -161,16 +207,30 @@ export function sugerirPrescripcion(
   const pctC = pct(Number(macros?.carbohidratos) || 0, 4, macros?.pctCarbohidratos);
   const pctL = pct(Number(macros?.lipidos) || 0, 9, macros?.pctLipidos);
 
-  const tipoCho = VARIANTES_CHO[Math.floor(Math.random() * VARIANTES_CHO.length)];
-  const horario = textoHorario(contexto.comidasDia);
+  const regimen = { ...regimenPorDefecto(), ...(contexto.regimen || {}) };
+  const tipoCho = regimen.tipoCarbohidratos === "simples_complejos"
+    ? "carbohidratos simples y complejos"
+    : "carbohidratos complejos ricos en fibra";
+  const fuentesElegidas = Array.isArray(regimen.fuentesProteicas) ? regimen.fuentesProteicas : [];
+  const fuentesProteicas = fuentesElegidas.length > 0
+    ? fuentesElegidas.join(", ")
+    : "fuentes de proteína de alto valor biológico seleccionadas";
+  const grasas = regimen.incluirMufa && regimen.incluirPufa
+    ? "ácidos grasos mono y poliinsaturados (MUFA y PUFA)"
+    : regimen.incluirMufa
+    ? "ácidos grasos monoinsaturados (MUFA)"
+    : regimen.incluirPufa
+    ? "ácidos grasos poliinsaturados (PUFA)"
+    : "selección de ácidos grasos según indicación clínica";
+  const horario = textoHorario(contexto.comidasDia, regimen.horario);
 
   return (
     `Régimen ${clasif.energetico} de ${energia} Kcal ` +
     `(${pctP}% proteínas, ${pctC}% carbohidratos, ${pctL}% lípidos), ` +
     `${clasif.glucidico} con selección de ${tipoCho}, ` +
-    `${clasif.proteico} con selección de proteínas de alto valor biológico, ` +
-    `${clasif.lipidico} con selección de ácidos grasos mono y poliinsaturados (MUFA y PUFA), ` +
-    `${horario}, volumen normal, valor sápido agradable.`
+    `${clasif.proteico} con selección de proteínas de alto valor biológico (${fuentesProteicas}), ` +
+    `${clasif.lipidico} con selección de ${grasas}, ` +
+    `${horario}, volumen ${regimen.volumen}, valor sápido ${regimen.sabor.trim() || "agradable"}.`
   );
 }
 
@@ -226,9 +286,13 @@ export function detectarInconsistencias(
 
 /**
  * §9: suma de % = 100 (±1) cuando se trabaja con porcentajes guardados y
- * coherencia gramos↔kcal con tolerancia configurable.
+ * coherencia gramos↔kcal con tolerancia configurable (`toleranciaKcalPct`).
  */
-export function validarMacros(macros: MacrosPrescripcion): string[] {
+export function validarMacros(
+  macros: MacrosPrescripcion,
+  toleranciaKcalPct: number = 5,
+  contexto: { pesoActual?: number } = {}
+): string[] {
   const mensajes: string[] = [];
   const energia = Number(macros?.energia) || 0;
   const proteinas = Number(macros?.proteinas) || 0;
@@ -258,12 +322,34 @@ export function validarMacros(macros: MacrosPrescripcion): string[] {
   }
 
   const kcalDeGramos = proteinas * 4 + carbohidratos * 4 + lipidos * 9;
-  const tolerancia = Math.max(50, energia * 0.05);
+  const pctTolerancia = Number(toleranciaKcalPct) > 0 ? Number(toleranciaKcalPct) : 5;
+  const tolerancia = Math.max(5, energia * (pctTolerancia / 100));
   if (Math.abs(kcalDeGramos - energia) > tolerancia) {
     mensajes.push(
       `Los macronutrientes en gramos aportan ${Math.round(kcalDeGramos)} Kcal ` +
         `frente a las ${Math.round(energia)} Kcal prescritas.`
     );
+  }
+
+  if (macros?.proteinaModo === "gkg") {
+    const peso = Number(contexto.pesoActual) || 0;
+    const objetivoGKg = Number(macros.proteinaObjetivoGKg) || 0;
+    if (!(peso > 0)) mensajes.push("El cálculo de proteína en g/kg necesita un peso actual válido.");
+    if (!(objetivoGKg > 0)) mensajes.push("Define un objetivo positivo de proteína en g/kg.");
+    if (peso > 0 && objetivoGKg > 0) {
+      const porGKg = objetivoGKg * peso;
+      const porPct = energia * ((Number(macros.pctProteinas) || 0) / 100) / 4;
+      if (Math.abs(porGKg - porPct) > 0.5) {
+        mensajes.push(
+          `Discrepancia proteica: ${objetivoGKg} g/kg × ${peso} kg = ${Math.round(porGKg * 10) / 10} g, mientras que el porcentaje seleccionado equivale a ${Math.round(porPct * 10) / 10} g.`
+        );
+      }
+      if (Math.abs(proteinas - porGKg) > 0.5) {
+        mensajes.push(
+          `La proteína prescrita (${Math.round(proteinas * 10) / 10} g) difiere del objetivo por g/kg (${Math.round(porGKg * 10) / 10} g).`
+        );
+      }
+    }
   }
 
   return mensajes;
