@@ -192,6 +192,21 @@ const Antropometria = () => {
   const isDirty = datos.peso !== "" || datos.talla !== "";
   const confirm = useUnsavedChanges(isDirty, "Cambios sin guardar", "Tienes datos sin guardar en la evaluación antropométrica. Si sales ahora, perderás los cambios.");
 
+  // En modo "ver registro" la ruta trae :registroId (no :id); el paciente real está en el registro.
+  const pacienteIdNavegacion =
+    (esModoVer ? registroActual?.pacienteId : id) || id || "";
+
+  const irAtras = () => {
+    const volverA = (location.state as any)?.volverA;
+    if (volverA) {
+      navigate(volverA);
+      return;
+    }
+    navigate(
+      pacienteIdNavegacion ? `/admin/paciente/${pacienteIdNavegacion}` : "/admin/pacientes"
+    );
+  };
+
   useEffect(() => {
     if (registroId) {
       setEsModoVer(true);
@@ -929,8 +944,7 @@ const Antropometria = () => {
       alert("Datos antropométricos guardados correctamente");
     }
 
-    const pacienteIdFinal =
-      esModoVer && registroActual ? registroActual.pacienteId || id : id;
+    const pacienteIdFinal = pacienteIdNavegacion;
 
     // Saltar protección tras guardar exitoso
     confirm.skipOnce();
@@ -951,11 +965,7 @@ const Antropometria = () => {
     <div className="flex w-full flex-col gap-5 p-5">
       <div className="flex items-center gap-4">
         <button
-          onClick={() =>
-            navigate(
-              (location.state as any)?.volverA || `/admin/paciente/${id}`
-            )
-          }
+          onClick={irAtras}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-lightPrimary text-brand-500 transition hover:bg-gray-100"
         >
           <MdArrowBack className="h-6 w-6" />
@@ -966,7 +976,7 @@ const Antropometria = () => {
           </h2>
           <p className="text-sm text-gray-600">
             {esModoVer ? "Ver Registro Antropométrico" : "Evaluación Antropométrica"} -
-            Expediente ID: {esModoVer ? registroActual?.pacienteId || id : id}
+            Expediente ID: {pacienteIdNavegacion || "—"}
           </p>
       </div>
 
