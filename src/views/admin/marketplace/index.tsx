@@ -343,13 +343,24 @@ const NFTMarketplace = () => {
 
   
   const guardarHistoria = async () => {
-    const historiasGuardadas = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
+    try {
+      const raw = localStorage.getItem("historiasClinicas");
+      const parseado = raw ? JSON.parse(raw) : [];
+      const historiasGuardadas: any[] = Array.isArray(parseado)
+        ? parseado
+        : parseado && typeof parseado === "object"
+          ? [parseado]
+          : [];
 
-    if (editandoId) {
-      const idx = historiasGuardadas.findIndex(
-        (h: any) => String(h.id) === String(editandoId),
-      );
-      if (idx >= 0) {
+      if (editandoId) {
+        const idx = historiasGuardadas.findIndex(
+          (h: any) => String(h?.id) === String(editandoId),
+        );
+        if (idx < 0) {
+          alert("No se encontró la historia clínica para actualizar.");
+          return;
+        }
+
         historiasGuardadas[idx] = {
           ...historiasGuardadas[idx],
           ...paciente,
@@ -358,32 +369,35 @@ const NFTMarketplace = () => {
           horaModificacion: new Date().toLocaleTimeString(),
         };
         localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
-        // Desactivar la protección antes de cualquier espera o navegación posterior.
+        // La escritura local ya terminó; no bloquear la navegación con la protección.
         confirm.markSaved();
         await vaciarPendientesAsync();
         alert("Historia clínica actualizada!");
         navigate(`/admin/paciente/${editandoId}`);
         return;
       }
+
+      const nuevaHistoria = {
+        ...paciente,
+        id: Date.now(),
+        fechaCreacion: new Date().toLocaleDateString(),
+        horaCreacion: new Date().toLocaleTimeString(),
+      };
+
+      historiasGuardadas.push(nuevaHistoria);
+      localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
+
+      // La escritura local ya terminó; la sincronización Tauri se espera antes de salir.
+      confirm.markSaved();
+      await vaciarPendientesAsync();
+      alert("Historia clínica guardada exitosamente!");
+      navigate(`/admin/paciente/antropometria/nuevo/${nuevaHistoria.id}`);
+      return;
+    } catch (error) {
+      console.error("Error al guardar la historia clínica:", error);
+      alert("No se pudo guardar la historia clínica. Revise los datos e inténtelo nuevamente.");
+      return;
     }
-
-    // Crear nueva historia
-    const nuevaHistoria = {
-      ...paciente,
-      id: Date.now(),
-      fechaCreacion: new Date().toLocaleDateString(),
-      horaCreacion: new Date().toLocaleTimeString(),
-    };
-
-    historiasGuardadas.push(nuevaHistoria);
-    localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
-
-    // La historia ya está guardada; la sincronización Tauri no debe bloquear la salida.
-    confirm.markSaved();
-    await vaciarPendientesAsync();
-    alert("Historia clínica guardada exitosamente!");
-    navigate(`/admin/paciente/antropometria/nuevo/${nuevaHistoria.id}`);
-    return;
 
     // Limpiar formulario después de guardar
     setPaciente({
