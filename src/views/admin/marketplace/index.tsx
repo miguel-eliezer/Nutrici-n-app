@@ -83,6 +83,11 @@ function textoAniosM(anios: number, meses: number): string {
   return `${a} y ${m}`;
 }
 
+function esErrorDeEspacio(error: unknown): boolean {
+  const nombre = error instanceof DOMException ? error.name : "";
+  return nombre === "QuotaExceededError" || /quota|storage|espacio/i.test(String(error || ""));
+}
+
 // Componente simple para email con selector de dominio
 const DOMINIOS_EMAIL = ["@gmail.com", "@hotmail.com", "@outlook.com", "@yahoo.com", "@icloud.com"];
 
@@ -370,8 +375,16 @@ const NFTMarketplace = () => {
         };
         localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
         // La escritura local ya terminó; no bloquear la navegación con la protección.
-        confirm.markSaved();
-        await vaciarPendientesAsync();
+        try {
+          confirm.markSaved();
+        } catch (error) {
+          console.error("No se pudo desactivar la protección de salida:", error);
+        }
+        try {
+          await vaciarPendientesAsync();
+        } catch (error) {
+          console.error("No se pudo sincronizar la actualización con el escritorio:", error);
+        }
         alert("Historia clínica actualizada!");
         navigate(`/admin/paciente/${editandoId}`);
         return;
@@ -388,14 +401,26 @@ const NFTMarketplace = () => {
       localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
 
       // La escritura local ya terminó; la sincronización Tauri se espera antes de salir.
-      confirm.markSaved();
-      await vaciarPendientesAsync();
+      try {
+        confirm.markSaved();
+      } catch (error) {
+        console.error("No se pudo desactivar la protección de salida:", error);
+      }
+      try {
+        await vaciarPendientesAsync();
+      } catch (error) {
+        console.error("No se pudo sincronizar la nueva historia con el escritorio:", error);
+      }
       alert("Historia clínica guardada exitosamente!");
       navigate(`/admin/paciente/antropometria/nuevo/${nuevaHistoria.id}`);
       return;
     } catch (error) {
       console.error("Error al guardar la historia clínica:", error);
-      alert("No se pudo guardar la historia clínica. Revise los datos e inténtelo nuevamente.");
+      alert(
+        esErrorDeEspacio(error)
+          ? "No hay suficiente espacio para guardar todos los pacientes en el almacenamiento local. Exporte un respaldo y libere espacio antes de continuar."
+          : "No se pudo guardar la historia clínica. Revise los datos e inténtelo nuevamente.",
+      );
       return;
     }
 

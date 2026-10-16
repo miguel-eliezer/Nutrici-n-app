@@ -60,6 +60,9 @@ let inicializado = false;
 let hidratando = false;
 let shimInstalado = false;
 let rutaCarpeta = "";
+// En Tauri, localStorage solo sirve como API síncrona para la app. Los datos
+// viven en esta memoria y se reflejan en archivos para no agotar la cuota web.
+const memoriaTauri = new Map<string, string>();
 
 let nombrePorId: Record<string, string> = {};
 let idPorNombre: Record<string, string> = {};
@@ -384,28 +387,82 @@ export async function vaciarPendientesAsync(): Promise<void> {
 
 function instalarShim() {
   if (shimInstalado || !esTauri) return;
+  const almacenamiento = window.localStorage;
+  const setItemOriginal = Storage.prototype.setItem;
+  const getItemOriginal = Storage.prototype.getItem;
+  const removeItemOriginal = Storage.prototype.removeItem;
+  const clearOriginal = Storage.prototype.clear;
+  const keyOriginal = Storage.prototype.key;
+
+  for (let i = 0; i < almacenamiento.length; i++) {
+    const key = almacenamiento.key(i);
+    if (key) {
+      const value = getItemOriginal.call(almacenamiento, key);
+      if (value !== null) memoriaTauri.set(key, value);
+    }
+  }
+
   shimInstalado = true;
 
-  const setItemOriginal = Storage.prototype.setItem;
-  const removeItemOriginal = Storage.prototype.removeItem;
+  Storage.prototype.getItem = function (this: Storage, key: string) {
+    if (this === almacenamiento) return memoriaTauri.get(String(key)) ?? null;
+    return getItemOriginal.call(this, key);
+  };
 
   Storage.prototype.setItem = function (
     this: Storage,
     key: string,
-    value: string
+    value: string,
   ) {
-    setItemOriginal.call(this, key, value);
-    if (this === localStorage && !hidratando && typeof key === "string") {
-      programar(key, String(value));
+    if (this !== almacenamiento) {
+      setItemOriginal.call(this, key, value);
+      return;
+    }
+    const texto = String(value);
+    memoriaTauri.set(String(key), texto);
+    if (!hidratando && typeof key === "string") {
+      programar(key, texto);
     }
   };
 
   Storage.prototype.removeItem = function (this: Storage, key: string) {
-    removeItemOriginal.call(this, key);
-    if (this === localStorage && !hidratando && typeof key === "string") {
+    if (this !== almacenamiento) {
+      removeItemOriginal.call(this, key);
+      return;
+    }
+    memoriaTauri.delete(String(key));
+    if (!hidratando && typeof key === "string") {
       programar(key, ELIMINAR);
     }
   };
+
+  Storage.prototype.clear = function (this: Storage) {
+    if (this !== almacenamiento) {
+      clearOriginal.call(this);
+      return;
+    }
+    const claves = Array.from(memoriaTauri.keys());
+    memoriaTauri.clear();
+    if (!hidratando) claves.forEach((key) => programar(key, ELIMINAR));
+  };
+
+  Storage.prototype.key = function (this: Storage, index: number) {
+    if (this !== almacenamiento) return keyOriginal.call(this, index);
+    return Array.from(memoriaTauri.keys())[index] ?? null;
+  };
+
+  const descriptorLength = Object.getOwnPropertyDescriptor(Storage.prototype, "length");
+  if (descriptorLength?.configurable !== false) {
+    Object.defineProperty(Storage.prototype, "length", {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return this === almacenamiento
+          ? memoriaTauri.size
+          : descriptorLength?.get?.call(this) ?? 0;
+      },
+    });
+  }
 
   window.addEventListener("beforeunload", () => vaciarPendientes());
 
@@ -624,6 +681,9 @@ export async function inicializarPersistencia(): Promise<void> {
       `[persistencia] Archivos encontrados: ${archivosExistentes.size}`
     );
 
+    // Instalar antes de hidratar: la carga inicial también debe usar la memoria
+    // y no superar la cuota de localStorage del WebView.
+    instalarShim();
     hidratarDesdeArchivos(archivos);
 
     if (necesitaMigracion(archivos)) {
@@ -632,7 +692,6 @@ export async function inicializarPersistencia(): Promise<void> {
       console.info("[persistencia] Migración completa.");
     }
 
-    instalarShim();
   } catch (e) {
     console.error(
       "[persistencia] Error al inicializar (se seguirá usando localStorage):",

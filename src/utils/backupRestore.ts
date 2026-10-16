@@ -71,9 +71,23 @@ export function importarDatos(
 ): void {
   const reader = new FileReader();
   reader.onload = (e) => {
+    let datos: Record<string, any>;
     try {
-      const contenido = e.target?.result as string;
-      const datos = JSON.parse(contenido);
+      const contenido = String(e.target?.result || "")
+        .replace(/^\uFEFF/, "")
+        .trim();
+      const parseado = JSON.parse(contenido);
+      if (!parseado || typeof parseado !== "object" || Array.isArray(parseado)) {
+        throw new Error("El respaldo debe contener un objeto JSON.");
+      }
+      datos = parseado;
+    } catch (err) {
+      callback("El archivo no contiene un JSON válido. Verifique que sea el respaldo original (.json).");
+      console.error("Error leyendo JSON del respaldo:", err);
+      return;
+    }
+
+    try {
 
       const entradas = Object.entries(datos).filter(
         ([k]) => !k.startsWith("_"),
@@ -125,7 +139,14 @@ export function importarDatos(
         `¡Backup restaurado! ${importadas} claves importadas.\n\nRecarga la página para ver los cambios.`,
       );
     } catch (err) {
-      callback("Error al leer el archivo. Asegúrate de que sea un JSON válido.");
+      const nombre = err instanceof DOMException ? err.name : "";
+      const mensaje = String(err || "");
+      const esCuota = nombre === "QuotaExceededError" || /quota|storage|espacio/i.test(mensaje);
+      callback(
+        esCuota
+          ? "El respaldo es válido, pero supera el espacio disponible del almacenamiento local."
+          : "No se pudo restaurar el respaldo. Revise la consola para ver el detalle.",
+      );
       console.error("Error importando backup:", err);
     }
   };
