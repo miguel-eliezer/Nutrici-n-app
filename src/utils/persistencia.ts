@@ -331,8 +331,9 @@ const ELIMINAR = "\u0000__eliminar__";
 const pendientes = new Map<string, string>();
 const temporizadores = new Map<string, ReturnType<typeof setTimeout>>();
 
-async function procesarPendiente(key: string) {
-  const value = pendientes.get(key) as string;
+async function procesarPendiente(key: string, value = pendientes.get(key)) {
+  if (value === undefined) return;
+  pendientes.delete(key);
   try {
     if (value === ELIMINAR) {
       await eliminarClave(key);
@@ -352,8 +353,7 @@ function escribirPendiente(key: string) {
   if (t) clearTimeout(t);
   temporizadores.delete(key);
   if (!pendientes.has(key)) return;
-  pendientes.delete(key);
-  void procesarPendiente(key);
+  void procesarPendiente(key, pendientes.get(key));
 }
 
 function programar(key: string, value: string) {
@@ -367,6 +367,19 @@ function programar(key: string, value: string) {
 /** Fuerza la escritura inmediata de todo lo pendiente (al cerrar la app). */
 export function vaciarPendientes() {
   for (const key of Array.from(pendientes.keys())) escribirPendiente(key);
+}
+
+/** Espera a que las escrituras pendientes terminen antes de cambiar de pantalla. */
+export async function vaciarPendientesAsync(): Promise<void> {
+  const trabajos: Promise<void>[] = [];
+  for (const key of Array.from(pendientes.keys())) {
+    const timer = temporizadores.get(key);
+    if (timer) clearTimeout(timer);
+    temporizadores.delete(key);
+    const value = pendientes.get(key);
+    if (value !== undefined) trabajos.push(procesarPendiente(key, value));
+  }
+  await Promise.all(trabajos);
 }
 
 function instalarShim() {

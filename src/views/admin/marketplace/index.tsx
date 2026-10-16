@@ -7,6 +7,7 @@ import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import Checkbox from "components/checkbox";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
+import { vaciarPendientesAsync } from "utils/persistencia";
 import {
   CONDICIONES_CLINICAS,
   SITUACIONES_CLINICAS,
@@ -341,7 +342,7 @@ const NFTMarketplace = () => {
   };
 
   
-  const guardarHistoria = () => {
+  const guardarHistoria = async () => {
     const historiasGuardadas = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
 
     if (editandoId) {
@@ -357,8 +358,10 @@ const NFTMarketplace = () => {
           horaModificacion: new Date().toLocaleTimeString(),
         };
         localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
+        // Desactivar la protección antes de cualquier espera o navegación posterior.
+        confirm.markSaved();
+        await vaciarPendientesAsync();
         alert("Historia clínica actualizada!");
-        confirm.skipOnce();
         navigate(`/admin/paciente/${editandoId}`);
         return;
       }
@@ -375,8 +378,10 @@ const NFTMarketplace = () => {
     historiasGuardadas.push(nuevaHistoria);
     localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
 
+    // La historia ya está guardada; la sincronización Tauri no debe bloquear la salida.
+    confirm.markSaved();
+    await vaciarPendientesAsync();
     alert("Historia clínica guardada exitosamente!");
-    confirm.skipOnce();
     navigate(`/admin/paciente/antropometria/nuevo/${nuevaHistoria.id}`);
     return;
 
@@ -1424,13 +1429,14 @@ const NFTMarketplace = () => {
       <div className="flex justify-end gap-4">
         {editandoId && (
           <button
+            type="button"
             onClick={() => navigate(`/admin/paciente/${editandoId}`)}
             className="px-6 py-3 rounded-xl bg-gray-200 text-gray-700 font-medium hover:bg-gray-300 transition"
           >
             Cancelar
           </button>
         )}
-        <button onClick={guardarHistoria} className="px-6 py-3 rounded-xl bg-brand-500 text-white font-medium hover:bg-brand-600 transition">
+        <button type="button" onClick={guardarHistoria} className="px-6 py-3 rounded-xl bg-brand-500 text-white font-medium hover:bg-brand-600 transition">
           {editandoId ? "Actualizar Historia" : "Guardar Historia Clínica"}
         </button>
       </div>

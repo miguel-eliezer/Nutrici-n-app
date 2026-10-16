@@ -21,6 +21,20 @@ export function useUnsavedChanges(isDirty: boolean, title: string, message: stri
     }
   }, []);
 
+  const markSaved = useCallback(() => {
+    isDirtyRef.current = false;
+    setShowConfirm(false);
+    navigateToRef.current = null;
+    if (origPushRef.current) {
+      window.history.pushState = origPushRef.current;
+      window.history.replaceState = origReplaceRef.current!;
+      if (handlerRef.current) window.removeEventListener("beforeunload", handlerRef.current);
+      origPushRef.current = null;
+      origReplaceRef.current = null;
+      handlerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!isDirty && !origPushRef.current) {
       return;
@@ -89,5 +103,5 @@ export function useUnsavedChanges(isDirty: boolean, title: string, message: stri
     navigateToRef.current = null;
   };
 
-  return { showConfirm, confirmTitle: title, confirmMessage: message, handleConfirm, handleCancel, skipOnce };
+  return { showConfirm, confirmTitle: title, confirmMessage: message, handleConfirm, handleCancel, skipOnce, markSaved };
 }
