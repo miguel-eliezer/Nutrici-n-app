@@ -543,7 +543,7 @@ function reemplazarPaginaDatosPaciente(
 
   // Table (left side 63%)
   const tableContainer = document.createElement("div");
-  tableContainer.style.flex = "0 0 54%";
+  tableContainer.style.flex = "0 0 100%";
 
   const table = document.createElement("table");
   table.style.width = "100%";
@@ -615,7 +615,8 @@ function reemplazarPaginaDatosPaciente(
   tableContainer.appendChild(table);
   tableWrap.appendChild(tableContainer);
 
-  // Commentary (right side -33%)
+  /*
+  // Commentary (right side -33%) — desactivado: no debe salir en el PDF.
   const commentary = document.createElement("div");
   commentary.style.flex = "0 0 46%";
   commentary.style.color = "#333";
@@ -665,6 +666,7 @@ function reemplazarPaginaDatosPaciente(
   }
 
   tableWrap.appendChild(commentary);
+  */
   content.appendChild(tableWrap);
   wrapper.appendChild(content);
 }

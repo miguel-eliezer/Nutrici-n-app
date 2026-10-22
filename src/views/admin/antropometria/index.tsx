@@ -27,7 +27,14 @@ import {
   clasificarRiesgoNutricionalMayor,
   calcularDiagnosticoPediatricoWrapper as calcularDiagnosticoPediatrico,
 } from "config/antropometriaReglas";
-import { calcularEdadMeses, clasificarCintura, calcularRangoPesoIdealPediatrico } from "utils/zScoreCalculator";
+import {
+  calcularEdadMeses,
+  calcularEdadMesesMinsal,
+  clasificarCintura,
+  clasificarPerimetroCefalico,
+  registroDE,
+  calcularRangoPesoReferenciaPediatrico,
+} from "utils/zScoreCalculator";
 import { clasificarIMC } from "utils/clasificacionIMC";
 
 interface AntropometriaData {
@@ -96,11 +103,16 @@ interface Resultados {
   // Campos Z-score pediátrico
   zScorePrincipal?: number;
   clasificacionZScore?: string;
+  registroDETexto?: string;
   indicadorUsado?: string;
   zScoreTallaEdad?: number;
   clasificacionTalla?: string;
   cinturaPercentil?: string;
   cinturaClasificacion?: string;
+  pcCefalicoClasificacion?: string;
+  pcCefalicoZ?: number;
+  pcCefalicoRegistro?: string;
+  fuenteReferencia: string;
 }
 
 const estadoInicialDatos = (): AntropometriaData => ({
@@ -167,11 +179,16 @@ const estadoInicialResultados = (): Resultados => ({
   plieguesCalculados: false,
   zScorePrincipal: undefined,
   clasificacionZScore: undefined,
+  registroDETexto: undefined,
   indicadorUsado: undefined,
   zScoreTallaEdad: undefined,
   clasificacionTalla: undefined,
   cinturaPercentil: undefined,
   cinturaClasificacion: undefined,
+  pcCefalicoClasificacion: undefined,
+  pcCefalicoZ: undefined,
+  pcCefalicoRegistro: undefined,
+  fuenteReferencia: "MINSAL Chile 2018 · OMS 2006/2007 · estándares LMS 0–19 años",
 });
 
 const Antropometria = () => {
@@ -205,6 +222,21 @@ const Antropometria = () => {
     navigate(
       pacienteIdNavegacion ? `/admin/paciente/${pacienteIdNavegacion}` : "/admin/pacientes"
     );
+  };
+
+  // Edad usada para los cálculos: aproximación MINSAL (<5 años) y
+  // corrección por prematuridad según semanas de gestación.
+  const edadEvaluacionMeses = (): number => {
+    if (!datos.fechaNacimiento) return 0;
+    let meses = calcularEdadMesesMinsal(datos.fechaNacimiento);
+    const semanas = parseInt(datos.semanasGestacion || "40", 10);
+    if (datos.esPrematuro && semanas < 37) {
+      const limite = semanas < 32 ? 24 : 12;
+      if (meses <= limite) {
+        meses = Math.max(0, meses - Math.floor((40 - semanas) / 4.345));
+      }
+    }
+    return meses;
   };
 
   useEffect(() => {
@@ -283,6 +315,9 @@ const Antropometria = () => {
             clasificacionTalla: registro.clasificacionTalla || "",
             cinturaPercentil: registro.cinturaPercentil,
             cinturaClasificacion: registro.cinturaClasificacion || "",
+            pcCefalicoClasificacion: registro.pcCefalicoClasificacion,
+            pcCefalicoZ: registro.pcCefalicoZ,
+            pcCefalicoRegistro: registro.pcCefalicoRegistro,
           });
 
           if (
@@ -355,9 +390,9 @@ const Antropometria = () => {
       setDatos((prev) => ({ ...prev, edad: String(anios) }));
     }
     // Calcular meses exactos para indicadores pediátricos
-    const mesesExactos = calcularEdadMeses(datos.fechaNacimiento);
+    const mesesExactos = edadEvaluacionMeses();
     setResultados((prev) => ({ ...prev, edadMeses: mesesExactos }));
-  }, [datos.fechaNacimiento]);
+  }, [datos.fechaNacimiento, datos.esPrematuro, datos.semanasGestacion]);
 
   // Calcular composición corporal IDEAL (FFMI × talla²) - independiente de pliegues
   useEffect(() => {
@@ -393,7 +428,7 @@ const Antropometria = () => {
         }));
       }
     }
-  }, [datos.peso, datos.talla]);
+  }, [datos.peso, datos.talla, datos.edad]);
 
   // Calcular Rango Peso Ideal
   useEffect(() => {
@@ -402,16 +437,27 @@ const Antropometria = () => {
       const edadNum = parseInt(datos.edad, 10) || 0;
       if (talla > 0) {
         let r: { min: number; max: number; promedio: number };
-        if (edadNum > 0 && edadNum < 20) {
+        if (resultados.esPediatrico || (edadNum > 0 && edadNum < 20)) {
           // Pediátrico: usar Z-scores OMS (-1, 0, +1)
           const edadMeses = datos.fechaNacimiento
-            ? calcularEdadMeses(datos.fechaNacimiento)
+            ? edadEvaluacionMeses()
             : edadNum * 12;
-          const rangoPed = calcularRangoPesoIdealPediatrico(edadMeses, datos.sexo, talla);
+          const rangoPed = calcularRangoPesoReferenciaPediatrico(
+            edadMeses,
+            datos.sexo,
+            talla,
+            datos.tipoMedicion || "estatura",
+          );
           if (rangoPed) {
             r = { min: rangoPed.min, max: rangoPed.max, promedio: rangoPed.promedio };
           } else {
-            r = calcularRangoPesoIdeal(talla, edadNum);
+            setResultados((prev) => ({
+              ...prev,
+              rangoPesoIdealMin: 0,
+              rangoPesoIdealMax: 0,
+              pesoIdealPromedio: 0,
+            }));
+            return;
           }
         } else {
           // Adulto: usar rangos según edad
@@ -425,7 +471,7 @@ const Antropometria = () => {
         }));
       }
     }
-  }, [datos.talla, datos.edad, datos.sexo, datos.fechaNacimiento]);
+  }, [datos.talla, datos.edad, datos.sexo, datos.fechaNacimiento, datos.esPrematuro, datos.semanasGestacion, resultados.esPediatrico, datos.tipoMedicion]);
 
   // Referencias §4 del módulo energético (separadas del rango antropométrico por edad).
   useEffect(() => {
@@ -755,6 +801,7 @@ const Antropometria = () => {
         ...prev,
         zScorePrincipal: undefined,
         clasificacionZScore: undefined,
+        registroDETexto: undefined,
         indicadorUsado: undefined,
         zScoreTallaEdad: undefined,
         clasificacionTalla: undefined,
@@ -766,20 +813,16 @@ const Antropometria = () => {
     const talla = parseFloat(datos.talla) || 0;
     const edadNum = parseInt(datos.edad, 10) || 0;
 
-    if (peso <= 0 || talla <= 0 || edadNum <= 0) return;
+    if (peso <= 0 || talla <= 0 || (!datos.fechaNacimiento && edadNum <= 0)) return;
 
-    // Calcular edad en meses
-    let edadMeses: number;
-    if (datos.fechaNacimiento) {
-      edadMeses = calcularEdadMeses(datos.fechaNacimiento);
-    } else {
-      edadMeses = edadNum * 12; // Aproximación desde años
-    }
+    // Calcular edad en meses (aproximación MINSAL + corrección por prematuridad)
+    const edadMeses = datos.fechaNacimiento ? edadEvaluacionMeses() : edadNum * 12;
 
     if (edadMeses <= 0 || edadMeses > 228) return;
 
+    // La corrección por prematuridad ya se aplicó en edadEvaluacionMeses().
     const semanasGest = parseInt(datos.semanasGestacion || "40", 10);
-    const esPrematuro = datos.esPrematuro && semanasGest < 37;
+    const esPrematuro = false;
 
     calcularDiagnosticoPediatrico(
       edadMeses,
@@ -809,11 +852,16 @@ const Antropometria = () => {
           ...prev,
           zScorePrincipal: resultado.zScorePrincipal,
           clasificacionZScore: resultado.clasificacionPrincipal,
+          registroDETexto: registroDE(
+            resultado.zScorePrincipal,
+            resultado.indicadorUsado === "IMC/Edad" ? "imc" : "nutricional",
+          ),
           indicadorUsado: resultado.indicadorUsado,
           zScoreTallaEdad: resultado.zScoreTallaEdad,
           clasificacionTalla: resultado.clasificacionTalla,
           cinturaPercentil,
           cinturaClasificacion,
+          fuenteReferencia: "MINSAL Chile 2018 · OMS 2006/2007 · estándares LMS 0–19 años",
         }));
       }
     });
@@ -829,6 +877,26 @@ const Antropometria = () => {
     datos.semanasGestacion,
     datos.cintura,
   ]);
+
+  // Perímetro cefálico (PCe/E): sólo hasta los 3 años de vida (MINSAL 2018).
+  useEffect(() => {
+    const cefalica = parseFloat(datos.circunferenciaCefalica) || 0;
+    if (!resultados.esPediatrico || resultados.edadMeses <= 0 || resultados.edadMeses > 36 || cefalica <= 0) {
+      setResultados((prev) => {
+        if (prev.pcCefalicoClasificacion === undefined && prev.pcCefalicoZ === undefined) return prev;
+        return { ...prev, pcCefalicoClasificacion: undefined, pcCefalicoZ: undefined, pcCefalicoRegistro: undefined };
+      });
+      return;
+    }
+    const clasificacion = clasificarPerimetroCefalico(resultados.edadMeses, datos.sexo, cefalica);
+    if (!clasificacion) return;
+    setResultados((prev) => ({
+      ...prev,
+      pcCefalicoClasificacion: clasificacion.clasificacion,
+      pcCefalicoZ: clasificacion.zEstimado,
+      pcCefalicoRegistro: clasificacion.registro,
+    }));
+  }, [resultados.esPediatrico, resultados.edadMeses, datos.sexo, datos.circunferenciaCefalica]);
 
 
   const clasificarRelacionCC = (relacion: number, sexo: string) => {
@@ -1096,7 +1164,7 @@ const Antropometria = () => {
                   <p className="mb-3 text-xs text-gray-500">
                     En pacientes pediátricos se registra la circunferencia de cintura.
                     Abre &quot;Antropometría completa&quot; para registrar el resto de las circunferencias y los pliegues.
-                    {resultados.edadMeses > 0 && resultados.edadMeses < 24 && " Para menores de 2 años también se registra la circunferencia cefálica."}
+                    {resultados.edadMeses > 0 && resultados.edadMeses <= 36 && " Se registra el perímetro cefálico hasta los 3 años de vida."}
                   </p>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {!mostrarPlieguesPediatricos && (
@@ -1115,7 +1183,7 @@ const Antropometria = () => {
                       />
                     </div>
                     )}
-                    {resultados.edadMeses > 0 && resultados.edadMeses < 24 && (
+                    {resultados.edadMeses > 0 && resultados.edadMeses <= 36 && (
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
                           Circunferencia Cefálica (Perímetro Cefálico)
@@ -1463,20 +1531,32 @@ const Antropometria = () => {
               <div className="mb-6 rounded-xl bg-orange-50 p-4 dark:bg-orange-900/10">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-sm font-semibold text-orange-700 dark:text-orange-300">
-                    Z-Score ({resultados.indicadorUsado || "OMS"})
+                    Puntaje Z real · {resultados.indicadorUsado || "Indicador OMS"}
                   </span>
                   <MdChildCare className="h-5 w-5 text-orange-500" />
                 </div>
                 <div className="mb-1 text-3xl font-bold text-navy-700 dark:text-white">
                   {resultados.zScorePrincipal}
                 </div>
-                <div className="text-sm font-medium text-orange-600 dark:text-orange-400">
-                  {resultados.clasificacionZScore || "--"}
+                <div className="flex items-center gap-2 text-sm font-medium text-orange-600 dark:text-orange-400">
+                  <span>{resultados.clasificacionZScore || "--"}</span>
+                  {resultados.registroDETexto && (
+                    <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">
+                      Registro: {resultados.registroDETexto}
+                    </span>
+                  )}
                 </div>
                 {parseFloat(datos.peso) > 0 && parseFloat(datos.talla) > 0 && (
                   <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-                    IMC: <span className="font-bold text-navy-700 dark:text-white">
+                    IMC calculado: <span className="font-bold text-navy-700 dark:text-white">
                       {(parseFloat(datos.peso) / Math.pow(parseFloat(datos.talla) / 100, 2)).toFixed(2)} kg/m²
+                    </span>
+                  </div>
+                )}
+                {resultados.edadMeses > 0 && (
+                  <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                    Edad exacta: <span className="font-bold text-navy-700 dark:text-white">
+                      {Math.floor(resultados.edadMeses / 12)} años y {resultados.edadMeses % 12} meses
                     </span>
                   </div>
                 )}
@@ -1485,20 +1565,39 @@ const Antropometria = () => {
                     <div className="text-xs text-gray-600 dark:text-gray-400">
                       Talla/Edad: <span className="font-bold text-navy-700 dark:text-white">{resultados.zScoreTallaEdad}</span> ({resultados.clasificacionTalla})
                     </div>
+                    {resultados.zScoreTallaEdad > 3 && (
+                      <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-300">
+                        Talla muy por encima de la referencia. Verifique la medición y la fecha de nacimiento.
+                      </p>
+                    )}
                   </div>
                 )}
                 {resultados.cinturaClasificacion && (
                   <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
                     Cintura: <span className="font-bold text-navy-700 dark:text-white">{datos.cintura} cm</span> — {resultados.cinturaClasificacion} ({resultados.cinturaPercentil})
+                    <div className="mt-1 text-[10px] text-gray-400">Referencia: Fernández et al. · percentiles PC/E.</div>
                   </div>
                 )}
+                {resultados.pcCefalicoClasificacion && (
+                  <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                    Perímetro cefálico:{" "}
+                    <span className="font-bold text-navy-700 dark:text-white">{datos.circunferenciaCefalica} cm</span> —{" "}
+                    {resultados.pcCefalicoClasificacion} (Z ≈ {resultados.pcCefalicoZ}, registro: {resultados.pcCefalicoRegistro})
+                    <div className="mt-1 text-[10px] text-gray-400">
+                      PCe/E · MINSAL Chile 2018 · hasta 3 años.
+                    </div>
+                  </div>
+                )}
+                <p className="mt-3 border-t border-orange-200 pt-2 text-[10px] text-gray-500 dark:border-orange-700 dark:text-gray-400">
+                  Referencia: MINSAL Chile 2018 · OMS 2006/2007 · estándares LMS 0–19 años.
+                </p>
               </div>
             )}
 
             <div className="mb-6 rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-700 dark:bg-brand-900/20">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                   Rango Peso Ideal
+                   Rango de peso de referencia
                 </span>
                 <MdAccessibility className="h-5 w-5 text-brand-500" />
               </div>
@@ -1511,8 +1610,8 @@ const Antropometria = () => {
                      Promedio: {resultados.pesoIdealPromedio} kg
                   </div>
                   <div className="text-xs text-gray-400">
-                    {resultados.esPediatrico
-                      ? "Basado en Z-scores OMS (-1 a +1 DE)"
+                     {resultados.esPediatrico
+                       ? `OMS/MINSAL Chile · ${resultados.edadMeses < 24 ? "peso/longitud" : resultados.edadMeses < 61 ? "peso/estatura" : "IMC/edad"} · rango Z -2 a +2`
                       : parseInt(datos.edad, 10) >= 60
                       ? "Rango por IMC 22–27 para adulto mayor"
                       : "Rango por IMC 18,5–24,9"}

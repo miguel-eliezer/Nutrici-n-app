@@ -8,6 +8,17 @@ interface RegistroResumen {
   fecha: string;
   peso: number | string;
   talla?: number | string;
+  edad?: number | string;
+  edadMeses?: number;
+  imc?: number;
+  indicadorUsado?: string;
+  zScorePrincipal?: number;
+  clasificacionZScore?: string;
+  registroDETexto?: string;
+  zScoreTallaEdad?: number;
+  clasificacionTalla?: string;
+  fuenteReferencia?: string;
+  esPediatrico?: boolean;
   cintura?: number | string;
   tricipital: number | string;
   bicipital: number | string;
@@ -60,7 +71,8 @@ export async function generarPDFProgresoAntropometrico(
   }
 
   const edadNum = parseInt(String(paciente?.edad || ""), 10);
-  const esPedi = !isNaN(edadNum) && edadNum > 0 && edadNum < 20;
+  const esPedi = registrosPaciente.some((r: any) => r.esPediatrico === true) ||
+    (!isNaN(edadNum) && edadNum < 20);
 
   // Un pediátrico con composición corporal se trata como adulto
   const tieneComposicion = registrosPaciente.some(
@@ -101,7 +113,26 @@ export async function generarPDFProgresoAntropometrico(
   let tableHead: string[][];
   let tableBody: string[][];
 
-  if (!usarVistaComposicion) {
+  if (esPedi) {
+    tableHead = [[
+      "Fecha", "Edad", "Peso (kg)", "Talla (cm)", "IMC (kg/m²)",
+      "Indicador / Z", "Talla/Edad Z", "Clasificación",
+    ]];
+    tableBody = registrosPaciente.map((r: any) => [
+      formatearFecha(r.fecha),
+      r.edadMeses !== undefined
+        ? `${Math.floor(Number(r.edadMeses) / 12)} a ${Number(r.edadMeses) % 12} m`
+        : `${r.edad || "--"}`,
+      `${r.peso ?? "--"}`,
+      `${r.talla || "--"}`,
+      r.imc ? `${Number(r.imc).toFixed(2)}` : "--",
+      r.zScorePrincipal !== undefined
+        ? `${r.indicadorUsado || "Z"}: ${Number(r.zScorePrincipal).toFixed(2)}`
+        : "--",
+      r.zScoreTallaEdad !== undefined ? `${Number(r.zScoreTallaEdad).toFixed(2)}` : "--",
+      r.clasificacionZScore || "--",
+    ]);
+  } else if (!usarVistaComposicion) {
     tableHead = [["Fecha", "Peso (kg)", "Talla (cm)", "Cintura (cm)"]];
     tableBody = registrosPaciente.map((r: any) => [
       formatearFecha(r.fecha),
@@ -141,6 +172,35 @@ export async function generarPDFProgresoAntropometrico(
   });
 
   y = (doc as any).lastAutoTable.finalY + 6;
+
+  if (esPedi && registrosPaciente.length > 0) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(107, 0, 179);
+    doc.text("Referencia e interpretación pediátrica", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(60, 60, 60);
+    const actual: any = registrosPaciente[0];
+    const referencia = actual.fuenteReferencia || "MINSAL Chile 2018 · OMS 2006/2007 · estándares LMS 0–19 años";
+    const texto = [
+      `Fuente: ${referencia}.`,
+      `Indicador principal: ${actual.indicadorUsado || "No disponible"}.`,
+      `Puntaje Z principal: ${actual.zScorePrincipal !== undefined ? actual.zScorePrincipal : "No disponible"} · Clasificación: ${actual.clasificacionZScore || "No disponible"}.${actual.registroDETexto ? ` Registro: ${actual.registroDETexto}.` : ""}`,
+      `Talla/Edad: Z ${actual.zScoreTallaEdad !== undefined ? actual.zScoreTallaEdad : "No disponible"} · ${actual.clasificacionTalla || "No disponible"}.`,
+      "El IMC mostrado en la tabla es el valor calculado en kg/m²; no representa por sí solo el puntaje Z.",
+    ];
+    for (const linea of texto) {
+      const lineas = doc.splitTextToSize(linea, contentW);
+      for (const parte of lineas) {
+        if (y >= 260) { doc.addPage(); y = 18; }
+        doc.text(parte, margin, y);
+        y += 4;
+      }
+    }
+    y += 4;
+  }
 
   // Capturar TODAS las gráficas del DOM (puede haber 1 o 2 bloques)
   const chartsEls = graficoElemento

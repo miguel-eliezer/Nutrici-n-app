@@ -4,6 +4,9 @@
 import {
   LMSRow,
   CinturaPercentil,
+  CurvaPercentil,
+  pcCefalicoNinas_0_36,
+  pcCefalicoNinos_0_36,
   pesoEdadNinas_0_60,
   pesoEdadNinos_0_60,
   pesoEdadNinas_61_120,
@@ -35,6 +38,33 @@ export interface ZScoreResult {
   zScore: number;
   clasificacion: string;
   indicadorUsado: string;
+}
+
+/** Tabla LMS oficial cargada para el indicador y sexo seleccionados. */
+export function obtenerTablaLMS(
+  indicador: Indicador,
+  sexo: Sexo,
+  valor?: number,
+): LMSRow[] | null {
+    switch (indicador) {
+    case "pesoEdad":
+      if (valor !== undefined && valor > 60) {
+        return sexo === "femenino" ? pesoEdadNinas_61_120 : pesoEdadNinos_61_120;
+      }
+      return sexo === "femenino" ? pesoEdadNinas_0_60 : pesoEdadNinos_0_60;
+    case "tallaEdad":
+      return sexo === "femenino"
+        ? tallaEdadNinas_0_60.concat(tallaEdadNinas_61_228)
+        : tallaEdadNinos_0_60.concat(tallaEdadNinos_61_228);
+    case "imcEdad":
+      return sexo === "femenino" ? imcEdadNinas_61_228 : imcEdadNinos_61_228;
+    case "pesoLongitud":
+      return sexo === "femenino" ? pesoLongitudNinas : pesoLongitudNinos;
+    case "pesoEstatura":
+      return sexo === "femenino" ? pesoEstaturaNinas : pesoEstaturaNinos;
+    default:
+      return null;
+  }
 }
 
 // Calculate Z-score using LMS formula
@@ -76,45 +106,10 @@ export function buscarLMS(
   sexo: Sexo,
   valor: number, // meses de edad O cm de talla
 ): LMSRow | null {
-  let tabla: LMSRow[];
-
-  switch (indicador) {
-    case "pesoEdad":
-      if (valor <= 60) {
-        tabla = sexo === "femenino" ? pesoEdadNinas_0_60 : pesoEdadNinos_0_60;
-      } else if (valor <= 120) {
-        tabla = sexo === "femenino" ? pesoEdadNinas_61_120 : pesoEdadNinos_61_120;
-      } else {
-        return null;
-      }
-      break;
-    case "tallaEdad":
-      if (valor <= 60) {
-        tabla =
-          sexo === "femenino" ? tallaEdadNinas_0_60 : tallaEdadNinos_0_60;
-      } else {
-        tabla =
-          sexo === "femenino"
-            ? tallaEdadNinas_61_228
-            : tallaEdadNinos_61_228;
-      }
-      break;
-    case "imcEdad":
-      if (valor < 61) return null; // IMC/Edad starts at 61 months
-      tabla =
-        sexo === "femenino" ? imcEdadNinas_61_228 : imcEdadNinos_61_228;
-      break;
-    case "pesoLongitud":
-      tabla =
-        sexo === "femenino" ? pesoLongitudNinas : pesoLongitudNinos;
-      break;
-    case "pesoEstatura":
-      tabla =
-        sexo === "femenino" ? pesoEstaturaNinas : pesoEstaturaNinos;
-      break;
-    default:
-      return null;
-  }
+  if (indicador === "imcEdad" && valor < 61) return null;
+  if (indicador === "pesoEdad" && valor > 120) return null;
+  const tabla = obtenerTablaLMS(indicador, sexo, valor);
+  if (!tabla || tabla.length === 0) return null;
 
   // Find closest match (truncate to nearest value in table)
   const rounded = Math.floor(valor * 10) / 10;
@@ -142,32 +137,19 @@ export function clasificarZScore(
   tipo: "nutricional" | "talla" | "imc" = "nutricional",
 ): string {
   if (tipo === "talla") {
-    if (z < -3) return "Retraso estatural severo";
-    if (z < -2) return "Retraso estatural";
-    if (z < -1) return "Riesgo de talla baja";
-    if (z <= 2) return "Normal";
-    if (z <= 3) return "Talla alta";
-    return "Talla muy alta";
+    if (z <= -2) return "Talla baja";
+    if (z <= -1) return "Talla normal baja";
+    if (z < 1) return "Talla normal";
+    if (z < 2) return "Talla normal alta";
+    return "Talla alta";
   }
 
-  if (tipo === "imc") {
-    if (z < -3) return "Delgadez severa";
-    if (z < -2) return "Delgadez";
-    if (z < -1) return "Riesgo de delgadez";
-    if (z <= 1) return "Normal";
-    if (z <= 2) return "Sobrepeso";
-    if (z <= 3) return "Obesidad";
-    return "Obesidad severa";
-  }
-
-  // Nutricional (Peso/Edad or Peso/Talla)
-  if (z < -3) return "Desnutrición severa";
-  if (z < -2) return "Desnutrición";
-  if (z < -1) return "Riesgo de desnutrición";
-  if (z <= 1) return "Eutrófico";
-  if (z <= 2) return "Sobrepeso";
-  if (z <= 3) return "Obesidad";
-  return "Obesidad severa";
+  if (z <= -2) return "Desnutrición";
+  if (z <= -1) return "Riesgo de desnutrición";
+  if (z < 1) return tipo === "imc" ? "Normal" : "Eutrófico";
+  if (z < 2) return "Sobrepeso";
+  if (tipo === "imc" && z >= 3) return "Obesidad severa";
+  return "Obesidad";
 }
 
 // Calculate age in months from birth date
@@ -175,32 +157,84 @@ export function calcularEdadMeses(
   fechaNacimiento: string,
   fechaEvaluacion?: string,
 ): number {
-  const nacimiento = new Date(fechaNacimiento);
-  const evaluacion = fechaEvaluacion ? new Date(fechaEvaluacion) : new Date();
+  const nacimiento = new Date(`${fechaNacimiento}T00:00:00`);
+  const evaluacion = fechaEvaluacion
+    ? new Date(`${fechaEvaluacion.slice(0, 10)}T00:00:00`)
+    : new Date();
+  if (isNaN(nacimiento.getTime()) || isNaN(evaluacion.getTime()) || evaluacion < nacimiento) return 0;
 
-  const diffTime = evaluacion.getTime() - nacimiento.getTime();
-  const diffDays = diffTime / (1000 * 60 * 60 * 24);
-  const diffMonths = Math.floor(diffDays / 30.4375); // Average days per month
-
-  return Math.max(0, diffMonths);
+  let meses =
+    (evaluacion.getFullYear() - nacimiento.getFullYear()) * 12 +
+    (evaluacion.getMonth() - nacimiento.getMonth());
+  if (evaluacion.getDate() < nacimiento.getDate()) meses -= 1;
+  return Math.max(0, meses);
 }
 
-// Calculate corrected age for premature infants
+// Aproximación de la edad según MINSAL Chile (menores de 5 años):
+// - 1 a 15 días después del mes cumplido → se mantiene el mes cumplido.
+// - 16 a 29 días después del mes cumplido → se pasa al mes siguiente.
+// Mayores de 5 años: edad exacta en meses (las tablas OMS son mensuales).
+export function calcularEdadMesesMinsal(
+  fechaNacimiento: string,
+  fechaEvaluacion?: string,
+): number {
+  const nacimiento = new Date(`${fechaNacimiento}T00:00:00`);
+  const evaluacion = fechaEvaluacion
+    ? new Date(`${fechaEvaluacion.slice(0, 10)}T00:00:00`)
+    : new Date();
+  if (isNaN(nacimiento.getTime()) || isNaN(evaluacion.getTime()) || evaluacion < nacimiento) return 0;
+
+  const edadCronologica = calcularEdadMeses(fechaNacimiento, fechaEvaluacion);
+  if (edadCronologica >= 60) return edadCronologica;
+
+  // Días transcurridos desde el aniversario del mes cumplido.
+  const aniversario = new Date(
+    nacimiento.getFullYear(),
+    nacimiento.getMonth() + edadCronologica,
+    nacimiento.getDate(),
+  );
+  const diasDesdeMesCumplido = Math.floor(
+    (evaluacion.getTime() - aniversario.getTime()) / (1000 * 60 * 60 * 24),
+  );
+
+  return diasDesdeMesCumplido >= 16 ? edadCronologica + 1 : edadCronologica;
+}
+
+// Edad corregida para prematuros (MINSAL):
+// - Prematuros extremos (< 32 semanas): se corrige hasta los 24 meses.
+// - Moderados y tardíos (32 a 36 semanas): se corrige hasta los 12 meses.
 export function calcularEdadCorregida(
   fechaNacimiento: string,
   semanasGestacion: number,
   fechaEvaluacion?: string,
 ): number {
   const edadCronologica = calcularEdadMeses(fechaNacimiento, fechaEvaluacion);
+  const esExtremo = semanasGestacion < 32;
+  const limiteCorreccion = esExtremo ? 24 : 12;
 
-  // Only apply correction until 24 months
-  if (edadCronologica > 24) return edadCronologica;
+  // Pasa el límite de corrección → se usa la edad cronológica completa.
+  if (edadCronologica > limiteCorreccion) return edadCronologica;
 
-  // Correction: subtract (40 - gestational age) weeks
+  // Prematuro a término: no hay nada que corregir.
+  if (semanasGestacion >= 37) return edadCronologica;
+
   const semanasPrematurez = 40 - semanasGestacion;
-  const mesesCorreccion = semanasPrematurez / 4.345; // Weeks to months
+  const mesesCorreccion = semanasPrematurez / 4.345;
 
   return Math.max(0, Math.floor(edadCronologica - mesesCorreccion));
+}
+
+// Registro oficial de la calificación por desviación estándar (MINSAL):
+// ≤-2DE → "-2DE"; >-2 y ≤-1 → "-1DE"; >-1 y <+1 → "Normal";
+// ≥+1 y <+2 → "+1DE"; ≥+2 → "+2DE"; ≥+3 → "+3DE" (sólo IMC/E >5 años).
+export function registroDE(z: number, tipo: "nutricional" | "imc" = "nutricional"): string {
+  if (!Number.isFinite(z)) return "—";
+  if (z <= -2) return "-2DE";
+  if (z <= -1) return "-1DE";
+  if (z < 1) return "Normal";
+  if (z < 2) return "+1DE";
+  if (tipo === "imc" && z >= 3) return "+3DE";
+  return "+2DE";
 }
 
 // Correct height measurement (longitud vs estatura)
@@ -234,14 +268,15 @@ export function calcularDiagnosticoPediatrico(
 ): ZScoreResult | null {
   if (edadMeses < 0 || edadMeses > 228) return null;
 
-  // Apply corrected age if premature
+  // Apply corrected age if premature (MINSAL: extremos hasta 24 meses,
+  // moderados y tardíos hasta 12 meses)
   let edadEfectiva = edadMeses;
   if (prematuro && semanasGestacion < 37) {
-    edadEfectiva = calcularEdadCorregida(
-      new Date(Date.now() - edadMeses * 30.4375 * 24 * 60 * 60 * 1000)
-        .toISOString(),
-      semanasGestacion,
-    );
+    const limiteCorreccion = semanasGestacion < 32 ? 24 : 12;
+    if (edadMeses <= limiteCorreccion) {
+      const mesesCorreccion = Math.floor((40 - semanasGestacion) / 4.345);
+      edadEfectiva = Math.max(0, edadMeses - mesesCorreccion);
+    }
   }
 
   // Correct height measurement
@@ -251,17 +286,26 @@ export function calcularDiagnosticoPediatrico(
   let indicadorUsado: string;
 
   if (edadEfectiva < 60) {
-    // < 5 years: use Peso/Talla (P/L if < 2 years, P/E if >= 2 years)
-    if (edadEfectiva < 24) {
-      const lms = buscarLMS("pesoLongitud", sexo, tallaCorregida);
-      if (!lms) return null;
-      zScore = calcularZScore(peso, lms.L, lms.M, lms.S);
-      indicadorUsado = "Peso/Longitud";
+    // MINSAL: menores de 1 año usan Peso/Edad, salvo que Peso/Talla sea >= +1 DE.
+    const indicadorTalla: Indicador = edadEfectiva < 24 ? "pesoLongitud" : "pesoEstatura";
+    const lmsTalla = buscarLMS(indicadorTalla, sexo, tallaCorregida);
+    const zTalla = lmsTalla ? calcularZScore(peso, lmsTalla.L, lmsTalla.M, lmsTalla.S) : null;
+
+    if (edadEfectiva < 12) {
+      const lmsEdad = buscarLMS("pesoEdad", sexo, edadEfectiva);
+      if (!lmsEdad) return null;
+      const zEdad = calcularZScore(peso, lmsEdad.L, lmsEdad.M, lmsEdad.S);
+      if (zTalla !== null && zTalla >= 1) {
+        zScore = zTalla;
+        indicadorUsado = indicadorTalla === "pesoLongitud" ? "Peso/Longitud" : "Peso/Estatura";
+      } else {
+        zScore = zEdad;
+        indicadorUsado = "Peso/Edad";
+      }
     } else {
-      const lms = buscarLMS("pesoEstatura", sexo, tallaCorregida);
-      if (!lms) return null;
-      zScore = calcularZScore(peso, lms.L, lms.M, lms.S);
-      indicadorUsado = "Peso/Estatura";
+      if (zTalla === null) return null;
+      zScore = zTalla;
+      indicadorUsado = indicadorTalla === "pesoLongitud" ? "Peso/Longitud" : "Peso/Estatura";
     }
   } else {
     // >= 5 years: use IMC/Edad
@@ -272,7 +316,7 @@ export function calcularDiagnosticoPediatrico(
     indicadorUsado = "IMC/Edad";
   }
 
-  const clasificacion = clasificarZScore(zScore, "nutricional");
+  const clasificacion = clasificarZScore(zScore, edadEfectiva >= 60 ? "imc" : "nutricional");
 
   return {
     zScore: Math.round(zScore * 100) / 100,
@@ -301,6 +345,90 @@ export function calcularZScoreTallaEdad(
     zScore: Math.round(zScore * 100) / 100,
     clasificacion,
   };
+}
+
+// ── Perímetro cefálico (PCe/E), 0 a 3 años ──────────────────────────────────
+// Curvas digitizadas de los vectores oficiales del MINSAL 2018 (sin LMS): se
+// interpola el valor esperado en la edad y se estima el Z por tramos lineales
+// entre las cinco curvas impresas.
+export function curvaPerimetroCefalico(sexo: Sexo): CurvaPercentil[] {
+  return sexo === "femenino" ? pcCefalicoNinas_0_36 : pcCefalicoNinos_0_36;
+}
+
+function interpolarCurva(curva: CurvaPercentil[], mes: number): Omit<CurvaPercentil, "key"> | null {
+  if (curva.length === 0 || mes < curva[0].key || mes > curva[curva.length - 1].key) return null;
+  const i0 = Math.floor(mes);
+  const i1 = Math.min(i0 + 1, curva.length - 1);
+  const a = curva[Math.min(i0, curva.length - 1)];
+  const b = curva[i1];
+  const t = a === b ? 0 : mes - a.key;
+  const mezcla = (x: number, y: number) => Math.round((x + (y - x) * t) * 100) / 100;
+  return {
+    de2neg: mezcla(a.de2neg, b.de2neg),
+    de1neg: mezcla(a.de1neg, b.de1neg),
+    mediana: mezcla(a.mediana, b.mediana),
+    de1pos: mezcla(a.de1pos, b.de1pos),
+    de2pos: mezcla(a.de2pos, b.de2pos),
+  };
+}
+
+/** Estima el Z del perímetro cefálico comparado con la curva oficial impresa. */
+export function zPerimetroCefalico(
+  edadMeses: number,
+  sexo: Sexo,
+  centimetros: number,
+): { zEstimado: number; esperado: number } | null {
+  if (!centimetros || centimetros <= 0) return null;
+  const esperado = interpolarCurva(curvaPerimetroCefalico(sexo), edadMeses);
+  if (!esperado) return null;
+
+  const puntos: [number, number][] = [
+    [-2, esperado.de2neg],
+    [-1, esperado.de1neg],
+    [0, esperado.mediana],
+    [1, esperado.de1pos],
+    [2, esperado.de2pos],
+  ];
+  if (centimetros <= puntos[0][1]) {
+    const dz = puntos[1][1] - puntos[0][1];
+    return {
+      zEstimado: Math.round((-2 + (centimetros - puntos[0][1]) / (dz || 1)) * 100) / 100,
+      esperado: esperado.mediana,
+    };
+  }
+  if (centimetros >= puntos[4][1]) {
+    const dz = puntos[4][1] - puntos[3][1];
+    return {
+      zEstimado: Math.round((2 + (centimetros - puntos[4][1]) / (dz || 1)) * 100) / 100,
+      esperado: esperado.mediana,
+    };
+  }
+  for (let i = 0; i < puntos.length - 1; i++) {
+    const [zA, vA] = puntos[i];
+    const [zB, vB] = puntos[i + 1];
+    if (centimetros >= vA && centimetros <= vB) {
+      const t = vB === vA ? 0 : (centimetros - vA) / (vB - vA);
+      return {
+        zEstimado: Math.round((zA + t * (zB - zA)) * 100) / 100,
+        esperado: esperado.mediana,
+      };
+    }
+  }
+  return null;
+}
+
+/** MINSAL 2018 (pág. 13): ≤ -2DE Microcefalia · > -1,9 y <+1,9 Normal · ≥ +2DE Macrocefalia. */
+export function clasificarPerimetroCefalico(
+  edadMeses: number,
+  sexo: Sexo,
+  centimetros: number,
+): { zEstimado: number; clasificacion: string; registro: string } | null {
+  const r = zPerimetroCefalico(edadMeses, sexo, centimetros);
+  if (!r) return null;
+  const z = r.zEstimado;
+  if (z <= -2) return { zEstimado: z, clasificacion: "Microcefalia", registro: "-2DE" };
+  if (z >= 2) return { zEstimado: z, clasificacion: "Macrocefalia", registro: "+2DE" };
+  return { zEstimado: z, clasificacion: "Normal", registro: "Normal" };
 }
 
 // Clasificar perímetro de cintura por percentiles (≥5 años)
@@ -379,5 +507,50 @@ export function calcularRangoPesoIdealPediatrico(
     imcMin: Math.round(imcMin * 100) / 100,
     imcMax: Math.round(imcMax * 100) / 100,
     imcPromedio: Math.round(imcPromedio * 100) / 100,
+  };
+}
+
+/** Rango pediátrico basado en el indicador oficial aplicable y ±2 DE. */
+export function calcularRangoPesoReferenciaPediatrico(
+  edadMeses: number,
+  sexo: Sexo,
+  tallaCm: number,
+  tipoMedicion: "longitud" | "estatura" = "estatura",
+): {
+  min: number;
+  max: number;
+  promedio: number;
+  indicador: string;
+  zMin: number;
+  zMax: number;
+} | null {
+  if (edadMeses < 0 || edadMeses > 228 || !tallaCm || tallaCm <= 0) return null;
+
+  const tallaCorregida = corregirTalla(tallaCm, tipoMedicion, edadMeses);
+  const indicador: Indicador = edadMeses < 24 ? "pesoLongitud" : edadMeses < 61 ? "pesoEstatura" : "imcEdad";
+  const lms = buscarLMS(indicador, sexo, indicador === "imcEdad" ? edadMeses : tallaCorregida);
+  if (!lms) return null;
+
+  if (indicador === "imcEdad") {
+    const imcMin = invertirZScore(-2, lms.L, lms.M, lms.S);
+    const imcMax = invertirZScore(2, lms.L, lms.M, lms.S);
+    const tallaM = tallaCorregida / 100;
+    return {
+      min: Math.round(imcMin * tallaM * tallaM * 100) / 100,
+      max: Math.round(imcMax * tallaM * tallaM * 100) / 100,
+      promedio: Math.round(lms.M * tallaM * tallaM * 100) / 100,
+      indicador: "IMC/Edad",
+      zMin: -2,
+      zMax: 2,
+    };
+  }
+
+  return {
+    min: Math.round(invertirZScore(-2, lms.L, lms.M, lms.S) * 100) / 100,
+    max: Math.round(invertirZScore(2, lms.L, lms.M, lms.S) * 100) / 100,
+    promedio: Math.round(lms.M * 100) / 100,
+    indicador: indicador === "pesoLongitud" ? "Peso/Longitud" : "Peso/Estatura",
+    zMin: -2,
+    zMax: 2,
   };
 }

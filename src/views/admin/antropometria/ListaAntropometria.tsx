@@ -23,6 +23,7 @@ import {
   MdPictureAsPdf,
 } from "react-icons/md";
 import ProgresoAntropometria from "components/charts/ProgresoAntropometria";
+import CurvasCrecimientoPediatricas from "components/charts/CurvasCrecimientoPediatricas";
 import { generarPDFProgresoAntropometrico } from "utils/generarPDFProgresoAntropometrico";
 
 interface RegistroAntropometrico {
@@ -32,10 +33,18 @@ interface RegistroAntropometrico {
   peso: number | string;
   talla: number | string;
   edad: number | string;
+  fechaNacimiento?: string;
   sexo: string;
   imc: number;
   clasificacionIMC: string;
   clasificacionZScore?: string;
+  registroDETexto?: string;
+  zScorePrincipal?: number;
+  zScoreTallaEdad?: number;
+  clasificacionTalla?: string;
+  indicadorUsado?: string;
+  edadMeses?: number;
+  fuenteReferencia?: string;
   relacionCC: number;
   clasificacionCC: string;
   rangoPesoIdealMin: number;
@@ -260,6 +269,16 @@ const ListaAntropometria = () => {
                   fecha: r.fecha,
                   peso: r.peso,
                   talla: r.talla,
+                  edad: r.edad,
+                  edadMeses: r.edadMeses,
+                  imc: r.imc,
+                  indicadorUsado: r.indicadorUsado,
+                  zScorePrincipal: r.zScorePrincipal,
+                  clasificacionZScore: r.clasificacionZScore,
+                  registroDETexto: r.registroDETexto,
+                  zScoreTallaEdad: r.zScoreTallaEdad,
+                  clasificacionTalla: r.clasificacionTalla,
+                  fuenteReferencia: r.fuenteReferencia,
                   cintura: r.cintura,
                   tricipital: r.tricipital,
                   bicipital: r.bicipital,
@@ -270,6 +289,20 @@ const ListaAntropometria = () => {
                   plieguesCalculados: r.plieguesCalculados,
                 }))}
               />
+              {registros[0]?.esPediatrico && (
+                <CurvasCrecimientoPediatricas
+                  registros={registros.map((r) => ({
+                    fecha: r.fecha,
+                    peso: r.peso,
+                    talla: r.talla,
+                    edad: r.edad,
+                    fechaNacimiento: r.fechaNacimiento,
+                    circunferenciaCefalica: r.circunferenciaCefalica,
+                  }))}
+                  sexo={registros[0]?.sexo === "femenino" ? "femenino" : "masculino"}
+                  fechaNacimiento={registros[0]?.fechaNacimiento}
+                />
+              )}
             </div>
           )}
         <div className="grid grid-cols-1 gap-8" ref={evaluacionesRef}>
@@ -358,7 +391,7 @@ const ListaAntropometria = () => {
                           <div className="flex items-center gap-2">
                             <MdCalculate className="h-4 w-4 text-brand-500" />
                             <span className="text-sm font-semibold text-brand-700 dark:text-brand-300">
-                               Rango Peso Ideal
+                                Rango de peso de referencia
                             </span>
                           </div>
                           <span className="text-sm font-bold text-brand-700 dark:text-brand-300">
@@ -378,7 +411,7 @@ const ListaAntropometria = () => {
                         </p>
                         <p className="mt-1 text-[10px] text-gray-400">
                           {registro.esPediatrico
-                            ? "Basado en referencias pediátricas OMS."
+                            ? "MINSAL Chile 2018 · OMS 2006/2007 · indicador aplicable · rango Z -2 a +2."
                             : registro.esAdultoMayorFlag || Number(registro.edad) >= 60
                             ? "Rango por IMC 22–27 para adulto mayor."
                             : "Rango por IMC 18,5–24,9."}
@@ -421,25 +454,34 @@ const ListaAntropometria = () => {
                       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                         <div className="mb-2 flex items-center justify-between">
                           <span className="text-sm text-gray-600 dark:text-gray-400">
-                            {registro.esPediatrico ? "IMC/Edad (Z-score)" : "IMC"}
+                             {registro.esPediatrico ? "IMC calculado" : "IMC"}
                           </span>
                           <span className="text-xl font-bold text-navy-700 dark:text-white">
-                            {registro.imc}
+                             {registro.imc} {registro.esPediatrico && "kg/m²"}
                           </span>
                         </div>
                         {registro.esPediatrico ? (
-                          <div
-                            className={`flex items-center gap-2 text-xs font-bold ${colorClasificacionPediatrica(registro.clasificacionZScore)}`}
-                          >
-                            {(registro.clasificacionZScore || "")
-                              .toLowerCase()
-                              .includes("obesidad") ? (
-                              <MdTrendingUp className="h-3 w-3" />
-                            ) : (
-                              <MdTrendingDown className="h-3 w-3" />
+                          <div className="space-y-1 text-xs">
+                            <div className="font-bold text-orange-600 dark:text-orange-400">
+                              Puntaje Z ({registro.indicadorUsado || "indicador pediátrico"}): {registro.zScorePrincipal ?? "--"}
+                            </div>
+                            <div className={`flex items-center gap-2 font-bold ${colorClasificacionPediatrica(registro.clasificacionZScore)}`}>
+                              {(registro.clasificacionZScore || "").toLowerCase().includes("obesidad") ? <MdTrendingUp className="h-3 w-3" /> : <MdTrendingDown className="h-3 w-3" />}
+                              {registro.clasificacionZScore || "Sin clasificación"}
+                              {registro.registroDETexto && (
+                                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-navy-600 dark:text-gray-200">
+                                  {registro.registroDETexto}
+                                </span>
+                              )}
+                            </div>
+                            {registro.zScoreTallaEdad !== undefined && (
+                              <div className="text-gray-600 dark:text-gray-300">
+                                Talla/edad Z: {registro.zScoreTallaEdad} · {registro.clasificacionTalla || "Sin clasificación"}
+                              </div>
                             )}
-                            {registro.clasificacionZScore ||
-                              clasificarIMC(Number(registro.imc) || 0, registro.edad).clasificacion}
+                            <div className="text-[10px] font-normal text-gray-500">
+                              Edad: {registro.edadMeses !== undefined ? `${Math.floor(registro.edadMeses / 12)} años y ${registro.edadMeses % 12} meses` : `${registro.edad} años`} · MINSAL Chile 2018 / OMS
+                            </div>
                           </div>
                         ) : (
                         <div
