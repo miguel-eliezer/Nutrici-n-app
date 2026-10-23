@@ -53,8 +53,7 @@ export async function generarPDFProgresoAntropometrico(
   graficoElemento?: HTMLElement | null,
   evaluacionesElemento?: HTMLElement | null,
 ) {
-  const historias = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
-  const paciente = Array.isArray(historias)
+  const historias = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");  const paciente = Array.isArray(historias)
     ? historias.find((p: any) => String(p.id) === String(pacienteId))
     : undefined;
 
@@ -82,9 +81,31 @@ export async function generarPDFProgresoAntropometrico(
 
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
-  const margin = 20;
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 14;
   const contentW = pageW - 2 * margin;
+  // Alto útil por página (letter: 279 mm) dejando márgenes.
+  const maxImgH = pageH - 28;
   let y = 15;
+
+  // Captura robusta: html2canvas recorta el elemento si la página está
+  // desplazada al momento de capturar; se hace scroll a 0,0 y se restaura.
+  const capturar = async (el: HTMLElement, opts: any = {}) => {
+    const prevX = window.scrollX;
+    const prevY = window.scrollY;
+    window.scrollTo(0, 0);
+    try {
+      return await html2canvas(el, {
+        scale: 3,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        ...opts,
+      });
+    } finally {
+      window.scrollTo(prevX, prevY);
+    }
+  };
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
@@ -216,20 +237,20 @@ export async function generarPDFProgresoAntropometrico(
     doc.text("Gráficas de evolución", margin, y);
     y += 4;
 
-    for (const chartsEl of chartsEls) {
+  for (const chartsEl of chartsEls) {
       try {
-        const canvas = await html2canvas(chartsEl, {
-          scale: 1.5,
-          useCORS: true,
-          backgroundColor: "#ffffff",
-          logging: false,
-        });
+        const canvas = await capturar(chartsEl);
 
-        const imgData = canvas.toDataURL("image/jpeg", 0.8);
-        const imgW = contentW;
-        const imgH = (canvas.height * imgW) / canvas.width;
+        let imgW = contentW;
+        let imgH = (canvas.height * imgW) / canvas.width;
+        // Escalar imágenes demasiado altas para que no se salgan de la página.
+        if (imgH > maxImgH) {
+          imgW = (imgW * maxImgH) / imgH;
+          imgH = maxImgH;
+        }
 
-        if (y + imgH > 260 && y > 20) {
+        const imgData = canvas.toDataURL("image/jpeg", 0.92);
+        if (y + imgH > pageH - margin && y > 20) {
           doc.addPage();
           y = 15;
         }
@@ -242,42 +263,90 @@ export async function generarPDFProgresoAntropometrico(
     }
   }
 
-  // Evaluaciones antropométricas (cada una en su propia página a partir de la 2)
+  // Evaluaciones antropométricas: cada una en su propia página, capturada en
+  // dos partes (tarjetas y curvas) para que el contenido salga al doble de
+  // tamaño que si se escalara la tarjeta completa.
   if (evaluacionesElemento) {
     const cards = evaluacionesElemento.querySelectorAll('[data-eval-card="true"]');
+    const ocultarInteractivos = (cloneCard: any) => {
+      cloneCard.querySelectorAll("button").forEach((btn: any) => {
+        btn.style.display = "none";
+      });
+      cloneCard.querySelectorAll('[class*="rounded-full"]').forEach((el: any) => {
+        const t = (el.textContent || "").toLowerCase();
+        if (t.includes("pediátrico")) el.style.display = "none";
+      });
+    };
+
     for (let i = 0; i < cards.length; i++) {
       doc.addPage();
       y = 15;
       const card = cards[i] as HTMLElement;
+      const curvaEl = card.querySelector('[data-pdf-charts="true"]') as HTMLElement | null;
 
+      // Parte 1: tarjeta sin sus curvas.
       try {
-        const canvas = await html2canvas(card, {
-          scale: 1.5,
-          useCORS: true,
-          backgroundColor: "#ffffff",
-          logging: false,
-          onclone: (clonedDoc) => {
+        const canvas = await capturar(card, {
+          onclone: (clonedDoc: Document) => {
             const allCloneCards = clonedDoc.querySelectorAll('[data-eval-card="true"]');
             allCloneCards.forEach((cloneCard: any) => {
-              cloneCard.querySelectorAll("button").forEach((btn: any) => {
-                btn.style.display = "none";
-              });
-              cloneCard.querySelectorAll('[class*="rounded-full"]').forEach((el: any) => {
-                const t = (el.textContent || "").toLowerCase();
-                if (t.includes("pediátrico")) el.style.display = "none";
-              });
+              ocultarInteractivos(cloneCard);
+              cloneCard
+                .querySelectorAll('[data-pdf-charts="true"]')
+                .forEach((el: any) => {
+                  el.style.display = "none";
+                });
             });
           },
         });
 
-        const imgData = canvas.toDataURL("image/jpeg", 0.8);
-        const imgW = contentW;
-        const imgH = (canvas.height * imgW) / canvas.width;
+        const imgData = canvas.toDataURL("image/jpeg", 0.92);
+        let imgW = contentW;
+        let imgH = (canvas.height * imgW) / canvas.width;
+        if (imgH > maxImgH) {
+          imgW = (imgW * maxImgH) / imgH;
+          imgH = maxImgH;
+        }
 
         doc.addImage(imgData, "JPEG", margin, y, imgW, imgH);
-        y += imgH + 6;
+        y += imgH + 4;
       } catch (err) {
         console.error("Error al capturar evaluación:", err);
+      }
+
+      // Parte 2: curvas en la MISMA página, debajo de la tarjeta de la
+      // evaluación (sin subtítulo en el PDF). Se escalan para caber en el
+      // espacio restante; no hace falta que sean enormes.
+      if (curvaEl) {
+        try {
+          const gridEl = curvaEl.querySelector(".grid") as HTMLElement | null;
+          const fichas = gridEl ? (Array.from(gridEl.children) as HTMLElement[]) : [];
+          const canvases: HTMLCanvasElement[] = [];
+          for (const ficha of fichas) canvases.push(await capturar(ficha));
+
+          if (canvases.length > 0) {
+            const altoNatural = (c: HTMLCanvasElement) => (c.height * contentW) / c.width;
+            const alturas = canvases.map(altoNatural);
+            const separacion = (canvases.length - 1) * 3;
+            const sumaAlturas = alturas.reduce((a, b) => a + b, 0);
+            const disponible = Math.max(40, pageH - margin - y - 6);
+            const escala = Math.max(
+              0.15,
+              Math.min(1, (disponible - separacion) / sumaAlturas),
+            );
+
+            for (let i = 0; i < canvases.length; i++) {
+              const imgData = canvases[i].toDataURL("image/jpeg", 0.92);
+              const w = contentW * escala;
+              const h = alturas[i] * escala;
+              const x = margin + (contentW - w) / 2;
+              doc.addImage(imgData, "JPEG", x, y, w, h);
+              y += h + 3 * escala;
+            }
+          }
+        } catch (err) {
+          console.error("Error al capturar curvas:", err);
+        }
       }
     }
   }

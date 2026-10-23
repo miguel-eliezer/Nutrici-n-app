@@ -254,6 +254,10 @@ const HistoriaNutricional = () => {
     masaMagra: number;
     esPediatrico?: boolean;
     plieguesCalculados?: boolean;
+    sexo?: string;
+    edad?: number | string;
+    edadMeses?: number;
+    imc?: number;
   }>>([]);
 
   useEffect(() => {
@@ -329,6 +333,10 @@ const HistoriaNutricional = () => {
               masaMagra: r.masaMagra,
               esPediatrico: r.esPediatrico,
               plieguesCalculados: r.plieguesCalculados,
+              sexo: r.sexo,
+              edad: r.edad,
+              edadMeses: r.edadMeses,
+              imc: r.imc,
             }));
           setRegistrosAntropometria(delPaciente);
         }
@@ -781,6 +789,7 @@ const HistoriaNutricional = () => {
             <ProgresoAntropometria
               registros={registrosAntropometria}
               esPediatrico={registrosAntropometria[0]?.esPediatrico || false}
+              sexo={registrosAntropometria[0]?.sexo === "femenino" ? "femenino" : "masculino"}
             />
           )}
         </div>

@@ -264,6 +264,7 @@ const ListaAntropometria = () => {
             <div ref={progresoRef}>
               <ProgresoAntropometria
                 esPediatrico={registros[0]?.esPediatrico || false}
+                sexo={registros[0]?.sexo === "femenino" ? "femenino" : "masculino"}
                 registros={registros.map((r) => ({
                   id: r.id,
                   fecha: r.fecha,
@@ -289,20 +290,6 @@ const ListaAntropometria = () => {
                   plieguesCalculados: r.plieguesCalculados,
                 }))}
               />
-              {registros[0]?.esPediatrico && (
-                <CurvasCrecimientoPediatricas
-                  registros={registros.map((r) => ({
-                    fecha: r.fecha,
-                    peso: r.peso,
-                    talla: r.talla,
-                    edad: r.edad,
-                    fechaNacimiento: r.fechaNacimiento,
-                    circunferenciaCefalica: r.circunferenciaCefalica,
-                  }))}
-                  sexo={registros[0]?.sexo === "femenino" ? "femenino" : "masculino"}
-                  fechaNacimiento={registros[0]?.fechaNacimiento}
-                />
-              )}
             </div>
           )}
         <div className="grid grid-cols-1 gap-8" ref={evaluacionesRef}>
@@ -670,12 +657,31 @@ const ListaAntropometria = () => {
                             </div>
                           )}
                         </div>
-                      </div>
+                       </div>
+                     </div>
                     </div>
+                    {registro.esPediatrico && (
+                      <div className="px-6 pb-6">
+                        <CurvasCrecimientoPediatricas
+                          registros={[
+                            {
+                              fecha: registro.fecha,
+                              peso: registro.peso,
+                              talla: registro.talla,
+                              edad: registro.edad,
+                              fechaNacimiento: registro.fechaNacimiento,
+                              circunferenciaCefalica: registro.circunferenciaCefalica,
+                              tipoMedicion: (registro as any).tipoMedicion,
+                            },
+                          ]}
+                          sexo={registro.sexo === "femenino" ? "femenino" : "masculino"}
+                          fechaNacimiento={registro.fechaNacimiento}
+                        />
+                      </div>
+                    )}
                   </div>
-                </div>
 
-                {registro.resumenConsulta && (
+                  {registro.resumenConsulta && (
                   <div className="rounded-xl bg-blue-50 p-4 dark:bg-blue-900/10">
                     <p className="text-sm text-navy-700 dark:text-white">
                       <span className="font-bold">Diagnóstico nutricional integrado:</span> {registro.resumenConsulta}

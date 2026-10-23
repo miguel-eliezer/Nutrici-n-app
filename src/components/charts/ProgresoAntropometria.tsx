@@ -1,5 +1,7 @@
 import React from "react";
 import ReactApexChart from "react-apexcharts";
+import { buscarLMS, calcularZScore } from "utils/zScoreCalculator";
+import type { Sexo } from "utils/zScoreCalculator";
 
 interface RegistroResumen {
   id: string;
@@ -22,6 +24,7 @@ interface RegistroResumen {
 interface ProgresoAntropometriaProps {
   registros: RegistroResumen[];
   esPediatrico?: boolean;
+  sexo?: Sexo;
 }
 
 const formatearFechaCorta = (iso: string): string => {
@@ -39,6 +42,7 @@ const formatearFechaCorta = (iso: string): string => {
 const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
   registros,
   esPediatrico = false,
+  sexo,
 }) => {
   if (registros.length < 1) return null;
 
@@ -154,6 +158,136 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
     },
   };
 
+  const datosPesoEvo = [
+    {
+      name: "Peso (kg)",
+      data: registrosOrdenados.map((r) => parseFloat(String(r.peso)) || 0),
+    },
+  ];
+
+  const opcionesPesoEvo = {
+    ...opcionesBase,
+    colors: ["#702fd8"],
+    yaxis: {
+      ...opcionesBase.yaxis,
+      title: {
+        text: "PESO (KG)",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+    },
+    xaxis: {
+      ...opcionesBase.xaxis,
+      title: {
+        text: "FECHAS DE CONTROL",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+    },
+  };
+
+  const datosPlieguesEvo = [
+    {
+      name: "Suma de pliegues (mm)",
+      data: registrosOrdenados.map((r) => Number(sumatoria(r).toFixed(1))),
+    },
+  ];
+
+  const opcionesPlieguesEvo = {
+    ...opcionesBase,
+    colors: ["#f58220"],
+    yaxis: {
+      ...opcionesBase.yaxis,
+      title: {
+        text: "SUMA DE PLIEGUES (MM)",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+    },
+    xaxis: {
+      ...opcionesBase.xaxis,
+      title: {
+        text: "FECHAS DE CONTROL",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+    },
+  };
+
+  const datosTallaEvo = [
+    {
+      name: "Talla (cm)",
+      data: registrosOrdenados.map((r) => parseFloat(String(r.talla)) || 0),
+    },
+  ];
+
+  const opcionesTallaEvo = {
+    ...opcionesBase,
+    colors: ["#0f766e"],
+    yaxis: {
+      ...opcionesBase.yaxis,
+      title: {
+        text: "TALLA (CM)",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+    },
+    xaxis: {
+      ...opcionesBase.xaxis,
+      title: {
+        text: "FECHAS DE CONTROL",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+    },
+  };
+
+  // Suma de pliegues es un método de adultos; en pediátricos sólo aparece si
+  // se registró la antropometría completa (composición corporal/pliegues).
+  const mostrarPlieguesEvo = !esPediatrico || tieneComposicion;
+  // IMC/edad se evalúa desde 5 años (MINSAL); en pediátricos se grafica el
+  // Puntaje Z (IMC/Edad), no el IMC crudo. Registros antiguos pueden no traer
+  // edadMeses: se respalda con la edad en años registrada en el formulario.
+  const edadMesesDe = (r: RegistroResumen): number =>
+    Number(r.edadMeses) || Math.max(0, Math.round(Number(r.edad || 0) * 12));
+  const edadMaxMeses = Math.max(0, ...registrosOrdenados.map(edadMesesDe));
+  const esZIMC = esPediatrico && !!sexo && edadMaxMeses >= 61;
+  const mostrarIMCEvo = !esPediatrico || esZIMC;
+
+  const datosIMCEvo = [
+    {
+      name: esZIMC ? "Puntaje Z (IMC/Edad)" : "IMC (kg/m²)",
+      data: registrosOrdenados.map((r) => {
+        const peso = parseFloat(String(r.peso)) || 0;
+        const tallaCm = parseFloat(String(r.talla)) || 0;
+        if (peso <= 0 || tallaCm <= 0) return null;
+        const imc = peso / Math.pow(tallaCm / 100, 2);
+        if (!esZIMC) return Number(imc.toFixed(2));
+        const edadMeses = edadMesesDe(r);
+        if (edadMeses < 61) return null;
+        const lms = buscarLMS("imcEdad", sexo as Sexo, edadMeses);
+        if (!lms) return null;
+        const z = calcularZScore(imc, lms.L, lms.M, lms.S);
+        return Number(z.toFixed(2));
+      }),
+    },
+  ];
+
+  const opcionesIMCEvo = {
+    ...opcionesBase,
+    colors: ["#ec1e96"],
+    yaxis: {
+      ...opcionesBase.yaxis,
+      title: {
+        text: esZIMC ? "PUNTAJE Z (IMC/EDAD)" : "IMC (KG/M²)",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+      min: esZIMC ? -4 : undefined,
+      max: esZIMC ? 4 : undefined,
+    },
+    xaxis: {
+      ...opcionesBase.xaxis,
+      title: {
+        text: "FECHAS DE CONTROL",
+        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
+      },
+    },
+  };
+
   // Los pediátricos con composición corporal se muestran como los adultos.
   if (esPediatrico && !tieneComposicion) {
     const opcionesPeso = {
@@ -207,37 +341,6 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
         data: registrosOrdenados.map((r) => parseFloat(String(r.talla)) || 0),
       },
   ];
-
-  const datosIMC = [
-    {
-      name: "IMC (kg/m²)",
-      data: registrosOrdenados.map((r) => {
-        if (Number(r.imc) > 0) return Number(r.imc);
-        const peso = Number(r.peso);
-        const talla = Number(r.talla) / 100;
-        return peso > 0 && talla > 0 ? Math.round((peso / (talla * talla)) * 100) / 100 : 0;
-      }),
-    },
-  ];
-
-  const opcionesIMC = {
-    ...opcionesBase,
-    colors: ["#7c3aed"],
-    yaxis: {
-      ...opcionesBase.yaxis,
-      title: {
-        text: "IMC (kg/m²)",
-        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
-      },
-    },
-    xaxis: {
-      ...opcionesBase.xaxis,
-      title: {
-        text: "FECHAS DE CONTROL",
-        style: { fontSize: "10px", fontWeight: 700, color: "#a3aed0" },
-      },
-    },
-  };
 
     return (
       <div className="rounded-2xl border border-gray-100 bg-white shadow-xl dark:border-gray-700 dark:bg-navy-800">
@@ -309,14 +412,16 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
               <ReactApexChart type="line" height={350} options={opcionesTalla} series={datosTalla} />
             </div>
           </div>
-          <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
-            <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
-              Evolución de IMC (kg/m²)
-            </h4>
-            <div className="h-[350px]">
-              <ReactApexChart type="line" height={350} options={opcionesIMC} series={datosIMC} />
+          {mostrarIMCEvo && (
+            <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+              <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+                {esZIMC ? "Evolución del Puntaje Z (IMC/Edad)" : "Evolución de IMC (kg/m²)"}
+              </h4>
+              <div className="h-[350px]">
+                <ReactApexChart type="line" height={350} options={opcionesIMCEvo} series={datosIMCEvo} />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {tieneComposicion && (
@@ -405,6 +510,42 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
             <ReactApexChart type="line" height={350} options={opcionesMagra} series={datosMagra} />
           </div>
         </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+          <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+            Evolución del peso (kg)
+          </h4>
+          <div className="h-[350px]">
+            <ReactApexChart type="line" height={350} options={opcionesPesoEvo} series={datosPesoEvo} />
+          </div>
+        </div>
+        {mostrarPlieguesEvo && (
+          <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+            <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+              Evolución de suma de pliegues (mm)
+            </h4>
+            <div className="h-[350px]">
+              <ReactApexChart type="line" height={350} options={opcionesPlieguesEvo} series={datosPlieguesEvo} />
+            </div>
+          </div>
+        )}
+        <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+          <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+            Evolución de talla (cm)
+          </h4>
+          <div className="h-[350px]">
+            <ReactApexChart type="line" height={350} options={opcionesTallaEvo} series={datosTallaEvo} />
+          </div>
+        </div>
+        {mostrarIMCEvo && (
+          <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
+            <h4 className="mb-2 text-center text-sm font-bold text-navy-700 dark:text-white">
+              {esZIMC ? "Evolución del Puntaje Z (IMC/Edad)" : "Evolución de IMC (kg/m²)"}
+            </h4>
+            <div className="h-[350px]">
+              <ReactApexChart type="line" height={350} options={opcionesIMCEvo} series={datosIMCEvo} />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

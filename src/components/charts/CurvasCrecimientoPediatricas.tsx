@@ -192,7 +192,8 @@ function Curva({
     ? {
         min: Math.floor(claveMin / 12),
         max: Math.ceil(claveMax / 12),
-        tickAmount: Math.max(2, Math.ceil(claveMax / 12) - Math.floor(claveMin / 12)),
+        // Años + 1: así las marcas caen en años exactos (5, 6, 7… como el documento).
+        tickAmount: Math.max(2, Math.ceil(claveMax / 12) - Math.floor(claveMin / 12) + 1),
       }
     : esEdad
       ? (() => {
@@ -325,12 +326,12 @@ function Curva({
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span
-          className="rounded-full px-3 py-1 text-[11px] font-bold text-white"
+          className="inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold leading-normal text-white"
           style={{ backgroundColor: acento.color }}
         >
           {PASTILLA_INDICADOR[indicador]}
         </span>
-        <span className="rounded-full bg-gray-200 px-3 py-1 text-[11px] font-bold text-gray-700 dark:bg-navy-600 dark:text-gray-200">
+        <span className="inline-flex items-center rounded-full bg-gray-200 px-3 py-1 text-[11px] font-bold leading-normal text-gray-700 dark:bg-navy-600 dark:text-gray-200">
           {rangoEtarioTexto(indicador, edadMeses)}
         </span>
       </div>
@@ -346,7 +347,7 @@ function Curva({
                 : "Peso por estatura"}{" "}
         · {sexo === "femenino" ? "Niñas" : "Niños"} · Mediana y desviación estándar
       </p>
-      <ReactApexChart options={options} series={series} type="line" height={290} />
+      <ReactApexChart options={options} series={series} type="line" height={210} />
     </div>
   );
 }
@@ -470,24 +471,25 @@ function CurvaPC({
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span
-          className="rounded-full px-3 py-1 text-[11px] font-bold text-white"
+          className="inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold leading-normal text-white"
           style={{ backgroundColor: acento.color }}
         >
           Perímetro cefálico por edad (PCe/E)
         </span>
-        <span className="rounded-full bg-gray-200 px-3 py-1 text-[11px] font-bold text-gray-700 dark:bg-navy-600 dark:text-gray-200">
+        <span className="inline-flex items-center rounded-full bg-gray-200 px-3 py-1 text-[11px] font-bold leading-normal text-gray-700 dark:bg-navy-600 dark:text-gray-200">
           0 a 3 años
         </span>
       </div>
       <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">
         Perímetro cefálico por edad · {sexo === "femenino" ? "Niñas" : "Niños"} · Mediana y desviación estándar
       </p>
-      <ReactApexChart options={options} series={series} type="line" height={290} />
+      <ReactApexChart options={options} series={series} type="line" height={210} />
     </div>
   );
 }
 
 const CurvasCrecimientoPediatricas: React.FC<Props> = ({ registros, sexo, fechaNacimiento }) => {
+  // Una sesión por bloque: se dibuja el registro más reciente que se reciba.
   const actual = useMemo(
     () => [...registros].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())[0],
     [registros],
@@ -495,7 +497,6 @@ const CurvasCrecimientoPediatricas: React.FC<Props> = ({ registros, sexo, fechaN
   if (!actual) return null;
 
   const edadMeses = edadDeRegistro(actual, fechaNacimiento);
-  const acento = sexo === "femenino" ? ACENTO_SEXO.femenino : ACENTO_SEXO.masculino;
   const indicadorPeso: Indicador =
     edadMeses < 24 ? "pesoLongitud" : edadMeses < 61 ? "pesoEstatura" : "imcEdad";
   const indicadores: Indicador[] = [];
@@ -504,31 +505,8 @@ const CurvasCrecimientoPediatricas: React.FC<Props> = ({ registros, sexo, fechaN
   indicadores.push(indicadorPeso, "tallaEdad");
 
   return (
-    <div
-      className="mt-6 rounded-2xl border bg-white shadow-xl dark:border-gray-700 dark:bg-navy-800"
-      style={{ borderColor: `${acento.color}44` }}
-      data-pdf-charts="true"
-    >
-      <div
-        className="rounded-t-2xl p-5 text-white"
-        style={{ background: `linear-gradient(90deg, ${acento.color} 0%, ${acento.color}dd 100%)` }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-bold uppercase tracking-wide">Curvas de crecimiento oficiales</h3>
-          <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold">
-            {sexo === "femenino" ? "NIÑAS" : "NIÑOS"}
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-white/90">
-          MINSAL Chile 2018 · OMS 2006/2007 · {Math.floor(edadMeses / 12)} años y {edadMeses % 12} meses ·
-          punto morado: paciente
-        </p>
-      </div>
-      <div className="border-b border-gray-100 bg-gray-50 px-5 py-3 text-xs text-gray-500 dark:border-gray-700 dark:bg-navy-700 dark:text-gray-300">
-        Mediana y desviación estándar: −2 DE, −1 DE, mediana, +1 DE, +2 DE (y +3 DE en IMC/E). Cada
-        gráfica muestra el tramo oficial de su indicador y rango etario.
-      </div>
-      <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-2">
+    <div className="mt-2" data-pdf-charts="true">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         {indicadores.map((indicador) => (
           <Curva
             key={indicador}
@@ -541,6 +519,16 @@ const CurvasCrecimientoPediatricas: React.FC<Props> = ({ registros, sexo, fechaN
         {edadMeses <= 36 && (
           <CurvaPC sexo={sexo} registro={actual} edadMeses={edadMeses} />
         )}
+      </div>
+      <div className="mt-3 border-t border-gray-100 pt-2 dark:border-gray-600">
+        <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+          Curvas de crecimiento oficiales · MINSAL Chile 2018 · OMS 2006/2007 ·{" "}
+          {Math.floor(edadMeses / 12)} años y {edadMeses % 12} meses · punto morado: paciente
+        </p>
+        <p className="mt-0.5 text-xs text-gray-400">
+          Mediana y desviación estándar: −2 DE, −1 DE, mediana, +1 DE, +2 DE (y +3 DE en IMC/E). Cada
+          gráfica muestra el tramo oficial de su indicador y rango etario.
+        </p>
       </div>
     </div>
   );
