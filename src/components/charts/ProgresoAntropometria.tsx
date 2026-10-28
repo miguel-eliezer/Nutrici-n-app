@@ -2,6 +2,7 @@ import React from "react";
 import ReactApexChart from "react-apexcharts";
 import { buscarLMS, calcularZScore } from "utils/zScoreCalculator";
 import type { Sexo } from "utils/zScoreCalculator";
+import type { ResultadoAreasBrazo } from "utils/areasBrazo";
 
 interface RegistroResumen {
   id: string;
@@ -12,6 +13,7 @@ interface RegistroResumen {
   edadMeses?: number;
   imc?: number;
   cintura?: number | string;
+  circunferenciaBraquial?: number | string;
   tricipital: number | string;
   bicipital: number | string;
   subescapular: number | string;
@@ -19,6 +21,8 @@ interface RegistroResumen {
   grasaCorporal: number;
   masaMagra: number;
   plieguesCalculados?: boolean;
+  /** Áreas del brazo (AB, CMB, AMB, AGB, AMBc) */
+  areasBrazo?: ResultadoAreasBrazo;
 }
 
 interface ProgresoAntropometriaProps {
@@ -64,6 +68,27 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
     const s = parseFloat(String(r.subescapular)) || 0;
     const sp = parseFloat(String(r.suprailiaco)) || 0;
     return t + b + s + sp;
+  };
+
+  // Con una sola evaluación no se sugiere tendencia alguna.
+  const soloUnaEvaluacion = registrosOrdenados.length < 2;
+  const mensajeTendencia = (
+    <p className="border-t border-gray-100 px-4 py-3 text-xs font-semibold text-amber-700 dark:border-gray-700 dark:text-amber-300">
+      Se requieren evaluaciones adicionales para visualizar la tendencia.
+    </p>
+  );
+
+  // Los datos de composición sin medición NO son cero: se muestra "No registrado".
+  const conPliegues = (r: RegistroResumen): boolean =>
+    Boolean(r.plieguesCalculados) || Number(r.grasaCorporal) > 0;
+
+  const celdaArea = (
+    areas: ResultadoAreasBrazo | undefined,
+    key: keyof ResultadoAreasBrazo,
+  ): string => {
+    if (!areas) return "No registrado";
+    const v = areas[key];
+    return typeof v === "number" ? String(v) : "No registrado";
   };
 
   const opcionesBase: any = {
@@ -345,13 +370,13 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
     return (
       <div className="rounded-2xl border border-gray-100 bg-white shadow-xl dark:border-gray-700 dark:bg-navy-800">
         <div className="rounded-t-2xl bg-gradient-to-r from-brand-500 to-brand-600 p-6 text-white">
-          <h3 className="text-lg font-bold uppercase tracking-wide">
-            Progreso de Antropometría
-          </h3>
+        <h3 className="text-lg font-bold uppercase tracking-wide">
+          Evolución antropométrica
+        </h3>
         </div>
 
          <div className="overflow-x-auto p-4">
-           <table className="w-full min-w-[500px] border-collapse text-center text-xs">
+           <table className="w-full min-w-[1100px] border-collapse text-center text-xs">
             <thead>
               <tr className="border-b-2 border-gray-200 dark:border-gray-700">
                 <th className="px-2 py-3 text-left font-bold text-navy-700 dark:text-white">Fecha</th>
@@ -360,6 +385,12 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
                 <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Talla (cm)</th>
                 <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">IMC</th>
                 <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Cintura (cm)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">CB (cm)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">CMB (cm)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AB (cm²)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AMB (cm²)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AGB (cm²)</th>
+                <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AMBc (cm²)</th>
                 {tieneComposicion && (
                   <>
                     <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">% Masa grasa</th>
@@ -379,13 +410,19 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
                   <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.talla || "--"}</td>
                   <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.imc || "--"}</td>
                   <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.cintura || "--"}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.areasBrazo?.cbCm ?? (r.circunferenciaBraquial ? String(r.circunferenciaBraquial) : "No registrado")}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "cmb")}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "ab")}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "amb")}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "agb")}</td>
+                  <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "ambc")}</td>
                   {tieneComposicion && (
                     <>
                       <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                        {r.grasaCorporal ? r.grasaCorporal.toFixed(2) : "--"}
+                        {conPliegues(r) ? Number(r.grasaCorporal || 0).toFixed(2) : "No registrado"}
                       </td>
                       <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                        {r.masaMagra ? r.masaMagra.toFixed(2) : "--"}
+                        {conPliegues(r) ? Number(r.masaMagra || 0).toFixed(2) : "No registrado"}
                       </td>
                     </>
                   )}
@@ -394,6 +431,7 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
             </tbody>
           </table>
         </div>
+        {soloUnaEvaluacion && mensajeTendencia}
 
         <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3" data-pdf-charts="true">
           <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
@@ -452,12 +490,12 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
     <div className="rounded-2xl border border-gray-100 bg-white shadow-xl dark:border-gray-700 dark:bg-navy-800">
       <div className="rounded-t-2xl bg-gradient-to-r from-brand-500 to-brand-600 p-6 text-white">
         <h3 className="text-lg font-bold uppercase tracking-wide">
-          Progreso de Antropometría
+          Evolución antropométrica
         </h3>
       </div>
 
       <div className="overflow-x-auto p-4">
-        <table className="w-full min-w-[800px] border-collapse text-center text-xs">
+        <table className="w-full min-w-[1400px] border-collapse text-center text-xs">
           <thead>
             <tr className="border-b-2 border-gray-200 dark:border-gray-700">
               <th className="px-2 py-3 text-left font-bold text-navy-700 dark:text-white">Fecha</th>
@@ -470,6 +508,12 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
               <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">% Masa grasa</th>
               <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Masa grasa (kg)</th>
               <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">Masa magra (kg)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">CB (cm)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">CMB (cm)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AB (cm²)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AMB (cm²)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AGB (cm²)</th>
+              <th className="px-2 py-3 font-bold text-navy-700 dark:text-white">AMBc (cm²)</th>
             </tr>
           </thead>
           <tbody>
@@ -481,17 +525,32 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
                 <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.subescapular || "--"}</td>
                 <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.bicipital || "--"}</td>
                 <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.suprailiaco || "--"}</td>
-                <td className="px-2 py-2 font-semibold text-navy-700 dark:text-white">{sumatoria(r).toFixed(1)}</td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{(r.grasaCorporal || 0).toFixed(2)}</td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
-                  {((parseFloat(String(r.peso)) || 0) * ((r.grasaCorporal || 0) / 100)).toFixed(2)}
+                <td className="px-2 py-2 font-semibold text-navy-700 dark:text-white">
+                  {conPliegues(r) ? sumatoria(r).toFixed(1) : "No registrado"}
                 </td>
-                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{(r.masaMagra || 0).toFixed(2)}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
+                  {conPliegues(r) ? Number(r.grasaCorporal || 0).toFixed(2) : "No registrado"}
+                </td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
+                  {conPliegues(r)
+                    ? ((parseFloat(String(r.peso)) || 0) * ((r.grasaCorporal || 0) / 100)).toFixed(2)
+                    : "No registrado"}
+                </td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
+                  {conPliegues(r) ? Number(r.masaMagra || 0).toFixed(2) : "No registrado"}
+                </td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{r.areasBrazo?.cbCm ?? (r.circunferenciaBraquial ? String(r.circunferenciaBraquial) : "No registrado")}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "cmb")}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "ab")}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "amb")}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "agb")}</td>
+                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{celdaArea(r.areasBrazo, "ambc")}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {soloUnaEvaluacion && mensajeTendencia}
 
       <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2" data-pdf-charts="true">
         <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">

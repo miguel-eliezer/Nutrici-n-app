@@ -18,6 +18,7 @@ import {
   MdRestaurantMenu,
   MdAssignment,
   MdPerson,
+  MdNote,
 } from "react-icons/md";
 import { Consulta, consultaVacia, normalizarConsulta, nuevoObjetivo } from "./types";
 import { generarPDFConsultaNutricional } from "utils/generarPDFConsultaNutricional";
@@ -185,7 +186,10 @@ const Consultas = () => {
       setModo("ver");
     } else {
       setModo("editar");
-      setForm(consultaVacia(id, 1));
+      setForm({
+        ...consultaVacia(id, 1),
+        cierreConsultaAnterior: cierreAnteriorDelPaciente(),
+      });
       setNumeroTexto("1");
     }
 
@@ -296,12 +300,35 @@ const Consultas = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // Cierre de consulta guardado en el Plan Nutricional (último registro antropométrico).
+  const cierreAnteriorDelPaciente = (): string => {
+    try {
+      const raw = localStorage.getItem("registrosAntropometria");
+      if (!raw) return "";
+      const registros = JSON.parse(raw);
+      const delPaciente = Array.isArray(registros)
+        ? registros
+            .filter((r: any) => String(r.pacienteId) === String(id))
+            .sort(
+              (a: any, b: any) =>
+                new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+            )
+        : [];
+      return delPaciente[0]?.resumenConsulta || "";
+    } catch {
+      return "";
+    }
+  };
+
   const nueva = () => {
     const siguiente =
       consultas.length > 0
         ? Math.max(...consultas.map((c) => c.numero || 0)) + 1
         : 1;
-    setForm(consultaVacia(id || "", siguiente, consultas[0]?.objetivos || []));
+    setForm({
+      ...consultaVacia(id || "", siguiente, consultas[0]?.objetivos || []),
+      cierreConsultaAnterior: cierreAnteriorDelPaciente(),
+    });
     setNumeroTexto(String(siguiente));
     setEditandoId(null);
     setModo("editar");
@@ -614,7 +641,7 @@ const Consultas = () => {
                     />
                   </div>
                 </div>
-              </Card>
+                </Card>
 
               <Seccion numero={1} titulo="Motivo de la consulta">
                 <Campo
@@ -903,6 +930,37 @@ const Consultas = () => {
               </>
             )}
           </Card>
+
+          {(modo === "editar" ? form.cierreConsultaAnterior : consultaVista?.cierreConsultaAnterior) && (
+            <Card extra="p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h4 className="flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">
+                  <MdNote className="text-brand-500" /> Cierre de consulta anterior
+                </h4>
+                <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-[10px] font-bold text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                  Plan Nutricional
+                </span>
+              </div>
+              {modo === "editar" ? (
+                <>
+                  <textarea
+                    value={form.cierreConsultaAnterior}
+                    onChange={(e) => actualizar("cierreConsultaAnterior", e.target.value)}
+                    rows={5}
+                    placeholder="Cierre de la consulta anterior..."
+                    className="w-full resize-none rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  />
+                  <p className="mt-1.5 text-[11px] text-brand-600 dark:text-brand-400">
+                    Prellenado con lo escrito en el cierre de la consulta anterior; edítelo si es necesario.
+                  </p>
+                </>
+              ) : (
+                <p className="whitespace-pre-line rounded-xl border border-gray-200 bg-white p-4 text-sm text-navy-700 dark:border-white/10 dark:bg-navy-800 dark:text-white">
+                  {consultaVista?.cierreConsultaAnterior}
+                </p>
+              )}
+            </Card>
+          )}
 
           <Card extra="p-5">
             <h4 className="mb-4 flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">

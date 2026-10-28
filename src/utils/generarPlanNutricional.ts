@@ -18,6 +18,8 @@ import {
 } from "./resumenAntropometria";
 import { calcularComparacion } from "utils/comparacionPauta";
 import { obtenerEtiquetasClinicas } from "data/condicionesClinicas";
+import { clasificarIMCPediatrico } from "utils/clasificacionIMC";
+import { calcularEdadMeses } from "utils/zScoreCalculator";
 import {
   calcularEnergiaObjetivo,
   resolverDatosClinicosCalculo,
@@ -137,6 +139,58 @@ function calcularEdad(fechaNacimiento?: string): number | null {
   const m = hoy.getMonth() - nac.getMonth();
   if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
   return edad >= 0 ? edad : null;
+}
+
+/** Imagen de modelo pediátrico según el rango de edad del paciente. Los
+ *  rangos están en el nombre de los archivos de "imagenes de modelos
+ *  pediatricos" (0–28 días, 1 mes–2 años, 2–5, 5–9, 10–14, 15–19).
+ *  Devuelve null para adultos (o si faltan datos). */
+function imagenModeloPaciente(paciente: {
+  edad?: string | number;
+  fechaNacimiento?: string;
+  sexo?: string;
+}): string | null {
+  const femenino = (paciente.sexo || "").toLowerCase() === "femenino";
+
+  let dias: number | null = null;
+  if (paciente.fechaNacimiento) {
+    const nac = new Date(paciente.fechaNacimiento + "T00:00:00");
+    if (!isNaN(nac.getTime())) {
+      dias = Math.max(0, Math.floor((Date.now() - nac.getTime()) / 86400000));
+    }
+  }
+  const anios =
+    dias !== null ? Math.floor(dias / 365) : parseInt(String(paciente.edad ?? ""), 10);
+  if (isNaN(anios) || anios < 0 || anios >= 20) return null;
+
+  if (dias !== null && dias <= 28) {
+    return `/modelos-pediatricos/${
+      femenino ? "01_nina_recien_nacida_0_a_28_dias.png" : "07_nino_recien_nacido_0_a_28_dias.png"
+    }`;
+  }
+  if (anios < 2) {
+    return `/modelos-pediatricos/${
+      femenino ? "02_nina_lactante_1_mes_a_2_anos.png" : "08_nino_lactante_1_mes_a_2_anos.png"
+    }`;
+  }
+  if (anios < 5) {
+    return `/modelos-pediatricos/${
+      femenino ? "03_nina_preescolar_2_a_5_anos.png" : "09_nino_preescolar_2_a_5_anos.png"
+    }`;
+  }
+  if (anios < 10) {
+    return `/modelos-pediatricos/${
+      femenino ? "04_nina_escolar_5_a_9_anos.png" : "10_nino_escolar_5_a_9_anos.png"
+    }`;
+  }
+  if (anios < 15) {
+    return `/modelos-pediatricos/${
+      femenino ? "05_nina_adolescente_10_a_14_anos.png" : "11_nino_adolescente_10_a_14_anos.png"
+    }`;
+  }
+  return `/modelos-pediatricos/${
+    femenino ? "06_nina_adolescente_15_a_19_anos.png" : "12_nino_adolescente_15_a_19_anos.png"
+  }`;
 }
 
 function generarLineasResumenDesdeTemplate(
@@ -1955,14 +2009,43 @@ function reemplazarPagina3ConBloqueLimpio(
   const pesoFmt = peso > 0 ? peso.toFixed(0) : "0";
   const tallaFmt = talla > 0 ? talla.toFixed(0) : "0";
   const imcFmt = Number(registro?.imc) > 0 ? Number(registro?.imc).toFixed(2) : "0.00";
-  const clasifFmt = (registro?.clasificacionIMC || "").toLowerCase();
   const grasaObj = grasaPct > 0 ? Math.max(15, grasaPct - 3.6).toFixed(1) : "15.0";
 
   const sexoKey = (paciente?.sexo || "").toLowerCase();
   const esFem = sexoKey === "femenino" || sexoKey === "mujer";
   const adjSexo = esFem ? "a" : "";
-  const labelSexo = esFem ? "femenina" : "masculina";
+  const labelSexo = esFem ? "femenina" : "masculino";
   const edadVal = paciente?.edad || "";
+  const edadParse = parseInt(String(edadVal), 10);
+  const edadNum = !isNaN(edadParse)
+    ? edadParse
+    : calcularEdad(paciente?.fechaNacimiento) ?? NaN;
+  const esPacientePedi = !isNaN(edadNum) && edadNum >= 0 && edadNum < 20;
+  // Pediátricos: no se usa la palabra "adulto"; adultos: concordancia de género.
+  const cabeceraEdad = esPacientePedi
+    ? `Paciente ${labelSexo} de ${edadVal} años`
+    : `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años`;
+  // Pediátricos ≥5 años: el IMC se reporta con z-score (IMC/Edad, MINSAL).
+  // En menores de 5 años el estado nutricional se evalúa con peso y talla,
+  // así que el plan no muestra el IMC (regla MINSAL 2018).
+  const edadMesesNarr = paciente?.fechaNacimiento
+    ? calcularEdadMeses(paciente.fechaNacimiento)
+    : !isNaN(edadNum)
+      ? edadNum * 12
+      : 0;
+  const infoIMCPedi = esPacientePedi
+    ? clasificarIMCPediatrico(
+        Number(registro?.imc) || 0,
+        edadMesesNarr,
+        paciente?.sexo || "",
+      )
+    : null;
+  const conIMC = !esPacientePedi || infoIMCPedi !== null;
+  const fraseIMC = conIMC
+    ? `, presentando un IMC de ${imcFmt} kg/m²${
+        infoIMCPedi ? ` (${infoIMCPedi.texto})` : ""
+      }`
+    : "";
 
   const tieneGrasa = grasaPct > 0;
   const tieneMagra = masaMagra > 0;
@@ -1980,9 +2063,9 @@ function reemplazarPagina3ConBloqueLimpio(
   const usarMagra = tieneMagra && tienePliegues;
 
   const parrafo1 =
-    `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm, presentando un IMC de ${imcFmt} kg/m², correspondiente a ${clasifFmt}.` +
+    `${cabeceraEdad}, con peso actual de ${pesoFmt} kg y talla de ${tallaFmt} cm${fraseIMC}.` +
     (usarGrasa
-      ? ` Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa, lo que evidencia un exceso importante de tejido adiposo.`
+      ? ` Presenta un porcentaje de masa grasa de ${grasaFmt}%, equivalente a ${grasaKgFmt} kg de masa grasa.`
       : "");
   const partes2: string[] = [];
   if (usarMagra) {
@@ -1991,12 +2074,10 @@ function reemplazarPagina3ConBloqueLimpio(
     );
   }
   if (tieneCintura) {
-    partes2.push(
-      `La circunferencia de cintura es de ${cinturaFmt} cm, lo que evidencia adiposidad central y representa un factor adicional de riesgo cardiometabólico.`
-    );
+    partes2.push(`La circunferencia de cintura es de ${cinturaFmt} cm.`);
   }
-  // La página "Estado nutricional actual" muestra la interpretación completa
-  // construida a partir de la antropometría (no el diagnóstico breve del plan).
+  // La página "Estado nutricional actual" muestra sólo los datos
+  // antropométricos (sin diagnósticos ni interpretaciones automáticas).
   const parrafos = [parrafo1, partes2.join(" ")].filter((p) => p.trim() !== "");
   const textoMeta = String(planData?.pagina2?.metaProximaSesion || "").trim() ||
     `Preservar la masa magra y las reservas musculares actuales, favoreciendo el mantenimiento de su funcionalidad, mientras se busca una reducción progresiva y controlada del exceso de masa grasa (${grasaFmt}% a ${grasaObj}%) y de la adiposidad central, evitando restricciones energéticas agresivas que puedan comprometer la masa muscular o ser desfavorables para su salud ósea.`;
@@ -2520,6 +2601,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     nombre: paciente.nombre || "",
     edad: edadPaciente,
     sexo: paciente.sexo || "masculino",
+    fechaNacimiento: paciente.fechaNacimiento || "",
   };
   const contextoClinico = {
     condiciones: Array.isArray(paciente?.antecedentesClinicos?.condiciones)
@@ -2725,18 +2807,23 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     clone.style.margin = "0";
     clone.style.display = "block";
 
-    // Si es paciente femenino y es la página 3 (modelo corporal), superponer la imagen de mujer
-    if (pageIndex === 2 && (paciente.sexo || "").toLowerCase() === "femenino") {
-      const imgMujer = document.createElement("img");
-      imgMujer.src = "/plan-assets/modelo-mujer.png";
-      imgMujer.style.position = "absolute";
-      imgMujer.style.left = "-20px";
-      imgMujer.style.top = "225px";
-      imgMujer.style.width = "320px";
-      imgMujer.style.height = "505px";
-      imgMujer.style.zIndex = "1";
-      imgMujer.style.pointerEvents = "none";
-      clone.appendChild(imgMujer);
+    // Página 3 (modelo corporal): pediátricos reciben la imagen de su rango
+    // de edad; adultos femeninos la imagen de mujer (comportamiento previo).
+    const imgModeloPediatrica = pageIndex === 2 ? imagenModeloPaciente(paciente) : null;
+    const imgModeloMujer =
+      pageIndex === 2 && (paciente.sexo || "").toLowerCase() === "femenino";
+    if (imgModeloPediatrica || imgModeloMujer) {
+      const imgModelo = document.createElement("img");
+      imgModelo.src = imgModeloPediatrica || "/plan-assets/modelo-mujer.png";
+      imgModelo.style.position = "absolute";
+      imgModelo.style.left = "-20px";
+      imgModelo.style.top = "225px";
+      imgModelo.style.width = "320px";
+      imgModelo.style.height = "505px";
+      if (imgModeloPediatrica) imgModelo.style.objectFit = "contain";
+      imgModelo.style.zIndex = "1";
+      imgModelo.style.pointerEvents = "none";
+      clone.appendChild(imgModelo);
     }
 
     if (page === allPages[6]) {

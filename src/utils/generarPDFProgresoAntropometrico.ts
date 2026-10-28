@@ -110,7 +110,7 @@ export async function generarPDFProgresoAntropometrico(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
   doc.setTextColor(107, 0, 179);
-  doc.text("PROGRESO ANTROPOMÉTRICO", pageW / 2, y, { align: "center" });
+  doc.text("EVOLUCIÓN ANTROPOMÉTRICA", pageW / 2, y, { align: "center" });
   y += 8;
 
   doc.setFontSize(10);
@@ -364,5 +364,5 @@ export async function generarPDFProgresoAntropometrico(
 
   const nombre = (paciente?.nombre || "paciente").replace(/\s+/g, "_");
   const fecha = new Date().toISOString().slice(0, 10);
-  doc.save(`Progreso_Antropometrico_${nombre}_${fecha}.pdf`);
+  doc.save(`Evolucion_antropometrica_${nombre}_${fecha}.pdf`);
 }

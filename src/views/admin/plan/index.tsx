@@ -1115,6 +1115,44 @@ const PlanNutricional = () => {
     });
   };
 
+  // Factor por kg bajo cada requerimiento (kcal/kg o g/kg): editarlo
+  // recalcula el valor prescrito (factor × peso) e integra el cálculo de macros.
+  const aplicarFactorMacro = (
+    campo: "energia" | "proteinas" | "carbohidratos" | "lipidos",
+    factor: number
+  ) => {
+    if (!plan) return;
+    const peso = Number(datosCalculoDe(plan).antropometria.peso) || 0;
+    if (!(peso > 0) || !(factor >= 0)) return;
+    const valor =
+      campo === "energia"
+        ? Math.round(factor * peso)
+        : Math.round(factor * peso * 10) / 10;
+    actualizarMacro(campo, valor);
+  };
+
+  // Requerimiento de agua — método factorial (factor ml/kg × peso).
+  const actualizarAguaMl = (ml: number) => {
+    setPlan((prev) =>
+      prev
+        ? {
+            ...prev,
+            pagina2: {
+              ...prev.pagina2,
+              requerimientoAguaMl: Math.max(0, Math.round(ml)),
+            },
+          }
+        : prev
+    );
+  };
+
+  const aplicarFactorAgua = (factorMlKg: number) => {
+    if (!plan) return;
+    const peso = Number(datosCalculoDe(plan).antropometria.peso) || 0;
+    if (!(peso > 0) || !(factorMlKg >= 0)) return;
+    actualizarAguaMl(factorMlKg * peso);
+  };
+
   const actualizarRegimen = <K extends keyof RegimenPlan>(campo: K, valor: RegimenPlan[K]) => {
     setPlan((prev) => {
       if (!prev) return prev;
@@ -1848,68 +1886,159 @@ const PlanNutricional = () => {
             </div>
           );
         })()}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {[
-            { label: "Energía prescrita (Kcal)", campo: "energia" as const, pct: undefined },
-            { label: "Proteínas (g)", campo: "proteinas" as const, pct: "pctProteinas" as const },
-            { label: "Carbohidratos (g)", campo: "carbohidratos" as const, pct: "pctCarbohidratos" as const },
-            { label: "Lípidos (g)", campo: "lipidos" as const, pct: "pctLipidos" as const },
-          ].map((m) => (
-            <div key={m.campo}>
-              <p className="mb-1 text-sm text-gray-500">
-                {m.label}
-              </p>
-              {modoEdicion ? (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    value={plan.pagina2.macronutrientes[m.campo] || ""}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/^0+(?=\d)/, "");
-                      actualizarMacro(m.campo, parseFloat(raw) || 0);
-                    }}
-                    className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-500"
-                  />
-                  {m.pct && (
-                    <div className="flex items-center">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        value={(plan.pagina2.macronutrientes as any)[m.pct] || ""}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/[^0-9]/g, "");
-                          actualizarPorcentajeMacro(m.pct!, parseInt(raw, 10) || 0);
-                        }}
-                        className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-base text-center outline-none focus:border-brand-500"
-                        title={m.campo === "proteinas" && plan.pagina2.macronutrientes.proteinaModo === "gkg"
-                          ? "Porcentaje de proteína de referencia para comparar con el objetivo g/kg"
-                          : "Porcentaje del VCT"}
-                      />
-                      <span className="ml-0.5 text-sm text-gray-400">%</span>
+        {(() => {
+          const peso = Number(datosCalculoDe(plan).antropometria.peso) || 0;
+          const macros = plan.pagina2.macronutrientes;
+          const aguaMl =
+            plan.pagina2.requerimientoAguaMl ??
+            (peso > 0 ? Math.round(40 * peso) : 0);
+          const factorAgua = peso > 0 ? Math.round((aguaMl / peso) * 100) / 100 : 0;
+          const fmt = (v: number) => v.toLocaleString("es-ES", { maximumFractionDigits: 2 });
+          return (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {[
+                  { label: "Energía prescrita (Kcal)", campo: "energia" as const, pct: undefined, unidad: "kcal/kg" },
+                  { label: "Proteínas (g)", campo: "proteinas" as const, pct: "pctProteinas" as const, unidad: "g/kg" },
+                  { label: "Carbohidratos (g)", campo: "carbohidratos" as const, pct: "pctCarbohidratos" as const, unidad: "g/kg" },
+                  { label: "Lípidos (g)", campo: "lipidos" as const, pct: "pctLipidos" as const, unidad: "g/kg" },
+                ].map((m) => {
+                  const valor = Number(macros[m.campo]) || 0;
+                  const factor = peso > 0 && valor > 0 ? Math.round((valor / peso) * 100) / 100 : 0;
+                  return (
+                    <div key={m.campo}>
+                      <p className="mb-1 text-sm text-gray-500">
+                        {m.label}
+                      </p>
+                      {modoEdicion ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={plan.pagina2.macronutrientes[m.campo] || ""}
+                            onChange={(e) => {
+                              const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                              actualizarMacro(m.campo, parseFloat(raw) || 0);
+                            }}
+                            className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-500"
+                          />
+                          {m.pct && (
+                            <div className="flex items-center">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={(plan.pagina2.macronutrientes as any)[m.pct] || ""}
+                                onChange={(e) => {
+                                  const raw = e.target.value.replace(/[^0-9]/g, "");
+                                  actualizarPorcentajeMacro(m.pct!, parseInt(raw, 10) || 0);
+                                }}
+                                className="w-16 rounded-xl border border-gray-200 bg-white px-2 py-2.5 text-base text-center outline-none focus:border-brand-500"
+                                title={m.campo === "proteinas" && plan.pagina2.macronutrientes.proteinaModo === "gkg"
+                                  ? "Porcentaje de proteína de referencia para comparar con el objetivo g/kg"
+                                  : "Porcentaje del VCT"}
+                              />
+                              <span className="ml-0.5 text-sm text-gray-400">%</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="rounded-xl border border-gray-200 p-3 text-sm font-semibold text-navy-700">
+                          {plan.pagina2.macronutrientes[m.campo] || "—"}
+                          {m.pct && (plan.pagina2.macronutrientes as any)[m.pct] != null
+                            ? (() => {
+                                const pctActual = m.campo === "proteinas" && macros.proteinaModo === "gkg" && (Number(macros.energia) || 0) > 0
+                                  ? (Number(macros.proteinas) * 4 / Number(macros.energia)) * 100
+                                  : Number((macros as any)[m.pct]);
+                                return ` (${Math.round(pctActual * 10) / 10}%)`;
+                              })()
+                            : ""}
+                        </p>
+                      )}
+                      {/* Factor por kg: se integra al cálculo (factor × peso = valor) */}
+                      {peso > 0 && (valor > 0 || modoEdicion) &&
+                        (modoEdicion ? (
+                          <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={factor > 0 ? factor : ""}
+                              placeholder="0.00"
+                              onChange={(e) => aplicarFactorMacro(m.campo, parseFloat(e.target.value) || 0)}
+                              className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs outline-none focus:border-brand-500"
+                              title={`Editable: ${m.unidad} × peso recalcula este requerimiento`}
+                            />
+                            <span>
+                              {m.unidad} ({peso} kg)
+                            </span>
+                          </div>
+                        ) : (
+                          <p className="mt-1 text-xs text-gray-400">
+                            {fmt(factor)} {m.unidad} ({peso} kg)
+                          </p>
+                        ))}
                     </div>
-                  )}
+                  );
+                })}
+              </div>
+
+              {/* Requerimiento de agua — método factorial (factor ml/kg × peso) */}
+              <div className="mt-5 border-t border-gray-100 pt-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <p className="mb-1 text-sm text-gray-500">Requerimiento de agua</p>
+                    {modoEdicion ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          step="10"
+                          min="0"
+                          value={aguaMl || ""}
+                          onChange={(e) => actualizarAguaMl(parseFloat(e.target.value) || 0)}
+                          className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-500"
+                        />
+                        <span className="text-sm text-gray-400">ml/día</span>
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-gray-200 p-3 text-sm font-semibold text-navy-700">
+                        {aguaMl > 0 ? `${aguaMl} ml/día` : "—"}
+                      </p>
+                    )}
+                    {peso > 0 &&
+                      (modoEdicion ? (
+                        <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            value={factorAgua || ""}
+                            placeholder="0.0"
+                            onChange={(e) => aplicarFactorAgua(parseFloat(e.target.value) || 0)}
+                            className="w-24 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs outline-none focus:border-brand-500"
+                            title="Factor ml/kg (método factorial): factor × peso recalcula ml/día"
+                          />
+                          <span>ml/kg ({peso} kg)</span>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-xs text-gray-400">
+                          {fmt(factorAgua)} ml/kg ({peso} kg)
+                        </p>
+                      ))}
+                  </div>
+                  <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 dark:border-teal-700 dark:bg-teal-900/10">
+                    <p className="text-sm font-bold text-teal-700 dark:text-teal-300">Método factorial</p>
+                    <p className="text-xs text-teal-600 dark:text-teal-400">En base al peso</p>
+                    <p className="text-xs text-teal-600 dark:text-teal-400">
+                      Se usó: {peso > 0 ? fmt(factorAgua) : "—"} ml/kg/día.
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <p className="rounded-xl border border-gray-200 p-3 text-sm font-semibold text-navy-700">
-                  {plan.pagina2.macronutrientes[m.campo] || "—"}
-                  {m.pct && (plan.pagina2.macronutrientes as any)[m.pct] != null
-                    ? (() => {
-                        const macros = plan.pagina2.macronutrientes;
-                        const energiaMacros = Number(macros.energia) || 0;
-                        const pctActual = m.campo === "proteinas" && macros.proteinaModo === "gkg" && energiaMacros > 0
-                          ? (Number(macros.proteinas) * 4 / energiaMacros) * 100
-                          : Number((macros as any)[m.pct]);
-                        return ` (${Math.round(pctActual * 10) / 10}%)`;
-                      })()
-                    : ""}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
+              </div>
+            </>
+          );
+        })()}
         {(() => {
           const macros = plan.pagina2.macronutrientes;
           if (!(macros.energia > 0)) return null;

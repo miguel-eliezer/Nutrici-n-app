@@ -285,11 +285,23 @@ export function calcularDiagnosticoPediatrico(
   let zScore: number;
   let indicadorUsado: string;
 
-  if (edadEfectiva < 60) {
+  // P/T hasta 60 meses inclusive (5 años 0 meses); IMC/Edad desde 61 meses
+  // (5 años 1 mes, WHO 2007 — la tabla imcEdad de la app empieza en 61).
+  if (edadEfectiva < 61) {
     // MINSAL: menores de 1 año usan Peso/Edad, salvo que Peso/Talla sea >= +1 DE.
+    // El override P/T sólo aplica si la talla está dentro de la tabla OMS
+    // (45–110 cm en peso/longitud, 65–120 cm en peso/estatura); fuera de rango
+    // no hay referencia y se mantiene Peso/Edad en <1 año.
     const indicadorTalla: Indicador = edadEfectiva < 24 ? "pesoLongitud" : "pesoEstatura";
     const lmsTalla = buscarLMS(indicadorTalla, sexo, tallaCorregida);
-    const zTalla = lmsTalla ? calcularZScore(peso, lmsTalla.L, lmsTalla.M, lmsTalla.S) : null;
+    const tablaTalla = obtenerTablaLMS(indicadorTalla, sexo, tallaCorregida);
+    const tallaEnRango = !!tablaTalla &&
+      tablaTalla.length > 0 &&
+      tallaCorregida >= tablaTalla[0].key &&
+      tallaCorregida <= tablaTalla[tablaTalla.length - 1].key;
+    const zTalla = lmsTalla && tallaEnRango
+      ? calcularZScore(peso, lmsTalla.L, lmsTalla.M, lmsTalla.S)
+      : null;
 
     if (edadEfectiva < 12) {
       const lmsEdad = buscarLMS("pesoEdad", sexo, edadEfectiva);
@@ -308,7 +320,7 @@ export function calcularDiagnosticoPediatrico(
       indicadorUsado = indicadorTalla === "pesoLongitud" ? "Peso/Longitud" : "Peso/Estatura";
     }
   } else {
-    // >= 5 years: use IMC/Edad
+    // >= 61 meses (5 años 1 mes): IMC/Edad OMS 2007
     const imc = peso / Math.pow(tallaCorregida / 100, 2);
     const lms = buscarLMS("imcEdad", sexo, edadEfectiva);
     if (!lms) return null;
@@ -316,7 +328,7 @@ export function calcularDiagnosticoPediatrico(
     indicadorUsado = "IMC/Edad";
   }
 
-  const clasificacion = clasificarZScore(zScore, edadEfectiva >= 60 ? "imc" : "nutricional");
+  const clasificacion = clasificarZScore(zScore, edadEfectiva >= 61 ? "imc" : "nutricional");
 
   return {
     zScore: Math.round(zScore * 100) / 100,
@@ -510,7 +522,9 @@ export function calcularRangoPesoIdealPediatrico(
   };
 }
 
-/** Rango pediátrico basado en el indicador oficial aplicable y ±2 DE. */
+/** Rango pediátrico según el indicador MINSAL aplicable y banda Eutrófico (±1 DE):
+ *  <1 año → Peso/Edad · 1–2 años → Peso/Longitud · 2–5 años → Peso/Estatura ·
+ *  ≥5 años → IMC/Edad. */
 export function calcularRangoPesoReferenciaPediatrico(
   edadMeses: number,
   sexo: Sexo,
@@ -526,31 +540,46 @@ export function calcularRangoPesoReferenciaPediatrico(
 } | null {
   if (edadMeses < 0 || edadMeses > 228 || !tallaCm || tallaCm <= 0) return null;
 
+  // <1 año: MINSAL evalúa por Peso/Edad (la talla no interviene en el rango).
+  if (edadMeses < 12) {
+    const lms = buscarLMS("pesoEdad", sexo, edadMeses);
+    if (!lms) return null;
+    return {
+      min: Math.round(invertirZScore(-1, lms.L, lms.M, lms.S) * 100) / 100,
+      max: Math.round(invertirZScore(1, lms.L, lms.M, lms.S) * 100) / 100,
+      promedio: Math.round(lms.M * 100) / 100,
+      indicador: "Peso/Edad",
+      zMin: -1,
+      zMax: 1,
+    };
+  }
+
   const tallaCorregida = corregirTalla(tallaCm, tipoMedicion, edadMeses);
   const indicador: Indicador = edadMeses < 24 ? "pesoLongitud" : edadMeses < 61 ? "pesoEstatura" : "imcEdad";
   const lms = buscarLMS(indicador, sexo, indicador === "imcEdad" ? edadMeses : tallaCorregida);
   if (!lms) return null;
 
   if (indicador === "imcEdad") {
-    const imcMin = invertirZScore(-2, lms.L, lms.M, lms.S);
-    const imcMax = invertirZScore(2, lms.L, lms.M, lms.S);
+    const imcMin = invertirZScore(-1, lms.L, lms.M, lms.S);
+    const imcMax = invertirZScore(1, lms.L, lms.M, lms.S);
     const tallaM = tallaCorregida / 100;
     return {
       min: Math.round(imcMin * tallaM * tallaM * 100) / 100,
       max: Math.round(imcMax * tallaM * tallaM * 100) / 100,
       promedio: Math.round(lms.M * tallaM * tallaM * 100) / 100,
       indicador: "IMC/Edad",
-      zMin: -2,
-      zMax: 2,
+      zMin: -1,
+      zMax: 1,
     };
   }
 
+  // Peso/talla (1–5 años): peso esperable para su talla = −1 a +1 DE.
   return {
-    min: Math.round(invertirZScore(-2, lms.L, lms.M, lms.S) * 100) / 100,
-    max: Math.round(invertirZScore(2, lms.L, lms.M, lms.S) * 100) / 100,
+    min: Math.round(invertirZScore(-1, lms.L, lms.M, lms.S) * 100) / 100,
+    max: Math.round(invertirZScore(1, lms.L, lms.M, lms.S) * 100) / 100,
     promedio: Math.round(lms.M * 100) / 100,
     indicador: indicador === "pesoLongitud" ? "Peso/Longitud" : "Peso/Estatura",
-    zMin: -2,
-    zMax: 2,
+    zMin: -1,
+    zMax: 1,
   };
 }

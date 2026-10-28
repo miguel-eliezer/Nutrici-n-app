@@ -51,6 +51,10 @@ export interface Consulta {
 
   observaciones: string; // 11
 
+  /** Cierre de consulta escrito en el Plan Nutricional de la consulta anterior
+   *  (registrosAntropometria.resumenConsulta). Se prellena al crear la siguiente consulta. */
+  cierreConsultaAnterior?: string;
+
   estado: "guardada" | "borrador";
   fechaCreacion: string;
 }
@@ -96,6 +100,7 @@ export const consultaVacia = (
   tareas: "",
   huboEntrenamiento: false,
   observaciones: "",
+  cierreConsultaAnterior: "",
   estado: "guardada",
   fechaCreacion: new Date().toISOString(),
 });

@@ -1,4 +1,5 @@
-import { clasificarIMC } from "utils/clasificacionIMC";
+import { clasificarIMC, clasificarIMCPediatrico, palabraNutricionalPlana } from "utils/clasificacionIMC";
+import { buscarLMS, calcularEdadMeses, calcularZScore, clasificarZScore } from "utils/zScoreCalculator";
 function formatearFecha(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString("es-ES", {
@@ -80,11 +81,48 @@ export function buildContexto(
   const sexo = paciente?.sexo === "femenino" ? "femenino" : "masculino";
   const edad = paciente?.edad ?? "—";
   const imc = registroAntropometria?.imc;
-  const clasifIMC = (
-    imc && imc > 0
-      ? clasificarIMC(Number(imc), registroAntropometria.edad).clasificacion
-      : registroAntropometria?.clasificacionIMC || "sobrepeso"
-  ).toLowerCase();
+  // Pediátricos: la clasificación de IMC debe salir con z-score (IMC/Edad),
+  // nunca con las tablas de adulto. Antes de5 años se usa Peso/Talla.
+  const edadNumCtx = parseInt(String(edad), 10);
+  const esPediCtx =
+    !isNaN(edadNumCtx) && edadNumCtx >= 0 && edadNumCtx < 20;
+  let clasifIMC: string;
+  if (esPediCtx && imc && Number(imc) > 0) {
+    const mesesCtx = paciente?.fechaNacimiento
+      ? calcularEdadMeses(paciente.fechaNacimiento)
+      : !isNaN(edadNumCtx)
+        ? edadNumCtx * 12 + 6
+        : 0;
+    const infoCtx = clasificarIMCPediatrico(Number(imc), mesesCtx, sexo);
+    if (infoCtx) {
+      // Palabra simple: el plan PDF lo lee el paciente.
+      clasifIMC = palabraNutricionalPlana(infoCtx.clasificacion).toLowerCase();
+    } else {
+      const pesoCtx = Number(registroAntropometria?.peso) || 0;
+      const tallaCtx = Number(registroAntropometria?.talla) || 0;
+      const lmsCtx =
+        mesesCtx < 61 && pesoCtx > 0 && tallaCtx > 0
+          ? buscarLMS(mesesCtx < 24 ? "pesoLongitud" : "pesoEstatura", sexo, tallaCtx)
+          : null;
+      clasifIMC = (
+        lmsCtx
+          ? palabraNutricionalPlana(
+              clasificarZScore(calcularZScore(pesoCtx, lmsCtx.L, lmsCtx.M, lmsCtx.S)),
+            )
+          : palabraNutricionalPlana(
+              registroAntropometria?.clasificacionZScore ||
+                registroAntropometria?.clasificacionIMC ||
+                "normal",
+            )
+      ).toLowerCase();
+    }
+  } else {
+    clasifIMC = (
+      imc && imc > 0
+        ? clasificarIMC(Number(imc), registroAntropometria.edad).clasificacion
+        : registroAntropometria?.clasificacionIMC || "sobrepeso"
+    ).toLowerCase();
+  }
   const cintura = registroAntropometria?.cintura;
   const grasa = registroAntropometria?.grasaCorporal;
   const subescapular = registroAntropometria?.subescapular;
@@ -137,10 +175,24 @@ export function aplicarReemplazosPagina3(
   ctx: ContextoReemplazo
 ): string {
   let t = texto;
+  const edadNum = parseInt(String(ctx.edad), 10);
+  const esPedi = !isNaN(edadNum) && edadNum >= 0 && edadNum < 20;
+  const esFem = (ctx.sexo || "").toLowerCase().startsWith("femen");
+  const cabecera = esPedi
+    ? `Paciente ${esFem ? "femenina" : "masculino"}`
+    : `Paciente adult${esFem ? "a" : "o"} ${esFem ? "femenina" : "masculino"}`;
   t = t.replace(
     "Paciente adulto masculino de 60 años que presenta estado nutricional de",
-    `Paciente adulto ${ctx.sexo} de ${ctx.edad} años que presenta estado nutricional de`
+    `${cabecera} de ${ctx.edad} años que presenta estado nutricional de`
   );
+  // MINSAL: en menores de 5 años el estado nutricional se evalúa con peso y
+  // talla, nunca con IMC — se reemplaza la frase completa de la plantilla.
+  if (esPedi && edadNum >= 0 && edadNum < 5) {
+    t = t.replace(
+      "sobrepeso según índice de masa corporal (IMC: 28,5 kg/m²)",
+      `${ctx.clasifIMC} según peso y talla`,
+    );
+  }
   t = t.replace("sobrepeso", ctx.clasifIMC);
   t = t.replace("28,5", ctx.imcFmt);
   t = t.replace(/99,1/g, ctx.cinturaFmt);

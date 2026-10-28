@@ -175,6 +175,8 @@ export interface Pagina2Plan {
   configEnergia?: ConfigEnergiaPlan;
   regimen?: RegimenPlan;
   ingestaHabitual?: IngestaHabitualResumenPlan;
+  /** Requerimiento de agua en ml/día (método factorial: factor ml/kg × peso). */
+  requerimientoAguaMl?: number;
   macronutrientes: {
     energia: number;
     proteinas: number;

@@ -258,6 +258,8 @@ const HistoriaNutricional = () => {
     edad?: number | string;
     edadMeses?: number;
     imc?: number;
+    circunferenciaBraquial?: number | string;
+    areasBrazo?: import("utils/areasBrazo").ResultadoAreasBrazo;
   }>>([]);
 
   useEffect(() => {
@@ -337,6 +339,8 @@ const HistoriaNutricional = () => {
               edad: r.edad,
               edadMeses: r.edadMeses,
               imc: r.imc,
+              circunferenciaBraquial: r.circunferenciaBraquial,
+              areasBrazo: r.areasBrazo,
             }));
           setRegistrosAntropometria(delPaciente);
         }

@@ -21,9 +21,13 @@ import {
   MdAssignment,
   MdRestaurantMenu,
   MdPictureAsPdf,
+  MdCheckCircle,
 } from "react-icons/md";
 import ProgresoAntropometria from "components/charts/ProgresoAntropometria";
 import CurvasCrecimientoPediatricas from "components/charts/CurvasCrecimientoPediatricas";
+import { clasificarAreasBrazo } from "utils/areasBrazo";
+import type { ResultadoAreasBrazo } from "utils/areasBrazo";
+import { construirDiagnosticoAntropometrico } from "utils/diagnosticoAntropometrico";
 import { generarPDFProgresoAntropometrico } from "utils/generarPDFProgresoAntropometrico";
 
 interface RegistroAntropometrico {
@@ -85,6 +89,10 @@ interface RegistroAntropometrico {
   esPediatrico: boolean;
   esAdultoMayorFlag?: boolean;
   plieguesCalculados: boolean;
+  /** Áreas del brazo (AB, CMB, AMB, AGB, AMBc) */
+  areasBrazo?: ResultadoAreasBrazo;
+  areasBrazoError?: string;
+  aplicarCorreccionAMB?: boolean;
   resumenConsulta?: string;
   observacionesEnfoque?: string;
   metas?: string;
@@ -233,7 +241,7 @@ const ListaAntropometria = () => {
               className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-3 font-bold text-white transition-all hover:bg-red-600 active:bg-red-700"
             >
               <MdPictureAsPdf className="h-5 w-5" />
-              PDF Progreso
+              PDF Evolución
             </button>
           )}
           <button
@@ -288,6 +296,8 @@ const ListaAntropometria = () => {
                   grasaCorporal: r.grasaCorporal,
                   masaMagra: r.masaMagra,
                   plieguesCalculados: r.plieguesCalculados,
+                  circunferenciaBraquial: r.circunferenciaBraquial,
+                  areasBrazo: r.areasBrazo,
                 }))}
               />
             </div>
@@ -398,7 +408,7 @@ const ListaAntropometria = () => {
                         </p>
                         <p className="mt-1 text-[10px] text-gray-400">
                           {registro.esPediatrico
-                            ? "MINSAL Chile 2018 · OMS 2006/2007 · indicador aplicable · rango Z -2 a +2."
+                            ? "MINSAL Chile 2018 · OMS 2006/2007 · indicador aplicable · rango Z -1 a +1."
                             : registro.esAdultoMayorFlag || Number(registro.edad) >= 60
                             ? "Rango por IMC 22–27 para adulto mayor."
                             : "Rango por IMC 18,5–24,9."}
@@ -438,6 +448,13 @@ const ListaAntropometria = () => {
                     </div>
 
                     <div className="space-y-4">
+                      {/* MINSAL: el IMC sólo se evalúa desde 5 años (IMC/Edad);
+                          antes se muestra sólo el Z (Peso/Edad o Peso/Talla). */}
+                      {(!registro.esPediatrico ||
+                        !(
+                          (registro.edadMeses ??
+                            Math.round(Number(registro.edad || 0) * 12)) < 61
+                        )) && (
                       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
                         <div className="mb-2 flex items-center justify-between">
                           <span className="text-sm text-gray-600 dark:text-gray-400">
@@ -447,30 +464,7 @@ const ListaAntropometria = () => {
                              {registro.imc} {registro.esPediatrico && "kg/m²"}
                           </span>
                         </div>
-                        {registro.esPediatrico ? (
-                          <div className="space-y-1 text-xs">
-                            <div className="font-bold text-orange-600 dark:text-orange-400">
-                              Puntaje Z ({registro.indicadorUsado || "indicador pediátrico"}): {registro.zScorePrincipal ?? "--"}
-                            </div>
-                            <div className={`flex items-center gap-2 font-bold ${colorClasificacionPediatrica(registro.clasificacionZScore)}`}>
-                              {(registro.clasificacionZScore || "").toLowerCase().includes("obesidad") ? <MdTrendingUp className="h-3 w-3" /> : <MdTrendingDown className="h-3 w-3" />}
-                              {registro.clasificacionZScore || "Sin clasificación"}
-                              {registro.registroDETexto && (
-                                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-navy-600 dark:text-gray-200">
-                                  {registro.registroDETexto}
-                                </span>
-                              )}
-                            </div>
-                            {registro.zScoreTallaEdad !== undefined && (
-                              <div className="text-gray-600 dark:text-gray-300">
-                                Talla/edad Z: {registro.zScoreTallaEdad} · {registro.clasificacionTalla || "Sin clasificación"}
-                              </div>
-                            )}
-                            <div className="text-[10px] font-normal text-gray-500">
-                              Edad: {registro.edadMeses !== undefined ? `${Math.floor(registro.edadMeses / 12)} años y ${registro.edadMeses % 12} meses` : `${registro.edad} años`} · MINSAL Chile 2018 / OMS
-                            </div>
-                          </div>
-                        ) : (
+                        {!registro.esPediatrico && (
                         <div
                           className={`flex items-center gap-2 text-xs font-bold ${
                             registro.imc < 18.5
@@ -493,6 +487,35 @@ const ListaAntropometria = () => {
                         </div>
                         )}
                       </div>
+                      )}
+
+                      {registro.esPediatrico && (
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-600 dark:bg-navy-800">
+                        <div className="space-y-1 text-xs">
+                            <div className="font-bold text-orange-600 dark:text-orange-400">
+                              Puntaje Z ({registro.indicadorUsado || "indicador pediátrico"}): {registro.zScorePrincipal ?? "--"}
+                            </div>
+                            <div className={`flex items-center gap-2 font-bold ${colorClasificacionPediatrica(registro.clasificacionZScore)}`}>
+                              {(registro.clasificacionZScore || "").toLowerCase().includes("obesidad") ? <MdTrendingUp className="h-3 w-3" /> : <MdTrendingDown className="h-3 w-3" />}
+                              {registro.clasificacionZScore || "Sin clasificación"}
+                              {registro.registroDETexto && (
+                                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-navy-600 dark:text-gray-200">
+                                  {registro.registroDETexto}
+                                </span>
+                              )}
+                            </div>
+                            {registro.zScoreTallaEdad !== undefined && (
+                              <div className="text-gray-600 dark:text-gray-300">
+                                Talla/edad Z: {registro.zScoreTallaEdad} · {registro.clasificacionTalla || "Sin clasificación"}
+                              </div>
+                            )}
+                            <div className="text-[10px] font-normal text-gray-500">
+                              Edad: {registro.edadMeses !== undefined ? `${Math.floor(registro.edadMeses / 12)} años y ${registro.edadMeses % 12} meses` : `${registro.edad} años`} · MINSAL Chile 2018 / OMS
+                            </div>
+                          </div>
+                      </div>
+                      )}
+
 
                       {(!registro.esPediatrico || registro.plieguesCalculados) && (
                         <>
@@ -659,6 +682,177 @@ const ListaAntropometria = () => {
                         </div>
                        </div>
                      </div>
+                    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 dark:border-gray-600 dark:bg-navy-700">
+                      <div className="mb-4 flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-600 text-white">
+                          <MdFitnessCenter className="h-5 w-5" />
+                        </div>
+                        <h5 className="text-lg font-bold text-navy-700 dark:text-white">
+                          Área muscular y grasa del brazo
+                        </h5>
+                      </div>
+                      {(() => {
+                        const areas = registro.areasBrazo;
+                        if (!areas) {
+                          return (
+                            <p className={`text-xs ${registro.areasBrazoError ? "font-semibold text-red-600" : "text-gray-500"}`}>
+                              {registro.areasBrazoError || "Sin circunferencia braquial/pliegue tricipital registrados."}
+                            </p>
+                          );
+                        }
+                        const edadMesesReg =
+                          registro.edadMeses ??
+                          (registro.edad ? Math.round(Number(registro.edad) * 12) : 0);
+                        const edadAnos =
+                          edadMesesReg > 0 ? edadMesesReg / 12 : parseFloat(String(registro.edad)) || 0;
+                        const clasif = clasificarAreasBrazo(areas, registro.sexo, edadAnos);
+                        const filaBrazo = (
+                          etiqueta: string,
+                          valor: string,
+                          ind?: "cmb" | "amb" | "agb",
+                        ) => (
+                          <div
+                            key={etiqueta}
+                            className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-600 dark:bg-navy-800"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs text-gray-600 dark:text-gray-400">{etiqueta}</span>
+                              <span className="text-lg font-bold text-navy-700 dark:text-white">{valor}</span>
+                            </div>
+                            {ind && (
+                              <p className="mt-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+                                {clasif[ind]?.banda
+                                  ? `${clasif[ind]!.banda}${
+                                      clasif[ind]!.percentilEstimado !== null
+                                        ? ` · p${clasif[ind]!.percentilEstimado}`
+                                        : ""
+                                    } (${clasif[ind]!.fuente})`
+                                  : "Referencia no disponible"}
+                              </p>
+                            )}
+                          </div>
+                        );
+                        return (
+                          <div className="space-y-2">
+                            {filaBrazo("Área total del brazo (AB)", `${areas.ab} cm²`)}
+                            {filaBrazo("Circ. muscular del brazo (CMB)", `${areas.cmb} cm`, "cmb")}
+                            {filaBrazo("Área muscular del brazo (AMB)", `${areas.amb} cm²`, "amb")}
+                            {filaBrazo("Área grasa del brazo (AGB)", `${areas.agb} cm²`, "agb")}
+                            {areas.ambc !== undefined &&
+                              filaBrazo("Área muscular corregida (AMBc)", `${areas.ambc} cm²`)}
+                            {areas.revisarMediciones && (
+                              <p className="rounded bg-red-50 p-2 text-[10px] font-semibold text-red-700 dark:bg-red-900/20 dark:text-red-300">
+                                Valor negativo (AGB/CMB): revisar las mediciones antes de interpretar.
+                              </p>
+                            )}
+                            {areas.correccionAplicada && (
+                              <p className="text-[10px] text-teal-700 dark:text-teal-400">
+                                Corrección aplicada: {areas.correccionAplicada}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    {(() => {
+                      const tri = Number(registro.tricipital) || 0;
+                      const sub = Number(registro.subescapular) || 0;
+                      const bic = Number(registro.bicipital) || 0;
+                      const sup = Number(registro.suprailiaco) || 0;
+                      if (tri <= 0 && sub <= 0 && bic <= 0 && sup <= 0) return null;
+                      const suma = Math.round((tri + sub + bic + sup) * 10) / 10;
+                      const fila = (etiqueta: string, valor: number) => (
+                        <div
+                          key={etiqueta}
+                          className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-600 dark:bg-navy-800"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-gray-600 dark:text-gray-400">{etiqueta}</span>
+                            <span className="text-lg font-bold text-navy-700 dark:text-white">
+                              {valor > 0 ? `${valor} mm` : "—"}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                      return (
+                        <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 dark:border-gray-600 dark:bg-navy-700">
+                          <div className="mb-4 flex items-center gap-3">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-white">
+                              <MdStraighten className="h-5 w-5" />
+                            </div>
+                            <h5 className="text-lg font-bold text-navy-700 dark:text-white">
+                              Pliegues Cutáneos
+                            </h5>
+                          </div>
+                          <div className="space-y-2">
+                            {fila("Tricipital", tri)}
+                            {fila("Subescapular", sub)}
+                            {fila("Bicipital", bic)}
+                            {fila("Suprailíaco", sup)}
+                            <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-600 dark:bg-navy-800">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-gray-700 dark:text-gray-300">Suma de pliegues</span>
+                                <span className="text-lg font-bold text-navy-700 dark:text-white">
+                                  {suma > 0 ? `${suma} mm` : "—"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 dark:border-gray-600 dark:bg-navy-700">
+                      <div className="mb-4 flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-600 text-white">
+                          <MdCheckCircle className="h-5 w-5" />
+                        </div>
+                        <h5 className="text-lg font-bold text-navy-700 dark:text-white">
+                          Diagnóstico antropométrico
+                        </h5>
+                      </div>
+                      {(() => {
+                        const lineas = construirDiagnosticoAntropometrico({
+                          sexo: registro.sexo,
+                          edad: registro.edad,
+                          edadMeses: registro.edadMeses,
+                          esPediatrico: registro.esPediatrico,
+                          esAdultoMayor: registro.esAdultoMayorFlag,
+                          imc: registro.imc,
+                          clasificacionIMC: registro.clasificacionIMC,
+                          clasificacionZScore: registro.clasificacionZScore,
+                          circunferenciaBraquial:
+                            registro.circunferenciaBraquial ?? registro.brazo,
+                          reservaProteica: registro.reservaProteica,
+                          areasBrazo: registro.areasBrazo ?? null,
+                          cintura: registro.cintura,
+                          subescapular: registro.subescapular,
+                          suprailiaco: registro.suprailiaco,
+                          tricipital: registro.tricipital,
+                          bicipital: registro.bicipital,
+                          relacionCC: registro.relacionCC,
+                        });
+
+                        return (
+                          <div className="space-y-1.5">
+                            {lineas.map((l) => (
+                              <div
+                                key={l.etiqueta}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 dark:border-gray-600 dark:bg-navy-800"
+                              >
+                                <span className="text-xs text-gray-600 dark:text-gray-400">{l.etiqueta}</span>
+                                <span className="text-right text-sm font-bold text-navy-700 dark:text-white">
+                                  {l.valor}
+                                </span>
+                              </div>
+                            ))}
+                            <p className="pt-1 text-[10px] leading-tight text-gray-500 dark:text-gray-400">
+                              Estimación automática · CB/AMB/AGB: Frisancho 1981 · Distribución de grasa:
+                              pliegues central vs periférico · Riesgo CV: cintura (ATP III / IDF)
+                            </p>
+                          </div>
+                        );
+                      })()}
+                    </div>
                     </div>
                     {registro.esPediatrico && (
                       <div className="px-6 pb-6">

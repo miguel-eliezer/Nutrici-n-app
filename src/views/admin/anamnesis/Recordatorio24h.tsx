@@ -48,8 +48,9 @@ const TIEMPOS_SUGERIDOS = [
   { nombre: "Desayuno", hora: "08:00" },
   { nombre: "Media mañana", hora: "11:00" },
   { nombre: "Almuerzo", hora: "" },
-  { nombre: "Merienda", hora: "" },
+  { nombre: "Merienda de la tarde", hora: "16:30" },
   { nombre: "Cena", hora: "20:00" },
+  { nombre: "Merienda nocturna", hora: "22:00" },
   { nombre: "Antes de dormir", hora: "22:30" },
 ];
 

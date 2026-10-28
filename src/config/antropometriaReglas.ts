@@ -8,6 +8,7 @@ import {
   calcularDiagnosticoPediatrico as calcDiag,
   calcularZScoreTallaEdad,
 } from "utils/zScoreCalculator";
+import { tramoFrisanchoCB } from "data/frisancho";
 
 export interface ReglasPediatricas {
   umbralEdad: number;
@@ -72,8 +73,10 @@ export const reglasFFMI: { femenino: ReglasFFMI; masculino: ReglasFFMI } = {
 };
 
 // Reserva proteica (Frisancho) - Circunferencia Braquial
-// Hombres: Disminuida <26 (p10), Límite 26-27 (p10-p25), Adecuada >27 (p25+)
-// Mujeres: Disminuida <24 (p10), Límite 24-25 (p10-p25), Adecuada >25 (p25+)
+// Umbral fijo histórico, usado SOLO como respaldo cuando no hay edad
+// disponible. La clasificación oficial usa los percentiles p10/p25 por edad y
+// sexo de las tablas de Frisancho 1981 (ver data/frisancho.ts):
+// Hombres: Disminuida <p10, Límite p10-p25, Adecuada >p25
 export const reglasReservaProteica: {
   masculino: ReglasReservaProteica;
   femenino: ReglasReservaProteica;
@@ -114,7 +117,10 @@ export const reglasPantorrilla: {
 export const UMBRAL_ADULTO_MAYOR = 65;
 
 export const esPediatrico = (edad: number): boolean => {
-  if (!edad || isNaN(edad) || edad <= 0) return false;
+  // isNaN cubre "edad no informada" (parseInt de vacío). edad === 0 es un bebé
+  // de menos de 1 año (la edad en años redondea a 0): SÍ es pediátrico (MINSAL
+  // <1 año se evalúa por Peso/Edad). Sólo los negativos se descartan.
+  if (edad === undefined || edad === null || isNaN(edad) || edad < 0) return false;
   return edad < reglasPediatricas.umbralEdad;
 };
 
@@ -179,6 +185,17 @@ export const clasificarReservaProteica = (
     const r = reglasReservaProteicaMayor[sexo];
     return cb < r.riesgoMaxCm ? "Disminuida" : "Adecuada";
   }
+  // Frisancho 1981: percentiles p10/p25 específicos por tramo de edad y sexo
+  // (tabla de referencia de 1 a 74.9 años — data/frisancho.ts).
+  if (edad !== undefined) {
+    const tramo = tramoFrisanchoCB(sexo, edad);
+    if (tramo) {
+      if (cb < tramo.p10) return "Disminuida";
+      if (cb <= tramo.p25) return "Límite";
+      return "Adecuada";
+    }
+  }
+  // Sin edad válida: umbral fijo histórico (aprox. p10/p25 adultos jóvenes).
   const r = reglasReservaProteica[sexo];
   if (cb < r.limiteDisminuidaMaxCm) return "Disminuida";
   if (cb <= r.limiteLimiteMaxCm) return "Límite";

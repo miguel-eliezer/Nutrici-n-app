@@ -35,7 +35,8 @@ import {
   registroDE,
   calcularRangoPesoReferenciaPediatrico,
 } from "utils/zScoreCalculator";
-import { clasificarIMC } from "utils/clasificacionIMC";
+import { clasificarIMC, clasificarIMCPediatrico } from "utils/clasificacionIMC";
+import { calcularAreasBrazo, clasificarAreasBrazo } from "utils/areasBrazo";
 
 interface AntropometriaData {
   peso: string;
@@ -112,6 +113,11 @@ interface Resultados {
   pcCefalicoClasificacion?: string;
   pcCefalicoZ?: number;
   pcCefalicoRegistro?: string;
+  /** Áreas del brazo (AB, CMB, AMB, AGB, AMBc) — CB + pliegue tricipital */
+  areasBrazo?: import("utils/areasBrazo").ResultadoAreasBrazo;
+  areasBrazoError?: string;
+  /** Protocolo: aplicar AMBc = AMB −10 (H) / −6,5 (M) */
+  aplicarCorreccionAMB?: boolean;
   fuenteReferencia: string;
 }
 
@@ -171,6 +177,7 @@ const estadoInicialResultados = (): Resultados => ({
   masaMuscularPantorrilla: "",
   diagnosticoAntropometrico: "",
   alertaBicepsVsCB: "",
+  aplicarCorreccionAMB: false,
   indiceContextura: 0,
   clasificacionContextura: "",
   esPediatrico: false,
@@ -318,6 +325,9 @@ const Antropometria = () => {
             pcCefalicoClasificacion: registro.pcCefalicoClasificacion,
             pcCefalicoZ: registro.pcCefalicoZ,
             pcCefalicoRegistro: registro.pcCefalicoRegistro,
+            areasBrazo: registro.areasBrazo,
+            areasBrazoError: undefined,
+            aplicarCorreccionAMB: registro.aplicarCorreccionAMB || false,
           });
 
           if (
@@ -410,7 +420,8 @@ const Antropometria = () => {
     }
   }, [datos.talla, datos.sexo]);
 
-  // Calcular IMC
+  // Calcular IMC — en pediátricos la clasificación sale con z-score
+  // (IMC/Edad OMS); sólo los adultos usan las tablas de IMC de adulto.
   useEffect(() => {
     if (datos.peso && datos.talla) {
       const peso = parseFloat(datos.peso);
@@ -418,7 +429,34 @@ const Antropometria = () => {
 
       if (peso > 0 && talla > 0) {
         const imc = peso / (talla * talla);
-        const { clasificacion, color } = clasificarIMC(imc, datos.edad);
+        const edadNum = parseInt(datos.edad, 10);
+        const esPed =
+          resultados.esPediatrico || (!isNaN(edadNum) && edadNum >= 0 && edadNum < 20);
+
+        let clasificacion: string;
+        let color: string;
+        if (esPed) {
+          const meses = datos.fechaNacimiento
+            ? calcularEdadMeses(datos.fechaNacimiento)
+            : !isNaN(edadNum)
+              ? edadNum * 12
+              : 0;
+          const info = clasificarIMCPediatrico(imc, meses, datos.sexo);
+          clasificacion = info ? info.clasificacion : "No evaluable antes de 5 años";
+          color = info
+            ? /obesidad/i.test(info.clasificacion)
+              ? "text-orange-500"
+              : /sobrepeso/i.test(info.clasificacion)
+                ? "text-yellow-500"
+                : /desnutric/i.test(info.clasificacion)
+                  ? "text-blue-500"
+                  : "text-green-500"
+            : "text-gray-400";
+        } else {
+          const r = clasificarIMC(imc, datos.edad);
+          clasificacion = r.clasificacion;
+          color = r.color;
+        }
 
         setResultados((prev) => ({
           ...prev,
@@ -428,7 +466,14 @@ const Antropometria = () => {
         }));
       }
     }
-  }, [datos.peso, datos.talla, datos.edad]);
+  }, [
+    datos.peso,
+    datos.talla,
+    datos.edad,
+    datos.fechaNacimiento,
+    datos.sexo,
+    resultados.esPediatrico,
+  ]);
 
   // Calcular Rango Peso Ideal
   useEffect(() => {
@@ -565,20 +610,21 @@ const Antropometria = () => {
         const peso = parseFloat(datos.peso);
         const talla = parseFloat(datos.talla) / 100;
 
+        // Durnin & Womersley 1974 (documento "Contenido de grasa por
+        // sumatoria de 4 pliegues"): grupos 17-29, 30-39, 40-49 y 50+.
+        // (<17 no está en el documento; se mantiene la ecuación previa.)
         let DC = 0;
         if (datos.sexo === "masculino") {
           if (edadNum < 17) DC = 1.1533 - 0.0643 * logSuma;
-          else if (edadNum < 19) DC = 1.1620 - 0.063 * logSuma;
-          else if (edadNum < 29) DC = 1.1631 - 0.0632 * logSuma;
-          else if (edadNum < 39) DC = 1.1423 - 0.0632 * logSuma;
-          else if (edadNum < 49) DC = 1.162 - 0.07 * logSuma;
+          else if (edadNum < 30) DC = 1.1631 - 0.0632 * logSuma;
+          else if (edadNum < 40) DC = 1.1423 - 0.0544 * logSuma;
+          else if (edadNum < 50) DC = 1.162 - 0.07 * logSuma;
           else DC = 1.1715 - 0.0779 * logSuma;
         } else {
           if (edadNum < 17) DC = 1.1369 - 0.0598 * logSuma;
-          else if (edadNum < 19) DC = 1.1549 - 0.0678 * logSuma;
-          else if (edadNum < 29) DC = 1.1599 - 0.0717 * logSuma;
-          else if (edadNum < 39) DC = 1.1423 - 0.0632 * logSuma;
-          else if (edadNum < 49) DC = 1.1333 - 0.0612 * logSuma;
+          else if (edadNum < 30) DC = 1.1599 - 0.0717 * logSuma;
+          else if (edadNum < 40) DC = 1.1423 - 0.0632 * logSuma;
+          else if (edadNum < 50) DC = 1.1333 - 0.0612 * logSuma;
           else DC = 1.1339 - 0.0645 * logSuma;
         }
 
@@ -642,7 +688,7 @@ const Antropometria = () => {
         reservaFuente = "ESPEN / Geriatría Clínica";
       } else {
         reserva = clasificarReservaProteica(cb, datos.sexo, edadNum);
-        reservaFuente = "Frisancho (adultos)";
+        reservaFuente = "Frisancho (p10/p25 por edad)";
       }
     }
 
@@ -672,6 +718,41 @@ const Antropometria = () => {
       setResultados((prev) => ({ ...prev, alertaBicepsVsCB: "" }));
     }
   }, [datos.circunferenciaBraquial, datos.maximaProtuberanciaBiceps]);
+
+  // Áreas del brazo: AB, CMB, AMB, AGB y AMBc (CB + pliegue tricipital).
+  // Se recalcula al cambiar CB, PT, sexo o la corrección AMBc (trazabilidad).
+  useEffect(() => {
+    const cb = parseFloat(datos.circunferenciaBraquial) || 0;
+    const hayCB = cb > 0;
+    const hayPT = datos.tricipital !== "" && !isNaN(parseFloat(datos.tricipital));
+    if (hayCB && hayPT) {
+      const res = calcularAreasBrazo({
+        cbCm: cb,
+        ptMm: parseFloat(datos.tricipital),
+        sexo: datos.sexo,
+        aplicarCorreccionAMB: resultados.aplicarCorreccionAMB,
+      });
+      if (res.ok === true) {
+        const areas = res.resultado;
+        setResultados((prev) => ({ ...prev, areasBrazo: areas, areasBrazoError: undefined }));
+      } else {
+        const motivo = res.motivo;
+        setResultados((prev) => ({ ...prev, areasBrazo: undefined, areasBrazoError: motivo }));
+      }
+    } else {
+      setResultados((prev) => ({
+        ...prev,
+        areasBrazo: undefined,
+        areasBrazoError:
+          hayCB && !hayPT ? "Datos insuficientes para calcular (requiere CB y pliegue tricipital)" : undefined,
+      }));
+    }
+  }, [
+    datos.circunferenciaBraquial,
+    datos.tricipital,
+    datos.sexo,
+    resultados.aplicarCorreccionAMB,
+  ]);
 
   // Cálculo de Índice de Contextura (Talla / Muñeca)
   useEffect(() => {
@@ -703,10 +784,19 @@ const Antropometria = () => {
     // Para pediátricos: usar Z-scores como diagnóstico
     if (resultados.esPediatrico) {
       const diagParts: string[] = [];
-      if (resultados.clasificacionZScore) diagParts.push(resultados.clasificacionZScore);
+      const z = resultados.zScorePrincipal;
+      const indicador = resultados.indicadorUsado || "";
+      const zStr = z !== undefined ? (z >= 0 ? `+${z.toFixed(1)}` : z.toFixed(1)) : "";
+      if (resultados.clasificacionZScore) {
+        diagParts.push(
+          indicador
+            ? `${resultados.clasificacionZScore} según ${indicador.toLowerCase()}${zStr ? ` (Z: ${zStr})` : ""}`
+            : resultados.clasificacionZScore,
+        );
+      }
       if (resultados.clasificacionTalla) diagParts.push(`Talla/Edad: ${resultados.clasificacionTalla}`);
       if (resultados.cinturaClasificacion) diagParts.push(`Cintura: ${resultados.cinturaClasificacion}`);
-      const diag = diagParts.length > 0 ? diagParts.join(" | ") : "Evaluaci\u00f3n pedi\u00e1trica pendiente";
+      const diag = diagParts.length > 0 ? diagParts.join(" · ") : "Evaluación pediátrica pendiente";
       setResultados((prev) => ({ ...prev, diagnosticoAntropometrico: diag }));
       return;
     }
@@ -1546,7 +1636,9 @@ const Antropometria = () => {
                     </span>
                   )}
                 </div>
-                {parseFloat(datos.peso) > 0 && parseFloat(datos.talla) > 0 && (
+                {resultados.edadMeses >= 61 &&
+                  parseFloat(datos.peso) > 0 &&
+                  parseFloat(datos.talla) > 0 && (
                   <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
                     IMC calculado: <span className="font-bold text-navy-700 dark:text-white">
                       {(parseFloat(datos.peso) / Math.pow(parseFloat(datos.talla) / 100, 2)).toFixed(2)} kg/m²
@@ -1611,7 +1703,7 @@ const Antropometria = () => {
                   </div>
                   <div className="text-xs text-gray-400">
                      {resultados.esPediatrico
-                       ? `OMS/MINSAL Chile · ${resultados.edadMeses < 24 ? "peso/longitud" : resultados.edadMeses < 61 ? "peso/estatura" : "IMC/edad"} · rango Z -2 a +2`
+                       ? `OMS/MINSAL Chile · ${resultados.edadMeses < 12 ? "peso/edad" : resultados.edadMeses < 24 ? "peso/longitud" : resultados.edadMeses < 61 ? "peso/estatura" : "IMC/edad"} · rango Z -1 a +1`
                       : parseInt(datos.edad, 10) >= 60
                       ? "Rango por IMC 22–27 para adulto mayor"
                       : "Rango por IMC 18,5–24,9"}
@@ -1619,6 +1711,96 @@ const Antropometria = () => {
                 </>
               ) : (
                 <div className="text-sm text-gray-400">Ingrese talla</div>
+              )}
+            </div>
+
+            {/* Área muscular y grasa del brazo: AB, CMB, AMB, AGB y AMBc */}
+            <div className="mb-6 rounded-xl border border-teal-200 bg-teal-50 p-4 dark:border-teal-700 dark:bg-teal-900/10">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-teal-800 dark:text-teal-300">
+                  Área muscular y grasa del brazo
+                </span>
+                <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-teal-800 dark:text-teal-300">
+                  <input
+                    type="checkbox"
+                    checked={!!resultados.aplicarCorreccionAMB}
+                    onChange={(e) =>
+                      setResultados((prev) => ({ ...prev, aplicarCorreccionAMB: e.target.checked }))
+                    }
+                    className="accent-teal-600"
+                  />
+                  Aplicar corrección AMBc
+                </label>
+              </div>
+
+              {resultados.areasBrazo ? (
+                (() => {
+                  const areas = resultados.areasBrazo!;
+                  const edadAnos =
+                    resultados.edadMeses > 0
+                      ? resultados.edadMeses / 12
+                      : parseFloat(datos.edad) || 0;
+                  const clasif = clasificarAreasBrazo(areas, datos.sexo, edadAnos);
+                  const fila = (
+                    etiqueta: string,
+                    valor: string,
+                    ind?: "cmb" | "amb" | "agb",
+                  ) => (
+                    <div
+                      key={etiqueta}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-teal-100 bg-white px-3 py-2 text-xs dark:border-teal-800 dark:bg-navy-800"
+                    >
+                      <span className="font-medium text-gray-600 dark:text-gray-400">
+                        {etiqueta}
+                      </span>
+                      <span className="text-right">
+                        <span className="font-bold text-navy-700 dark:text-white">{valor}</span>
+                        {ind && (
+                          <span className="ml-2 text-[10px] text-gray-500 dark:text-gray-400">
+                            {clasif[ind]?.banda
+                              ? `${clasif[ind]!.banda}${
+                                  clasif[ind]!.percentilEstimado !== null
+                                    ? ` · p${clasif[ind]!.percentilEstimado}`
+                                    : ""
+                                }`
+                              : "Referencia no disponible"}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                  return (
+                    <>
+                      {fila("Área total del brazo (AB)", `${areas.ab} cm²`)}
+                      {fila("Circ. muscular del brazo (CMB)", `${areas.cmb} cm`, "cmb")}
+                      {fila("Área muscular del brazo (AMB)", `${areas.amb} cm²`, "amb")}
+                      {fila("Área grasa del brazo (AGB)", `${areas.agb} cm²`, "agb")}
+                      {areas.ambc !== undefined &&
+                        fila("Área muscular corregida (AMBc)", `${areas.ambc} cm²`)}
+                      {areas.correccionAplicada && (
+                        <p className="mt-1 text-[10px] text-teal-700 dark:text-teal-400">
+                          Corrección aplicada: {areas.correccionAplicada}
+                        </p>
+                      )}
+                      {areas.revisarMediciones && (
+                        <p className="mt-1 rounded bg-red-50 p-1.5 text-[10px] font-semibold text-red-700 dark:bg-red-900/20 dark:text-red-300">
+                          Valor negativo (AGB/CMB): revisar las mediciones antes de interpretar.
+                        </p>
+                      )}
+                      <p className="mt-1.5 text-[10px] text-gray-500 dark:text-gray-400">
+                        Referencia:{" "}
+                        {clasif.cmb?.fuente ?? clasif.amb?.fuente ?? clasif.agb?.fuente ??
+                          "Frisancho 1981 — sin tabla para esta edad"}
+                        {" · "}PT convertido de mm a cm (PT/10)
+                      </p>
+                    </>
+                  );
+                })()
+              ) : (
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {resultados.areasBrazoError ||
+                    "Ingrese circunferencia braquial y pliegue tricipital para calcular AB, CMB, AMB y AGB."}
+                </p>
               )}
             </div>
 
@@ -1877,11 +2059,13 @@ const Antropometria = () => {
                 CB — Reserva Proteica
               </h6>
               <p className="mb-1 text-[10px] font-semibold uppercase text-gray-500">
-                Frisancho (adultos)
+                Frisancho — percentiles p10 / p25 por edad y sexo (1-74.9 años)
               </p>
               <ul className="mb-2 space-y-0.5 text-xs text-gray-600 dark:text-gray-400">
-                <li>• Hombres: Disminuida &lt;29 | Límite 29-31 | Adecuada &gt;31</li>
-                <li>• Mujeres: Disminuida &lt;27 | Límite 27-29 | Adecuada &gt;29</li>
+                <li>• Disminuida: CB &lt; percentil 10</li>
+                <li>• Límite: CB entre p10 y p25</li>
+                <li>• Adecuada: CB &gt; percentil 25</li>
+                <li>• Ejemplo (hombres 25-34): &lt;28,2 | 28,2-30,0 | &gt;30,0 cm</li>
               </ul>
               <p className="mb-1 text-[10px] font-semibold uppercase text-gray-500">
                 ESPEN (adultos ≥65 años)
