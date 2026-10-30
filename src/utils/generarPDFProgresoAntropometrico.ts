@@ -194,35 +194,6 @@ export async function generarPDFProgresoAntropometrico(
 
   y = (doc as any).lastAutoTable.finalY + 6;
 
-  if (esPedi && registrosPaciente.length > 0) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.setTextColor(107, 0, 179);
-    doc.text("Referencia e interpretación pediátrica", margin, y);
-    y += 5;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(60, 60, 60);
-    const actual: any = registrosPaciente[0];
-    const referencia = actual.fuenteReferencia || "MINSAL Chile 2018 · OMS 2006/2007 · estándares LMS 0–19 años";
-    const texto = [
-      `Fuente: ${referencia}.`,
-      `Indicador principal: ${actual.indicadorUsado || "No disponible"}.`,
-      `Puntaje Z principal: ${actual.zScorePrincipal !== undefined ? actual.zScorePrincipal : "No disponible"} · Clasificación: ${actual.clasificacionZScore || "No disponible"}.${actual.registroDETexto ? ` Registro: ${actual.registroDETexto}.` : ""}`,
-      `Talla/Edad: Z ${actual.zScoreTallaEdad !== undefined ? actual.zScoreTallaEdad : "No disponible"} · ${actual.clasificacionTalla || "No disponible"}.`,
-      "El IMC mostrado en la tabla es el valor calculado en kg/m²; no representa por sí solo el puntaje Z.",
-    ];
-    for (const linea of texto) {
-      const lineas = doc.splitTextToSize(linea, contentW);
-      for (const parte of lineas) {
-        if (y >= 260) { doc.addPage(); y = 18; }
-        doc.text(parte, margin, y);
-        y += 4;
-      }
-    }
-    y += 4;
-  }
-
   // Capturar TODAS las gráficas del DOM (puede haber 1 o 2 bloques)
   const chartsEls = graficoElemento
     ? (Array.from(
