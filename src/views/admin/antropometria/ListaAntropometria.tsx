@@ -28,7 +28,7 @@ import CurvasCrecimientoPediatricas from "components/charts/CurvasCrecimientoPed
 import { clasificarAreasBrazo } from "utils/areasBrazo";
 import type { ResultadoAreasBrazo } from "utils/areasBrazo";
 import { construirDiagnosticoAntropometrico } from "utils/diagnosticoAntropometrico";
-import { generarPDFProgresoAntropometrico } from "utils/generarPDFProgresoAntropometrico";
+import { generarPDFProgresoAntropometrico, generarPDFEvaluacionIndividual } from "utils/generarPDFProgresoAntropometrico";
 
 interface RegistroAntropometrico {
   id: string;
@@ -324,6 +324,17 @@ const ListaAntropometria = () => {
                         <MdChildCare className="h-4 w-4" /> Pediátrico
                       </span>
                     )}
+                    <button
+                      onClick={(e) => {
+                        const tarjeta = (e.currentTarget.closest('[data-eval-card="true"]') as HTMLElement) || null;
+                        generarPDFEvaluacionIndividual(id!, registro.id, tarjeta);
+                      }}
+                      title="Imprimir esta evaluación"
+                      className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/30"
+                    >
+                      <MdPictureAsPdf className="h-4 w-4" />
+                      PDF
+                    </button>
                     <button
                       onClick={() =>
                         navigate(`/admin/paciente/antropometria/ver/${registro.id}`, {
