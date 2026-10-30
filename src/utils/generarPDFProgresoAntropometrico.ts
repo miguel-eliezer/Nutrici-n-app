@@ -96,7 +96,9 @@ export async function generarPDFProgresoAntropometrico(
     window.scrollTo(0, 0);
     try {
       return await html2canvas(el, {
-        scale: 3,
+        // Escala 2 (no 3): con muchas evaluaciones pediátricas la generación
+        // tardaba demasiado y congelaba la app; 2 sigue saliendo nítido.
+        scale: 2,
         useCORS: true,
         backgroundColor: "#ffffff",
         logging: false,
