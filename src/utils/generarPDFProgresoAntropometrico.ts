@@ -314,9 +314,10 @@ export async function generarPDFProgresoAntropometrico(
         console.error("Error al capturar evaluación:", err);
       }
 
-      // Parte 2: curvas en la MISMA página, debajo de la tarjeta de la
-      // evaluación (sin subtítulo en el PDF). Se escalan para caber en el
-      // espacio restante; no hace falta que sean enormes.
+      // Parte 2: curvas pediátricas en una página propia. Se escalan
+      // uniformemente para que las 3–4 fichas quepan en una sola página
+      // quedando legibles (piso de escala 0.5); si aun así no caben,
+      // continúan en la página siguiente en vez de quedar diminutas.
       if (curvaEl) {
         try {
           const gridEl = curvaEl.querySelector(".grid") as HTMLElement | null;
@@ -325,20 +326,33 @@ export async function generarPDFProgresoAntropometrico(
           for (const ficha of fichas) canvases.push(await capturar(ficha));
 
           if (canvases.length > 0) {
+            doc.addPage();
+            y = margin;
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(10);
+            doc.setTextColor(107, 0, 179);
+            doc.text("Curvas de crecimiento pediátricas", margin, y);
+            y += 6;
+
             const altoNatural = (c: HTMLCanvasElement) => (c.height * contentW) / c.width;
             const alturas = canvases.map(altoNatural);
             const separacion = (canvases.length - 1) * 3;
             const sumaAlturas = alturas.reduce((a, b) => a + b, 0);
-            const disponible = Math.max(40, pageH - margin - y - 6);
+            const disponible = Math.max(60, pageH - margin - y - 4);
             const escala = Math.max(
-              0.15,
+              0.5,
               Math.min(1, (disponible - separacion) / sumaAlturas),
             );
 
             for (let i = 0; i < canvases.length; i++) {
+              const h = alturas[i] * escala;
+              if (y + h > pageH - margin && y > margin + 8) {
+                doc.addPage();
+                y = margin;
+              }
               const imgData = canvases[i].toDataURL("image/jpeg", 0.92);
               const w = contentW * escala;
-              const h = alturas[i] * escala;
               const x = margin + (contentW - w) / 2;
               doc.addImage(imgData, "JPEG", x, y, w, h);
               y += h + 3 * escala;

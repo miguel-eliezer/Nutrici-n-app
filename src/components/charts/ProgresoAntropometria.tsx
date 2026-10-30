@@ -96,6 +96,9 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
       toolbar: { show: false },
       zoom: { enabled: false },
       fontFamily: "inherit",
+      // Sin animaciones: evita renders atascados a mitad de serie y capturas
+      // incompletas al generar el PDF.
+      animations: { enabled: false },
     },
     dataLabels: { enabled: false },
     stroke: {

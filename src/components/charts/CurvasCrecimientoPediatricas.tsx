@@ -5,7 +5,6 @@ import {
   corregirTalla,
   invertirZScore,
   obtenerTablaLMS,
-  curvaPerimetroCefalico,
 } from "utils/zScoreCalculator";
 import type { Indicador, Sexo } from "utils/zScoreCalculator";
 import type { LMSRow } from "data/whoGrowthStandards";
@@ -82,7 +81,24 @@ function segmentoTabla(indicador: Indicador, edadMeses: number, tabla: LMSRow[])
   // T/E y P/E tienen gráficas separadas: 0–2 años, 2–5 años y (5 años 1 mes a 19/10).
   if (indicador === "tallaEdad" || indicador === "pesoEdad") {
     if (edadMeses < 24) return tabla.filter((r) => r.key <= 24);
-    if (edadMeses < 61) return tabla.filter((r) => r.key >= 24 && r.key <= 60);
+    if (edadMeses < 61) {
+      const tramo = tabla.filter((r) => r.key >= 24 && r.key <= 60);
+      if (indicador !== "tallaEdad") return tramo;
+      // A los 24 meses la tabla trae longitud (86,4 cm en niñas); la gráfica
+      // oficial de 2–5 años arranca en estatura (longitud − 0,7 cm).
+      return tramo.map((r) =>
+        r.key === 24
+          ? {
+              ...r,
+              de2neg: r.de2neg - 0.7,
+              de1neg: r.de1neg - 0.7,
+              mediana: r.mediana - 0.7,
+              de1pos: r.de1pos - 0.7,
+              de2pos: r.de2pos - 0.7,
+            }
+          : r,
+      );
+    }
     return tabla.filter((r) => r.key >= 61);
   }
   // P/T: longitud 45–110 cm (0–2 años) y estatura 65–120 cm (2–5 años).
@@ -192,14 +208,14 @@ function Curva({
     ? {
         min: Math.floor(claveMin / 12),
         max: Math.ceil(claveMax / 12),
-        // Años + 1: así las marcas caen en años exactos (5, 6, 7… como el documento).
-        tickAmount: Math.max(2, Math.ceil(claveMax / 12) - Math.floor(claveMin / 12) + 1),
+        // Marcas trimestrales como el documento; sólo los años llevan rótulo.
+        tickAmount: Math.max(2, (Math.ceil(claveMax / 12) - Math.floor(claveMin / 12)) * 4),
       }
     : esEdad
       ? (() => {
           const span = claveMax - claveMin;
-          const paso = span <= 24 ? 1 : 3; // marcas mensuales o trimestrales
-          return { min: claveMin, max: claveMax, tickAmount: Math.max(6, Math.round(span / paso)) };
+          // Una marca por mes: quedan rotuladas todas las edades del tramo.
+          return { min: claveMin, max: claveMax, tickAmount: Math.max(6, span) };
         })()
       : (() => {
           // P/T: marcas cada 5 cm, como en el documento.
@@ -211,9 +227,14 @@ function Curva({
   const ultima = series.length - 1;
   const grosores = series.map((_, i) => {
     if (i === ultima) return 0;
-    return serieCurvas[i]?.name === "Mediana" ? 3 : 1.8;
+    return serieCurvas[i]?.name === "Mediana" ? 3.5 : 2.5;
   });
-  const marcadores = series.map((_, i) => (i === ultima ? 7 : 0));
+  const marcadores = series.map((_, i) => (i === ultima ? 8 : 0));
+
+  // Si la medición queda fuera del tramo oficial, el punto no se puede dibujar
+  // (el eje es fijo): se avisa en la tarjeta para revisar el dato.
+  const puntoFuera = punto.x < ejeX.min || punto.x > ejeX.max;
+  const unidadEjeX = esEdad ? (escalaAnios ? " años" : " meses") : " cm";
 
   const options: any = {
     chart: {
@@ -221,7 +242,7 @@ function Curva({
       zoom: { enabled: false },
       fontFamily: "inherit",
       background: "#fff",
-      animations: { easing: "easeinout", speed: 400 },
+      animations: { enabled: false },
     },
     colors: series.map((s) => s.color),
     dataLabels: { enabled: false },
@@ -261,12 +282,22 @@ function Curva({
         style: { fontSize: "10px", fontWeight: 600, color: "#6b7280" },
       },
       labels: {
-        style: { fontSize: "9px", colors: "#9ca3af" },
-        // En años sólo se etiquetan los años cumplidos (marcas trimestrales sin número).
+        style: { fontSize: "8px", colors: "#9ca3af" },
+        hideOverlappingLabels: false,
+        // Como el documento oficial: meses 1-11 repetidos y "N años" en cada
+        // año cumplido; en la escala anual sólo los años llevan rótulo.
         formatter: (v: string) => {
           const n = Number(v);
-          if (escalaAnios) return Number.isInteger(n) ? String(n) : "";
-          return String(Math.round(n));
+          if (escalaAnios) {
+            if (!Number.isInteger(n)) return "";
+            return n === 1 ? "1 año" : `${n} años`;
+          }
+          // P/T: eje en centímetros, rótulo simple.
+          if (!esEdad) return String(Math.round(n));
+          const m = Math.round(n);
+          if (m === 0) return "0";
+          if (m % 12 === 0) return m === 12 ? "1 año" : `${m / 12} años`;
+          return String(m % 12);
         },
       },
       axisBorder: { color: "#d1d5db" },
@@ -302,13 +333,13 @@ function Curva({
         {
           x: punto.x,
           y: punto.y,
-          marker: {
-            size: 8,
-            fillColor: COLOR_PACIENTE,
-            strokeColor: "#fff",
-            strokeWidth: 2,
-            radius: 6,
-          },
+              marker: {
+                size: 9,
+                fillColor: COLOR_PACIENTE,
+                strokeColor: "#fff",
+                strokeWidth: 2,
+                radius: 6,
+              },
           label: {
             text: "Paciente",
             borderColor: COLOR_PACIENTE,
@@ -347,12 +378,20 @@ function Curva({
                 : "Peso por estatura"}{" "}
         · {sexo === "femenino" ? "Niñas" : "Niños"} · Mediana y desviación estándar
       </p>
-      <ReactApexChart options={options} series={series} type="line" height={210} />
+      {puntoFuera && (
+        <p className="mb-1 rounded-lg bg-red-50 px-3 py-1.5 text-[11px] font-bold text-red-600 dark:bg-red-900/20 dark:text-red-300">
+          El punto del paciente queda fuera del rango del gráfico ({ejeX.min} a {ejeX.max}
+          {unidadEjeX}). Revise la medición registrada.
+        </p>
+      )}
+      <ReactApexChart options={options} series={series} type="line" height={280} />
     </div>
   );
 }
 
-/** Perímetro cefálico 0–3 años (PCe/E): 5 curvas oficiales + punto del paciente. */
+/*
+ * PCe/E desactivado temporalmente: la anotación del punto del paciente no se
+ * dibuja de forma fiable con la versión actual de ApexCharts (3.54.1).
 function CurvaPC({
   sexo,
   registro,
@@ -383,9 +422,9 @@ function CurvaPC({
   const conPaciente = seriePaciente.length > 0;
   const grosores = series.map((_, i) => {
     if (conPaciente && i === ultima) return 0;
-    return serieCurvas[i]?.name === "Mediana" ? 3 : 1.8;
+    return serieCurvas[i]?.name === "Mediana" ? 3.5 : 2.5;
   });
-  const marcadores = series.map((_, i) => (conPaciente && i === ultima ? 7 : 0));
+  const marcadores = series.map((_, i) => (conPaciente && i === ultima ? 8 : 0));
 
   const options: any = {
     chart: {
@@ -393,7 +432,7 @@ function CurvaPC({
       zoom: { enabled: false },
       fontFamily: "inherit",
       background: "#fff",
-      animations: { easing: "easeinout", speed: 400 },
+      animations: { enabled: false },
     },
     colors: series.map((s) => s.color),
     dataLabels: { enabled: false },
@@ -420,12 +459,22 @@ function CurvaPC({
       type: "numeric",
       min: 0,
       max: 36,
-      tickAmount: 12,
+      // Una marca por mes: quedan rotuladas todas las edades (0 a 3 años).
+      tickAmount: 36,
       title: {
         text: "Edad (meses y años cumplidos)",
         style: { fontSize: "10px", fontWeight: 600, color: "#6b7280" },
       },
-      labels: { style: { fontSize: "9px", colors: "#9ca3af" } },
+      labels: {
+        style: { fontSize: "8px", colors: "#9ca3af" },
+        hideOverlappingLabels: false,
+        formatter: (v: string) => {
+          const m = Math.round(Number(v));
+          if (m === 0) return "0";
+          if (m % 12 === 0) return m === 12 ? "1 año" : `${m / 12} años`;
+          return String(m % 12);
+        },
+      },
       axisBorder: { color: "#d1d5db" },
       axisTicks: { color: "#d1d5db" },
     },
@@ -446,7 +495,7 @@ function CurvaPC({
                 x: edadMeses,
                 y: cefalica,
                 marker: {
-                  size: 8,
+                  size: 9,
                   fillColor: COLOR_PACIENTE,
                   strokeColor: "#fff",
                   strokeWidth: 2,
@@ -483,10 +532,11 @@ function CurvaPC({
       <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">
         Perímetro cefálico por edad · {sexo === "femenino" ? "Niñas" : "Niños"} · Mediana y desviación estándar
       </p>
-      <ReactApexChart options={options} series={series} type="line" height={210} />
+      <ReactApexChart options={options} series={series} type="line" height={280} />
     </div>
   );
 }
+*/
 
 const CurvasCrecimientoPediatricas: React.FC<Props> = ({ registros, sexo, fechaNacimiento }) => {
   // Una sesión por bloque: se dibuja el registro más reciente que se reciba.
@@ -516,9 +566,11 @@ const CurvasCrecimientoPediatricas: React.FC<Props> = ({ registros, sexo, fechaN
             edadMeses={edadMeses}
           />
         ))}
-        {edadMeses <= 36 && (
+        {/* PCe/E desactivado temporalmente: la anotación del paciente no se
+            dibuja de forma fiable con la versión actual de ApexCharts. */}
+        {/* {edadMeses <= 36 && (
           <CurvaPC sexo={sexo} registro={actual} edadMeses={edadMeses} />
-        )}
+        )} */}
       </div>
       <div className="mt-3 border-t border-gray-100 pt-2 dark:border-gray-600">
         <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
