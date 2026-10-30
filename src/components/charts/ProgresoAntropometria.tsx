@@ -71,13 +71,6 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
   };
 
   // Con una sola evaluación no se sugiere tendencia alguna.
-  const soloUnaEvaluacion = registrosOrdenados.length < 2;
-  const mensajeTendencia = (
-    <p className="border-t border-gray-100 px-4 py-3 text-xs font-semibold text-amber-700 dark:border-gray-700 dark:text-amber-300">
-      Se requieren evaluaciones adicionales para visualizar la tendencia.
-    </p>
-  );
-
   // Los datos de composición sin medición NO son cero: se muestra "No registrado".
   const conPliegues = (r: RegistroResumen): boolean =>
     Boolean(r.plieguesCalculados) || Number(r.grasaCorporal) > 0;
@@ -434,7 +427,6 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
             </tbody>
           </table>
         </div>
-        {soloUnaEvaluacion && mensajeTendencia}
 
         <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3" data-pdf-charts="true">
           <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
@@ -553,7 +545,6 @@ const ProgresoAntropometria: React.FC<ProgresoAntropometriaProps> = ({
           </tbody>
         </table>
       </div>
-      {soloUnaEvaluacion && mensajeTendencia}
 
       <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2" data-pdf-charts="true">
         <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-navy-800">
