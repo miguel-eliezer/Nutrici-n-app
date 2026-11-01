@@ -5,7 +5,7 @@ import {
   MdDelete,
   MdSchedule,
 } from "react-icons/md";
-import { ALIMENTOS, buscarAlimento } from "data/alimentos";
+import { ALIMENTOS, buscarAlimento, buscarAlimentoSeguro } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
 import { alimentosSugeridosPara } from "data/comidasPorTiempo";
 import {
@@ -160,15 +160,25 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
   const [tiempoSeleccionadoId, setTiempoSeleccionadoId] = useState<string>("");
 
   // Backfill: completa grupoAlimento/alimentoId/porciones de items guardados
-  // que no traían esos campos, para que tanto la vista como los totales sean correctos.
+  // que no traían esos campos. Sólo clasifica con coincidencia SEGURA (exacta
+  // o prefijo): un texto libre nunca debe quedar adivinado como otro alimento
+  // (p. ej. una fruta) porque el resumen terminaría mostrando grupos que nunca
+  // se registraron. La corrección manual de "Grupo equivalente" se respeta.
   useEffect(() => {
     let cambio = false;
     const nuevos = tiempos.map((t) => ({
       ...t,
       items: t.items.map((it) => {
+        if (it.grupoEquivalente) return it;
+        const alim = buscarAlimentoSeguro(it.alimento ?? "");
+        if (!alim) {
+          if (it.grupoAlimento || it.alimentoId) {
+            cambio = true;
+            return { ...it, grupoAlimento: "", alimentoId: "" };
+          }
+          return it;
+        }
         if (it.grupoAlimento && it.alimentoId && it.porciones) return it;
-        const alim = buscarAlimento(it.alimento ?? "");
-        if (!alim) return it;
         const esp = equivalenciaPorAlimento(alim.id);
         const medida =
           it.medida || (esp ? esp.medida : MEDIDA_DEFAULT_POR_GRUPO[alim.grupo]) || "";
@@ -354,7 +364,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
   };
 
   const renderItem = (idT: string, item: ItemComida) => {
-    const alimRender = buscarAlimento(item.alimento ?? "");
+    const alimRender = buscarAlimentoSeguro(item.alimento ?? "");
     // Sugerencias filtradas por el tiempo de comida (no bloquea lo escrito a mano)
     const nombreTiempo = tiempos.find((t) => t.id === idT)?.nombre ?? "";
     const alimentosSugeridos = alimentosSugeridosPara(nombreTiempo);
@@ -410,19 +420,36 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                 defaultValue={item.alimento ?? ""}
                 key={`${item.id}-food`}
                 onInput={(e) => {
-                  const val = (e.target as HTMLInputElement).value.trim();
-                  const alim = buscarAlimento(val);
+                  const texto = (e.target as HTMLInputElement).value;
+                  const val = texto.trim();
+                  // Sólo se asigna alimento/grupo con coincidencia segura
+                  // (exacta o prefijo): mientras se escribe texto libre no se
+                  // debe adivinar un alimento (p. ej. "Piña" al escribir
+                  // "pizza…") y dejarlo clasificado como fruta.
+                  const alim = buscarAlimentoSeguro(val);
                   if (alim) {
                     const especial = equivalenciaPorAlimento(alim.id);
                     const grupoMedidas = medidasParaGrupo(alim.grupo);
-                    const esNuevo = alim.id !== item.alimentoId;
+                    const esNuevo = alim.id !== item.alimentoId && !!item.alimentoId;
                     actualizarItem(idT, item.id, {
-                      alimento: (e.target as HTMLInputElement).value,
+                      alimento: texto,
                       alimentoId: alim.id,
                       grupoAlimento: alim.grupo,
                       medida: especial?.medida || grupoMedidas[0]?.medida || "",
                       ...(esNuevo ? { cantidadValor: "", porciones: "" } : {}),
                     });
+                  } else if (item.alimentoId || item.grupoAlimento) {
+                    // El texto ya no corresponde a un alimento del catálogo:
+                    // se retira la clasificación para que el resumen no cuente
+                    // un grupo que nunca se registró.
+                    actualizarItem(idT, item.id, {
+                      alimento: texto,
+                      alimentoId: "",
+                      grupoAlimento: "",
+                      medida: "",
+                    });
+                  } else {
+                    actualizarItem(idT, item.id, { alimento: texto });
                   }
                 }}
                 placeholder="Alimento (ej: Arepa, Harina de maíz...)"
@@ -555,6 +582,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                  }}
                 className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium normal-case text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
               >
+                <option value="">— Elija grupo equivalente —</option>
                 {EQUIVALENTES_ANAMNESIS.map((e) => (
                    <option key={e.clave} value={e.clave}>{e.nombre}</option>
                 ))}

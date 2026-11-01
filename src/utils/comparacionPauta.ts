@@ -1,7 +1,7 @@
 import { PlanNutricionalData } from "views/admin/plan/types";
 import { GRUPOS } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
-import { calcularIngestaHabitual } from "./ingestaHabitual";
+import { calcularIngestaHabitual, claveEquivalenteAlimento } from "./ingestaHabitual";
 
 export interface FilaComparacion {
   clave: string;
@@ -75,17 +75,38 @@ export const ICONO_GRUPO: Record<string, string> = {
   bebidas: "🥤",
 };
 
+// Equivalente de anamnesis -> grupo del resumen. Usa el MISMO criterio que la
+// ingesta habitual (grupo equivalente manual, catálogo del alimento o
+// grupoAlimento), para que el "consumido" y la energía estimada siempre
+// coincidan y las correcciones manuales de "Grupo equivalente" se respeten.
+const EQUIVALENTE_A_GRUPO: Record<string, GrupoAlimento> = {
+  cereales: "cereales",
+  verduras_color: "verduras",
+  verduras_verdes: "verduras",
+  frutas: "frutas",
+  carnes_ag: "proteinas_animales",
+  carnes_bg: "proteinas_animales",
+  leguminosas: "proteinas_vegetales",
+  lacteos_ag: "lacteos",
+  lacteos_mg: "lacteos",
+  lacteos_bg: "lacteos",
+  grasas: "lipidos",
+  aceites: "grasas",
+  azucar: "azucares",
+};
+
 export function consumoPorGrupos(recordatorio: any[]): Record<string, number> {
   const acumulado: Record<string, number> = {};
   if (!Array.isArray(recordatorio)) return acumulado;
   recordatorio.forEach((tiempo: any) => {
     const items = Array.isArray(tiempo?.items) ? tiempo.items : [];
     items.forEach((item: any) => {
-      if (!item?.grupoAlimento || !item?.porciones) return;
-      const porciones = parseFloat(String(item.porciones).replace(",", "."));
+      const clave = claveEquivalenteAlimento(item);
+      const grupo = clave ? EQUIVALENTE_A_GRUPO[clave] : undefined;
+      if (!grupo) return;
+      const porciones = parseFloat(String(item?.porciones ?? "").replace(",", "."));
       if (isNaN(porciones) || porciones <= 0) return;
-      const g = item.grupoAlimento as GrupoAlimento;
-      acumulado[g] = (acumulado[g] || 0) + porciones;
+      acumulado[grupo] = (acumulado[grupo] || 0) + porciones;
     });
   });
   return acumulado;

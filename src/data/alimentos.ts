@@ -275,3 +275,15 @@ export const buscarAlimento = (texto: string): Alimento | undefined => {
     ALIMENTOS.find((a) => a.nombre.toLowerCase().includes(t))
   );
 };
+
+// Versión estricta, para ASIGNAR automáticamente alimento/grupo: sólo
+// coincidencia exacta o prefijo de 3+ caracteres. Evita que texto libre
+// (p. ej. "pizza con queso") quede clasificado a ciegas por coincidencia
+// parcial (p. ej. "Piña") y el resumen muestre grupos nunca registrados.
+export const buscarAlimentoSeguro = (texto: string): Alimento | undefined => {
+  const t = (texto ?? "").trim().toLowerCase();
+  if (t.length < 3) return undefined;
+  const exacto = ALIMENTOS.find((a) => a.nombre.toLowerCase() === t);
+  if (exacto) return exacto;
+  return ALIMENTOS.find((a) => a.nombre.toLowerCase().startsWith(t));
+};
