@@ -25,6 +25,7 @@ interface ResumenDiaData {
 }
 
 export interface AnamnesisData {
+  id?: string;
   pacienteId: string;
   fecha: string;
   recordatorio24h: TiempoComidaData[];
@@ -141,6 +142,33 @@ const AnamnesisAlimentaria = () => {
     lista.sort(
       (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
     );
+
+    // Reparar duplicados históricos: la hidratación desde archivos concatenaba
+    // las entradas (que no tenían id) en cada inicio de la app, generando
+    // decenas de copias con la misma fecha. Se conserva una por fecha.
+    const fechasVistas = new Set<string>();
+    const unicos: AnamnesisData[] = [];
+    let hayDuplicados = false;
+    for (const h of lista) {
+      const f = h?.fecha || "";
+      if (f) {
+        if (fechasVistas.has(f)) {
+          hayDuplicados = true;
+          continue;
+        }
+        fechasVistas.add(f);
+      }
+      unicos.push(h);
+    }
+    if (hayDuplicados) {
+      lista = unicos;
+      try {
+        localStorage.setItem(keyHist, JSON.stringify(lista));
+      } catch {
+        /* ignore */
+      }
+    }
+
     setHistorial(lista);
 
     if (lista.length > 0) {
@@ -173,6 +201,7 @@ const AnamnesisAlimentaria = () => {
     if (!id) return;
     const payload: AnamnesisData = {
       ...data,
+      id: data.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)),
       pacienteId: id,
       fecha: new Date().toISOString(),
       resumenIngesta: calcularIngestaHabitual(data.recordatorio24h || []),

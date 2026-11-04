@@ -592,14 +592,23 @@ function hidratarDesdeArchivos(archivos: Record<string, string>) {
         const listaArchivo = JSON.parse(actual);
         const listaLocal = JSON.parse(value);
         if (!Array.isArray(listaArchivo) || !Array.isArray(listaLocal)) continue;
-        const ids = new Set(listaArchivo.map((item: any) => String(item?.id ?? "")));
-        const combinada = [
-          ...listaArchivo,
-          ...listaLocal.filter((item: any) => {
-            const itemId = String(item?.id ?? "");
-            return !itemId || !ids.has(itemId);
-          }),
-        ];
+        // Identidad: id si existe, si no fecha (las anamnesis no traen id;
+        // antes se deduplicaba sólo por id y las entradas sin id se
+        // concatenaban en cada inicio, duplicando el historial).
+        const claveDe = (item: any): string => {
+          const id = item?.id;
+          if (id !== undefined && id !== null && String(id) !== "") return `id:${id}`;
+          if (item?.fecha) return `fecha:${item.fecha}`;
+          return "";
+        };
+        const vistas = new Set<string>();
+        const combinada = [...listaArchivo, ...listaLocal].filter((item: any) => {
+          const k = claveDe(item);
+          if (!k) return true; // sin identificador: conservar (no perder datos)
+          if (vistas.has(k)) return false;
+          vistas.add(k);
+          return true;
+        });
         localStorage.setItem(key, JSON.stringify(combinada));
       } catch {
         // Conservar la versión de archivo si el formato antiguo no es JSON válido.

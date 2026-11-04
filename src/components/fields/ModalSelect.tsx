@@ -65,10 +65,12 @@ function ModalSelect({ id, label, extra, value = "", onChange, options, placehol
   const handleAddOther = () => {
     if (otherValue.trim() && otherValue.trim() !== "__other__") {
       const otherVals = otherValue.split(",").map(v => v.trim()).filter(v => v);
+      // Se MANTIENEN las opciones predeterminadas ya seleccionadas; sólo se
+      // agregan los valores escritos a mano (sin duplicados).
       const newSelected = multiple
-        ? [...selectedValues.filter(v => !options.some(opt => opt.value === v)), ...otherVals]
+        ? Array.from(new Set([...selectedValues, ...otherVals]))
         : otherVals;
-      
+
       setSelectedValues(newSelected);
       onChange?.(newSelected.join(", "));
       setOtherValue("");
