@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 
 export async function generarPDFSeguimiento(
   pacienteId: string | number,
@@ -17,10 +18,10 @@ export async function generarPDFSeguimiento(
   }
 
   const nombre = paciente.nombre || "Paciente";
-  const edad = paciente.edad || "";
+  const edad = edadTexto(paciente.fechaNacimiento, paciente.edad, "");
   const sexo = paciente.sexo === "masculino" ? "Masculino" : "Femenino";
-  const edadNum = parseInt(edad, 10);
-  const esPedi = !isNaN(edadNum) && edadNum > 0 && edadNum < 20;
+  const edadNum = edadAnios(paciente.fechaNacimiento, paciente.edad);
+  const esPedi = edadNum !== null && edadNum < 20;
 
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
@@ -41,7 +42,7 @@ export async function generarPDFSeguimiento(
   doc.setTextColor(60, 60, 60);
   doc.text(`Paciente: ${nombre}`, margin, y);
   doc.text(
-    `${edad} años · ${sexo}${esPedi ? " · Pediátrico" : " · Adulto"}`,
+    `${edad ? `${edad} · ` : ""}${sexo}${esPedi ? " · Pediátrico" : " · Adulto"}`,
     pageW - margin,
     y,
     { align: "right" },

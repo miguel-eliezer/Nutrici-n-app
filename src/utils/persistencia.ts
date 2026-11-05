@@ -719,6 +719,14 @@ export async function recargarDesdeArchivo(): Promise<void> {
   const archivos = await invoke<Record<string, string>>("leer_archivos");
   archivosExistentes = new Set(Object.keys(archivos));
   hidratarDesdeArchivos(archivos);
+  // Las edades derivadas de la fecha de nacimiento se recalculan tras
+  // rehidratar, por si los archivos traen valores antiguos.
+  try {
+    const { actualizarEdadesHistoriasClinicas } = await import("./edadPaciente");
+    actualizarEdadesHistoriasClinicas();
+  } catch {
+    /* ignore */
+  }
 }
 
 /**

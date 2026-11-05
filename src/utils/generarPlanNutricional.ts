@@ -20,6 +20,7 @@ import { calcularComparacion } from "utils/comparacionPauta";
 import { obtenerEtiquetasClinicas } from "data/condicionesClinicas";
 import { clasificarIMCPediatrico } from "utils/clasificacionIMC";
 import { calcularEdadMeses } from "utils/zScoreCalculator";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 import {
   calcularEnergiaObjetivo,
   resolverDatosClinicosCalculo,
@@ -128,17 +129,6 @@ function extraerBottom(span: HTMLElement): number {
   const style = span.getAttribute("style") || "";
   const match = style.match(/bottom:\s*([\d.]+)px/);
   return match ? parseFloat(match[1]) : 0;
-}
-
-function calcularEdad(fechaNacimiento?: string): number | null {
-  if (!fechaNacimiento) return null;
-  const nac = new Date(fechaNacimiento + "T00:00:00");
-  if (isNaN(nac.getTime())) return null;
-  const hoy = new Date();
-  let edad = hoy.getFullYear() - nac.getFullYear();
-  const m = hoy.getMonth() - nac.getMonth();
-  if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
-  return edad >= 0 ? edad : null;
 }
 
 /** Imagen de modelo pediátrico según el rango de edad del paciente. Los
@@ -480,7 +470,7 @@ function reemplazarPaginaDatosPaciente(
   secDatos.textContent = "Datos del paciente:";
   content.appendChild(secDatos);
 
-  const edadStr = String(paciente.edad || "");
+  const edadStr = edadTexto(paciente.fechaNacimiento, paciente.edad, "");
   const fnacStr = paciente.fechaNacimiento
     ? new Date(paciente.fechaNacimiento + "T00:00:00").toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit", year: "numeric" })
     : "";
@@ -500,7 +490,7 @@ function reemplazarPaginaDatosPaciente(
   };
 
   addField("Nombre y apellido", paciente.nombre);
-  if (edadStr) addField("Edad", edadStr + " años");
+  if (edadStr) addField("Edad", edadStr);
   if (fnacStr) addField("Fecha de nacimiento", fnacStr);
   addField("Motivo de consulta", paciente.motivoConsulta);
 
@@ -1769,7 +1759,7 @@ function crearPaginaDistribucionCalorica(planData: any, paciente: any, antropome
     const datosPdf = resolverDatosClinicosCalculo(
       planData.datosPaciente,
       planData.datosAntropometricos,
-      { edad: String(paciente?.edad || calcularEdad(paciente?.fechaNacimiento) || ""), sexo: paciente?.sexo || "" },
+      { edad: String(edadAnios(paciente?.fechaNacimiento, paciente?.edad) ?? ""), sexo: paciente?.sexo || "" },
       antropometriaVigente
     );
     const calcEPdf = calcularEnergiaObjetivo(
@@ -2015,16 +2005,13 @@ function reemplazarPagina3ConBloqueLimpio(
   const esFem = sexoKey === "femenino" || sexoKey === "mujer";
   const adjSexo = esFem ? "a" : "";
   const labelSexo = esFem ? "femenina" : "masculino";
-  const edadVal = paciente?.edad || "";
-  const edadParse = parseInt(String(edadVal), 10);
-  const edadNum = !isNaN(edadParse)
-    ? edadParse
-    : calcularEdad(paciente?.fechaNacimiento) ?? NaN;
+  const edadVal = edadTexto(paciente?.fechaNacimiento, paciente?.edad, "");
+  const edadNum = edadAnios(paciente?.fechaNacimiento, paciente?.edad) ?? NaN;
   const esPacientePedi = !isNaN(edadNum) && edadNum >= 0 && edadNum < 20;
   // Pediátricos: no se usa la palabra "adulto"; adultos: concordancia de género.
   const cabeceraEdad = esPacientePedi
-    ? `Paciente ${labelSexo} de ${edadVal} años`
-    : `Paciente adult${adjSexo} ${labelSexo} de ${edadVal} años`;
+    ? `Paciente ${labelSexo} de ${edadVal}`
+    : `Paciente adult${adjSexo} ${labelSexo} de ${edadVal}`;
   // Pediátricos ≥5 años: el IMC se reporta con z-score (IMC/Edad, MINSAL).
   // En menores de 5 años el estado nutricional se evalúa con peso y talla,
   // así que el plan no muestra el IMC (regla MINSAL 2018).
@@ -2596,7 +2583,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     ? { peso: r.peso, talla: r.talla, imc: r.imc, cintura: r.cintura }
     : { peso: 0, talla: 0, imc: 0, cintura: 0 };
   const edadPaciente =
-    String(paciente.edad || calcularEdad(paciente.fechaNacimiento) || "");
+    String(edadAnios(paciente.fechaNacimiento, paciente.edad) ?? "");
   const pacBase = {
     nombre: paciente.nombre || "",
     edad: edadPaciente,

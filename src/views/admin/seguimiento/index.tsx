@@ -13,6 +13,7 @@ import {
   MdPictureAsPdf,
 } from "react-icons/md";
 import { generarPDFSeguimiento } from "utils/generarPDFSeguimiento";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 
 interface HistoriaClinica {
   id: string | number;
@@ -177,8 +178,8 @@ const Seguimiento = () => {
 
   const esPediatrico = useMemo(() => {
     if (!paciente) return false;
-    const edad = parseInt(paciente.edad || "0", 10);
-    return edad > 0 && edad < 20;
+    const edad = edadAnios(paciente.fechaNacimiento, paciente.edad);
+    return edad !== null && edad > 0 && edad < 20;
   }, [paciente]);
 
   const fechasUnicas = useMemo(() => {
@@ -371,7 +372,7 @@ const Seguimiento = () => {
               {paciente.nombre}
             </h2>
             <p className="text-sm text-gray-600">
-              {paciente.edad} años · {paciente.sexo === "masculino" ? "Masculino" : "Femenino"}
+              {edadTexto(paciente.fechaNacimiento, paciente.edad)} · {paciente.sexo === "masculino" ? "Masculino" : "Femenino"}
               {esPediatrico ? " · Pediátrico" : " · Adulto"}
             </p>
           </div>

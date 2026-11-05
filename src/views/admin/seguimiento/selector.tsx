@@ -10,12 +10,14 @@ import {
 } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 import { esPediatrico } from "config/antropometriaReglas";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 
 interface Paciente {
   id: number;
   nombre: string;
   cedula: string;
   edad: string;
+  fechaNacimiento?: string;
   telefono: string;
   email: string;
   ocupacion: string;
@@ -57,7 +59,7 @@ const SeguimientoSelector = () => {
     }
     if (filtroTipo !== "todos") {
       lista = lista.filter((p) => {
-        const esPedi = esPediatrico(parseInt(p.edad, 10));
+        const esPedi = esPediatrico(edadAnios(p.fechaNacimiento, p.edad) ?? NaN);
         return filtroTipo === "pediatrico" ? esPedi : !esPedi;
       });
     }
@@ -70,8 +72,12 @@ const SeguimientoSelector = () => {
 
   const counts = {
     todos: pacientes.length,
-    adulto: pacientes.filter((p) => !esPediatrico(parseInt(p.edad, 10))).length,
-    pediatrico: pacientes.filter((p) => esPediatrico(parseInt(p.edad, 10))).length,
+    adulto: pacientes.filter(
+      (p) => !esPediatrico(edadAnios(p.fechaNacimiento, p.edad) ?? NaN),
+    ).length,
+    pediatrico: pacientes.filter((p) =>
+      esPediatrico(edadAnios(p.fechaNacimiento, p.edad) ?? NaN),
+    ).length,
   };
 
   return (
@@ -180,7 +186,9 @@ const SeguimientoSelector = () => {
           : "flex w-full flex-col gap-3"
         }>
           {pacientesFiltrados.map((paciente) => {
-            const esPedi = esPediatrico(parseInt(paciente.edad, 10));
+            const esPedi = esPediatrico(
+              edadAnios(paciente.fechaNacimiento, paciente.edad) ?? NaN,
+            );
             return (
               <Card
                 key={paciente.id}
@@ -219,7 +227,7 @@ const SeguimientoSelector = () => {
                       <div className="flex flex-col items-center">
                         <p className="text-xs uppercase tracking-wider text-gray-400">Edad</p>
                         <p className="text-sm font-bold text-navy-700 dark:text-white">
-                          {paciente.edad} años
+                          {edadTexto(paciente.fechaNacimiento, paciente.edad)}
                         </p>
                       </div>
                       <div className="flex flex-col items-center">
@@ -271,7 +279,9 @@ const SeguimientoSelector = () => {
                       <div className="hidden sm:flex items-center gap-6">
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Edad</p>
-                          <p className="text-sm font-bold text-navy-700 dark:text-white">{paciente.edad} años</p>
+                          <p className="text-sm font-bold text-navy-700 dark:text-white">
+                            {edadTexto(paciente.fechaNacimiento, paciente.edad)}
+                          </p>
                         </div>
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Cédula</p>

@@ -6,6 +6,7 @@ import {
   SITUACIONES_CLINICAS,
   VALORACIONES_NUTRICIONALES,
 } from "data/condicionesClinicas";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 
 applyPlugin(jsPDF);
 
@@ -225,7 +226,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     ...(paciente.representante
       ? [`Representante: ${paciente.representante}`]
       : []),
-    `Edad: ${paciente.edad || "No registrada"} años`,
+    `Edad: ${edadTexto(paciente.fechaNacimiento, paciente.edad, "No registrada")}`,
     `Fecha de nacimiento: ${paciente.fechaNacimiento || "No registrada"}`,
     `Cédula: ${paciente.cedula || "No registrada"}`,
     `Sexo: ${(paciente as any).sexo === "masculino" ? "Masculino" : (paciente as any).sexo === "femenino" ? "Femenino" : textoSi((paciente as any).sexo)}`,
@@ -623,7 +624,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setTextColor(0, 0, 0);
 
     const edadRegistro = parseInt(registro.edad || "0", 10) || 0;
-    const edadPaciente = parseInt(paciente.edad || "0", 10) || 0;
+    const edadPaciente = edadAnios(paciente.fechaNacimiento, paciente.edad) ?? 0;
     const esPedi = registro.esPediatrico === true || (edadRegistro > 0 && edadRegistro < 20) || (edadPaciente > 0 && edadPaciente < 20);
 
     const antro: string[] = [

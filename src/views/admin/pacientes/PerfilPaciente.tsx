@@ -12,13 +12,17 @@ import {
   MdEditNote,
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
+import { edadAnios } from "utils/edadPaciente";
 import { generarPDFConsulta } from "utils/generarPDFConsulta";
 
 const PacientePerfil = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [nombrePaciente, setNombrePaciente] = useState("Cargando...");
-  const [edadPaciente, setEdadPaciente] = useState<string>("");
+  const [edadPaciente, setEdadPaciente] = useState<{
+    fechaNacimiento?: string;
+    edad?: string;
+  }>({});
   const [ultimoCierre, setUltimoCierre] = useState<{
     resumenConsulta?: string;
     observacionesEnfoque?: string;
@@ -41,7 +45,10 @@ const PacientePerfil = () => {
 
       if (encontrado) {
         setNombrePaciente(encontrado.nombre);
-        setEdadPaciente(encontrado.edad || "");
+        setEdadPaciente({
+          fechaNacimiento: encontrado.fechaNacimiento || "",
+          edad: encontrado.edad || "",
+        });
       } else {
         setNombrePaciente("Paciente no encontrado");
       }
@@ -117,7 +124,9 @@ const PacientePerfil = () => {
     }
   }, [id]);
 
-  const esPedi = esPediatrico(parseInt(edadPaciente, 10));
+  const esPedi = esPediatrico(
+    edadAnios(edadPaciente.fechaNacimiento, edadPaciente.edad) ?? NaN,
+  );
 
   const secciones = [
     {

@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
+import { edadTexto } from "utils/edadPaciente";
 import { usePlanPaciente } from "./hooks/usePlanPaciente";
 import {
   PlanNutricionalData,
@@ -1619,7 +1620,7 @@ const PlanNutricional = () => {
               </h2>
             </div>
             <p className="text-sm text-gray-500">
-              {paciente.edad} años · {paciente.sexo}
+              {edadTexto(paciente.fechaNacimiento, paciente.edad)} · {paciente.sexo}
             </p>
           </div>
         </div>

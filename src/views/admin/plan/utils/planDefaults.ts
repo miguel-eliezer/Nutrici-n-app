@@ -23,6 +23,7 @@ import {
 } from "utils/resumenAntropometria";
 import { clasificarIMCPediatrico, fraseNutricionalAmable } from "utils/clasificacionIMC";
 import { buscarLMS, calcularEdadMeses, calcularZScore } from "utils/zScoreCalculator";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 import {
   CONDICIONES_CLINICAS,
   SITUACIONES_CLINICAS,
@@ -199,7 +200,7 @@ export function generarDiagnosticoIntegrado(
   if (imc && cintura) {
     const riesgo = riesgoCintura(cintura, paciente.sexo);
     const sexoTexto = textoSexo(paciente.sexo, paciente.edad);
-    const edadNumP = parseInt(paciente.edad || "0", 10);
+    const edadNumP = edadAnios(paciente.fechaNacimiento, paciente.edad) ?? NaN;
     const esPedi = !isNaN(edadNumP) && edadNumP >= 0 && edadNumP < 20;
     const edadMesesP = paciente.fechaNacimiento
       ? calcularEdadMeses(paciente.fechaNacimiento)
@@ -207,24 +208,29 @@ export function generarDiagnosticoIntegrado(
         ? edadNumP * 12 + 6
         : 0;
     const zTxt = (z: number) => `${z > 0 ? "+" : ""}${z.toFixed(2).replace(".", ",")}`;
+    const edadTxt = edadTexto(
+      paciente.fechaNacimiento,
+      paciente.edad,
+      paciente.edad || "—",
+    );
 
     if (esPedi) {
       // Menores: IMC/Edad con z-score (≥5 años); antes de5 años el indicador
       // oficial es Peso/Talla. Texto en lenguaje simple: lo lee el paciente.
       const infoIMC = clasificarIMCPediatrico(imc, edadMesesP, paciente.sexo);
       if (infoIMC) {
-        texto = `Paciente ${sexoTexto} de ${paciente.edad} años de edad presenta un IMC por edad de Z ${zTxt(infoIMC.z)}, ${fraseNutricionalAmable(infoIMC.z)} (IMC ${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
+        texto = `Paciente ${sexoTexto} de ${edadTxt} de edad presenta un IMC por edad de Z ${zTxt(infoIMC.z)}, ${fraseNutricionalAmable(infoIMC.z)} (IMC ${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
       } else if (edadMesesP < 61 && peso > 0 && talla > 0) {
         const sx = (paciente.sexo || "").toLowerCase().startsWith("femen") ? "femenino" : "masculino";
         const lms = buscarLMS(edadMesesP < 24 ? "pesoLongitud" : "pesoEstatura", sx, talla);
         if (lms) {
           const z = Math.round(calcularZScore(peso, lms.L, lms.M, lms.S) * 100) / 100;
-          texto = `Paciente ${sexoTexto} de ${paciente.edad} años de edad presenta un peso para su talla de Z ${zTxt(z)}, ${fraseNutricionalAmable(z)} y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
+          texto = `Paciente ${sexoTexto} de ${edadTxt} de edad presenta un peso para su talla de Z ${zTxt(z)}, ${fraseNutricionalAmable(z)} y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
         }
       }
     } else {
       const clasificacion = clasificarIMC(imc, paciente.edad);
-      texto = `Paciente ${sexoTexto} de ${paciente.edad} años de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
+      texto = `Paciente ${sexoTexto} de ${edadTxt} de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
     }
   }
 

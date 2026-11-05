@@ -7,6 +7,7 @@ import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import Checkbox from "components/checkbox";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
+import { calcularEdadDetallada, edadAnios } from "utils/edadPaciente";
 import { vaciarPendientesAsync } from "utils/persistencia";
 import {
   CONDICIONES_CLINICAS,
@@ -234,7 +235,14 @@ const NFTMarketplace = () => {
         const list = JSON.parse(raw);
         const found = list.find((h: any) => String(h.id) === String(editandoId));
         if (found) {
-          setPaciente((prev) => deepMerge(prev, found));
+          setPaciente((prev) => {
+            const merged = deepMerge(prev, found);
+            // La edad se deriva de la fecha de nacimiento: recalcular al cargar
+            // para que no quede desactualizada respecto al tiempo transcurrido.
+            const detallada = calcularEdadDetallada(merged.fechaNacimiento);
+            if (detallada) merged.edad = String(detallada.anios);
+            return merged;
+          });
         } else {
           alert("No se encontró la historia para editar.");
           navigate("/admin/historias");
@@ -349,6 +357,12 @@ const NFTMarketplace = () => {
   
   const guardarHistoria = async () => {
     try {
+      // La edad siempre se deriva de la fecha de nacimiento antes de persistir.
+      const detallada = calcularEdadDetallada(paciente.fechaNacimiento);
+      const pacienteAguardar = detallada
+        ? { ...paciente, edad: String(detallada.anios) }
+        : paciente;
+
       const raw = localStorage.getItem("historiasClinicas");
       const parseado = raw ? JSON.parse(raw) : [];
       const historiasGuardadas: any[] = Array.isArray(parseado)
@@ -368,7 +382,7 @@ const NFTMarketplace = () => {
 
         historiasGuardadas[idx] = {
           ...historiasGuardadas[idx],
-          ...paciente,
+          ...pacienteAguardar,
           id: Number(editandoId),
           fechaModificacion: new Date().toLocaleDateString(),
           horaModificacion: new Date().toLocaleTimeString(),
@@ -391,7 +405,7 @@ const NFTMarketplace = () => {
       }
 
       const nuevaHistoria = {
-        ...paciente,
+        ...pacienteAguardar,
         id: Date.now(),
         fechaCreacion: new Date().toLocaleDateString(),
         horaCreacion: new Date().toLocaleTimeString(),
@@ -685,7 +699,8 @@ const NFTMarketplace = () => {
               ))}
             </div>
           </div>
-          {(parseInt(paciente.edad, 10) || 0) > 0 && (parseInt(paciente.edad, 10) || 0) < 20 && (
+          {(edadAnios(paciente.fechaNacimiento, paciente.edad) ?? 0) > 0 &&
+            (edadAnios(paciente.fechaNacimiento, paciente.edad) ?? 0) < 20 && (
             <InputField id="representante" label="Nombre del representante" extra="" placeholder="Nombre del representante o tutor" variant="default" value={paciente.representante || ""} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("representante", e.target.value)} />
           )}
           <InputField id="telefono" label="Teléfono*" extra="" placeholder="Número de teléfono" variant="default" value={paciente.telefono} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("telefono", e.target.value)} />

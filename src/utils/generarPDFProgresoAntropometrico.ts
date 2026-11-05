@@ -2,6 +2,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import html2canvas from "html2canvas";
+import { edadAnios } from "utils/edadPaciente";
 
 interface RegistroResumen {
   id: string;
@@ -200,9 +201,9 @@ export async function generarPDFProgresoAntropometrico(
     return;
   }
 
-  const edadNum = parseInt(String(paciente?.edad || ""), 10);
+  const edadNum = edadAnios(paciente?.fechaNacimiento, paciente?.edad);
   const esPedi = registrosPaciente.some((r: any) => r.esPediatrico === true) ||
-    (!isNaN(edadNum) && edadNum < 20);
+    (edadNum !== null && edadNum < 20);
 
   // Un pediátrico con composición corporal se trata como adulto
   const tieneComposicion = registrosPaciente.some(

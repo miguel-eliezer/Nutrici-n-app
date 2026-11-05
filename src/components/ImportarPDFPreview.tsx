@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { MdCheck, MdEdit, MdClose, MdRefresh, MdInfo } from "react-icons/md";
 import { DatosParseadosPDF, ModoImportar } from "./ImportarPDF";
+import { edadTexto } from "utils/edadPaciente";
 
 interface ImportarPDFPreviewProps {
   datos: DatosParseadosPDF;
@@ -152,7 +153,7 @@ const ImportarPDFPreview: React.FC<ImportarPDFPreviewProps> = ({
               label="Edad / Fecha de nacimiento"
               valor={
                 historia.edad || historia.fechaNacimiento
-                  ? `${historia.edad} años ${historia.fechaNacimiento}`
+                  ? `${edadTexto(historia.fechaNacimiento, historia.edad, historia.edad ? `${historia.edad} años` : "")} ${historia.fechaNacimiento}`.trim()
                   : ""
               }
             />

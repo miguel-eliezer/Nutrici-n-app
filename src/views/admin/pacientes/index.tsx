@@ -12,6 +12,7 @@ import {
 } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 import { esPediatrico } from "config/antropometriaReglas";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 
 interface CondicionesMedicas {
   diabetes: boolean;
@@ -50,6 +51,7 @@ interface Paciente {
   nombre: string;
   cedula: string;
   edad: string;
+  fechaNacimiento?: string;
   telefono: string;
   email: string;
   ocupacion: string;
@@ -111,7 +113,7 @@ const Pacientes = () => {
     }
     if (filtroTipo !== "todos") {
       lista = lista.filter((p) => {
-        const esPedi = esPediatrico(parseInt(p.edad, 10));
+        const esPedi = esPediatrico(edadAnios(p.fechaNacimiento, p.edad) ?? NaN);
         return filtroTipo === "pediatrico" ? esPedi : !esPedi;
       });
     }
@@ -150,8 +152,12 @@ const Pacientes = () => {
 
   const counts = {
     todos: pacientes.length,
-    adulto: pacientes.filter((p) => !esPediatrico(parseInt(p.edad, 10))).length,
-    pediatrico: pacientes.filter((p) => esPediatrico(parseInt(p.edad, 10))).length,
+    adulto: pacientes.filter(
+      (p) => !esPediatrico(edadAnios(p.fechaNacimiento, p.edad) ?? NaN),
+    ).length,
+    pediatrico: pacientes.filter((p) =>
+      esPediatrico(edadAnios(p.fechaNacimiento, p.edad) ?? NaN),
+    ).length,
   };
 
   // Extraer nombres únicos de pacientes privados
@@ -304,7 +310,9 @@ const Pacientes = () => {
           : "flex w-full flex-col gap-3"
         }>
           {pacientesFiltrados.map((paciente) => {
-            const esPedi = esPediatrico(parseInt(paciente.edad, 10));
+            const esPedi = esPediatrico(
+              edadAnios(paciente.fechaNacimiento, paciente.edad) ?? NaN,
+            );
             return (
               <Card
                 key={paciente.id}
@@ -343,7 +351,7 @@ const Pacientes = () => {
                       <div className="flex flex-col items-center">
                         <p className="text-xs uppercase tracking-wider text-gray-400">Edad</p>
                         <p className="text-sm font-bold text-navy-700 dark:text-white">
-                          {paciente.edad} años
+                          {edadTexto(paciente.fechaNacimiento, paciente.edad)}
                         </p>
                       </div>
                       <div className="flex flex-col items-center">
@@ -401,7 +409,9 @@ const Pacientes = () => {
                       <div className="hidden sm:flex items-center gap-6">
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Edad</p>
-                          <p className="text-sm font-bold text-navy-700 dark:text-white">{paciente.edad} años</p>
+                          <p className="text-sm font-bold text-navy-700 dark:text-white">
+                            {edadTexto(paciente.fechaNacimiento, paciente.edad)}
+                          </p>
                         </div>
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">Cédula</p>

@@ -1,20 +1,11 @@
 import { useState, useEffect } from "react";
-
-function calcularEdad(fechaNacimiento?: string): number | null {
-  if (!fechaNacimiento) return null;
-  const nac = new Date(fechaNacimiento + "T00:00:00");
-  if (isNaN(nac.getTime())) return null;
-  const hoy = new Date();
-  let edad = hoy.getFullYear() - nac.getFullYear();
-  const m = hoy.getMonth() - nac.getMonth();
-  if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
-  return edad >= 0 ? edad : null;
-}
+import { edadAnios } from "utils/edadPaciente";
 
 interface PacienteInfo {
   id: string;
   nombre: string;
   edad: string;
+  fechaNacimiento?: string;
   sexo: string;
   preferencias?: string;
   aversiones?: string;
@@ -78,11 +69,12 @@ export function usePlanPaciente(pacienteId: string | undefined): UsePlanPaciente
       return;
     }
 
-    const edadCalculada = calcularEdad(historia.fechaNacimiento);
+    const edadCalculada = edadAnios(historia.fechaNacimiento, historia.edad);
     setPaciente({
       id: String(historia.id),
       nombre: historia.nombre || "",
-      edad: String(historia.edad || edadCalculada || ""),
+      edad: edadCalculada !== null ? String(edadCalculada) : String(historia.edad || ""),
+      fechaNacimiento: historia.fechaNacimiento || "",
       sexo: historia.sexo || "masculino",
       preferencias: historia.preferencias || "",
       aversiones: historia.aversiones || "",

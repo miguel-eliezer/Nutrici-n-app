@@ -13,6 +13,7 @@ import {
 import { GRUPOS, ALIMENTOS } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
 import { MEDIDAS_ETIQUETA, MEDIDAS_KEY } from "data/equivalenciasPorciones";
+import { edadTexto } from "utils/edadPaciente";
 
 const MORADO: [number, number, number] = [107, 0, 179];
 const GRIS: [number, number, number] = [60, 60, 60];
@@ -116,7 +117,9 @@ export async function generarPDFAnamnesis(pacienteId: string, anamnesis: Anamnes
 
   const nombre = paciente?.nombre || "Paciente";
   const cedula = paciente?.cedula ? `C.I. ${paciente.cedula}` : "";
-  const edadTxt = paciente?.edad ? `${paciente.edad} años` : "";
+  const edadTxt = paciente
+    ? edadTexto(paciente.fechaNacimiento, paciente.edad, "")
+    : "";
   const sexoTxt = paciente?.sexo ? String(paciente.sexo) : "";
   const tiempos = Array.isArray(anamnesis.recordatorio24h) ? anamnesis.recordatorio24h : [];
   const frecuencia = anamnesis.frecuenciaConsumo;

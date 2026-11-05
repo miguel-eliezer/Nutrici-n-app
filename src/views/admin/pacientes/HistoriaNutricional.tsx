@@ -22,6 +22,7 @@ import {
   MdNotes,
 } from "react-icons/md";
 import { esPediatrico } from "config/antropometriaReglas";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 import { generarPDFConsulta } from "utils/generarPDFConsulta";
 import ProgresoAntropometria from "components/charts/ProgresoAntropometria";
 import {
@@ -400,7 +401,9 @@ const HistoriaNutricional = () => {
               <h2 className="text-xl font-bold text-navy-700 dark:text-white">
                 {paciente.nombre}
               </h2>
-              {esPediatrico(parseInt(paciente.edad, 10)) ? (
+              {esPediatrico(
+                edadAnios(paciente.fechaNacimiento, paciente.edad) ?? NaN,
+              ) ? (
                 <span className="flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">
                   <MdChildCare className="h-3 w-3" /> Pediátrico
                 </span>
@@ -441,7 +444,7 @@ const HistoriaNutricional = () => {
             <div className="space-y-3">
               {[
                 { label: "Cédula", value: paciente.cedula },
-                { label: "Edad", value: `${paciente.edad} años` },
+                { label: "Edad", value: edadTexto(paciente.fechaNacimiento, paciente.edad) },
                 { label: "Sexo", value: paciente.sexo === "masculino" ? "Masculino" : paciente.sexo === "femenino" ? "Femenino" : "—" },
                 { label: "Fecha nacimiento", value: paciente.fechaNacimiento || "—" },
                 ...(paciente.representante

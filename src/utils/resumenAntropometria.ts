@@ -1,5 +1,6 @@
 import { clasificarIMC, clasificarIMCPediatrico, palabraNutricionalPlana } from "utils/clasificacionIMC";
 import { buscarLMS, calcularEdadMeses, calcularZScore, clasificarZScore } from "utils/zScoreCalculator";
+import { edadAnios, edadTexto } from "utils/edadPaciente";
 function formatearFecha(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString("es-ES", {
@@ -79,11 +80,13 @@ export function buildContexto(
     : "—/—/—";
 
   const sexo = paciente?.sexo === "femenino" ? "femenino" : "masculino";
-  const edad = paciente?.edad ?? "—";
+  // Texto de edad vigente (años y meses si aplica) derivado de la fecha de nacimiento.
+  const edad = edadTexto(paciente?.fechaNacimiento, paciente?.edad, "—");
+  const edadNum = edadAnios(paciente?.fechaNacimiento, paciente?.edad);
   const imc = registroAntropometria?.imc;
   // Pediátricos: la clasificación de IMC debe salir con z-score (IMC/Edad),
   // nunca con las tablas de adulto. Antes de5 años se usa Peso/Talla.
-  const edadNumCtx = parseInt(String(edad), 10);
+  const edadNumCtx = edadNum ?? parseInt(String(edad), 10);
   const esPediCtx =
     !isNaN(edadNumCtx) && edadNumCtx >= 0 && edadNumCtx < 20;
   let clasifIMC: string;
@@ -183,7 +186,7 @@ export function aplicarReemplazosPagina3(
     : `Paciente adult${esFem ? "a" : "o"} ${esFem ? "femenina" : "masculino"}`;
   t = t.replace(
     "Paciente adulto masculino de 60 años que presenta estado nutricional de",
-    `${cabecera} de ${ctx.edad} años que presenta estado nutricional de`
+    `${cabecera} de ${ctx.edad} que presenta estado nutricional de`
   );
   // MINSAL: en menores de 5 años el estado nutricional se evalúa con peso y
   // talla, nunca con IMC — se reemplaza la frase completa de la plantilla.
