@@ -140,7 +140,7 @@ function imagenModeloPaciente(paciente: {
   fechaNacimiento?: string;
   sexo?: string;
 }): string | null {
-  const femenino = (paciente.sexo || "").toLowerCase() === "femenino";
+  const femenino = (paciente.sexo || "").toLowerCase().startsWith("f");
 
   let dias: number | null = null;
   if (paciente.fechaNacimiento) {
@@ -2289,7 +2289,7 @@ function reemplazarPagina3ConBloqueLimpio(
   const grasaObj = grasaPct > 0 ? Math.max(15, grasaPct - 3.6).toFixed(1) : "15.0";
 
   const sexoKey = (paciente?.sexo || "").toLowerCase();
-  const esFem = sexoKey === "femenino" || sexoKey === "mujer";
+  const esFem = sexoKey.startsWith("f") || sexoKey === "mujer";
   const adjSexo = esFem ? "a" : "";
   const labelSexo = esFem ? "femenina" : "masculino";
   const edadVal = edadTexto(paciente?.fechaNacimiento, paciente?.edad, "");
@@ -2949,7 +2949,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     }
   }
 
-  if (allPages[2]) reemplazarPagina3ConBloqueLimpio(allPages[2], { pagina2: pagina2Data }, r, (paciente.sexo || "").toLowerCase() === "femenino", paciente);
+  if (allPages[2]) reemplazarPagina3ConBloqueLimpio(allPages[2], { pagina2: pagina2Data }, r, (paciente.sexo || "").toLowerCase().startsWith("f"), paciente);
   let paginasExtraCount = 0;
   if (allPages[3]) {
     const puntosFiltrados = (pagina4Data?.puntos || []).filter(
@@ -3087,7 +3087,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     // de edad; adultos femeninos la imagen de mujer (comportamiento previo).
     const imgModeloPediatrica = pageIndex === 2 ? imagenModeloPaciente(paciente) : null;
     const imgModeloMujer =
-      pageIndex === 2 && (paciente.sexo || "").toLowerCase() === "femenino";
+       pageIndex === 2 && (paciente.sexo || "").toLowerCase().startsWith("f");
     if (imgModeloPediatrica || imgModeloMujer) {
       const imgModelo = document.createElement("img");
       imgModelo.src = imgModeloPediatrica || "/plan-assets/modelo-mujer.png";

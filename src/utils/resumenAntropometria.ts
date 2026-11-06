@@ -79,7 +79,7 @@ export function buildContexto(
     ? formatearFecha(paciente.proximaConsulta)
     : "—/—/—";
 
-  const sexo = paciente?.sexo === "femenino" ? "femenino" : "masculino";
+  const sexo = (paciente?.sexo || "").toLowerCase().startsWith("f") ? "femenino" : "masculino";
   // Texto de edad vigente (años y meses si aplica) derivado de la fecha de nacimiento.
   const edad = edadTexto(paciente?.fechaNacimiento, paciente?.edad, "—");
   const edadNum = edadAnios(paciente?.fechaNacimiento, paciente?.edad);
