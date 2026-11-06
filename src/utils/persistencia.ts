@@ -217,7 +217,7 @@ async function escribirAntropometrias(value: string) {
   await limpiarCarpeta(CARPETA_ANTROPOMETRIAS, deseados);
 }
 
-async function escribirClave(key: string, value: string): Promise<void> {
+export async function escribirClave(key: string, value: string): Promise<void> {
   if (key === "historiasClinicas") {
     await escribirPacientes(value);
     return;
@@ -743,8 +743,6 @@ export async function abrirCarpetaDatos(): Promise<void> {
  */
 export async function sincronizarTodo(): Promise<void> {
   if (!esTauri) return;
-
-  // Limpiar temporizadores pendientes para no duplicar escrituras.
   for (const t of temporizadores.values()) clearTimeout(t);
   temporizadores.clear();
   pendientes.clear();

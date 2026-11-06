@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
+import { esTauri, escribirClave } from "utils/persistencia";
 import { edadTexto } from "utils/edadPaciente";
 import { usePlanPaciente } from "./hooks/usePlanPaciente";
 import {
@@ -634,7 +635,7 @@ const PlanNutricional = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paciente, antropometria, anamnesis, id, modoNuevoPlan, planIdFiltro]);
 
-  const handleGuardar = () => {
+  const handleGuardar = async () => {
     if (!plan || !id) return;
     const profesional =
       String(plan.profesionalResponsable || localStorage.getItem("profesionalResponsable") || "").trim() ||
@@ -729,7 +730,26 @@ const PlanNutricional = () => {
       historial.push(planGuardar);
     }
 
-    localStorage.setItem(STORAGE_KEY(id), JSON.stringify(historial));
+    if (esTauri) {
+      try {
+        await escribirClave(STORAGE_KEY(id), JSON.stringify(historial));
+      } catch (e) {
+        alert("No se pudo guardar el plan en disco.");
+        return;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY(id), JSON.stringify(historial));
+      } catch (e) {
+        // localStorage lleno: se ignora porque el disco es la fuente de verdad
+      }
+    } else {
+      try {
+        localStorage.setItem(STORAGE_KEY(id), JSON.stringify(historial));
+      } catch (e) {
+        alert("No se pudo guardar: almacenamiento del navegador lleno. Exporta o respalda los planes.");
+        return;
+      }
+    }
     setPlanesHistorial(
       [...historial].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
     );
@@ -2511,6 +2531,7 @@ const PlanNutricional = () => {
         </div>
         <div className="space-y-3">
           {plan.porciones.map((porcion, index) =>
+            porcion.id === "lacteos_mg" ? null : (
             modoEdicion ? (
               <div key={porcion.id} className="flex items-center gap-3">
                 <span className="flex-1 text-sm font-medium text-navy-700">{porcion.nombre}</span>
@@ -2532,7 +2553,7 @@ const PlanNutricional = () => {
                 <span className="text-sm font-bold text-navy-700">{porcion.cantidad}</span>
               </div>
             )
-          )}
+          ))}
         </div>
       </Card>
 

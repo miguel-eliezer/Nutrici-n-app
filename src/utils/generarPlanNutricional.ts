@@ -758,10 +758,13 @@ function fmtPctDistribucion(v: any): string {
 }
 
 interface SeccionGrupo {
+  encabezado?: "dia" | "semana";
   dosColumnas?: boolean;
   extra?: string;
   nombre: string;
   color: string;
+  /** Color del borde y del número del cuadro de porciones (por defecto, `color`). */
+  colorNumero?: string;
   alimentos: string[];
   subtitulo?: string;
   nota?: string;
@@ -774,7 +777,7 @@ interface SeccionGrupo {
 const PAGINA_PORCIONES_11: SeccionGrupo[] = [
   {
     nombre: "CEREALES\nY\nTUBÉRCULOS",
-    color: "#C75812",
+    color: "#70AD47",
     porcionesIds: ["cereales"],
     alimentos: [
       "1 arepa mediana 100gr peso completo (4 cdas de harina de maíz)",
@@ -800,7 +803,7 @@ const PAGINA_PORCIONES_11: SeccionGrupo[] = [
   },
   {
     nombre: "VERDURAS\nDE COLOR",
-    color: "#FF6F00",
+    color: "#5B9BD5",
     porcionesIds: ["verduras_color"],
     dosColumnas: true,
     alimentos: [
@@ -817,7 +820,7 @@ const PAGINA_PORCIONES_11: SeccionGrupo[] = [
   },
   {
     nombre: "VERDURAS DE HOJA\nVERDE",
-    color: "#F9A825",
+    color: "#FFC000",
     porcionesIds: ["verduras_hoja"],
     alimentos: [
       "Acelga, lechuga, espinaca, repollo, apio, rúcula, pepino, calabacín, pimentón"
@@ -826,7 +829,8 @@ const PAGINA_PORCIONES_11: SeccionGrupo[] = [
   },
   {
     nombre: "FRUTAS",
-    color: "#E53935",
+    color: "#A5A5A5",
+    colorNumero: "#737373",
     porcionesIds: ["frutas"],
     dosColumnas: true,
     alimentos: [
@@ -849,7 +853,7 @@ const PAGINA_PORCIONES_11: SeccionGrupo[] = [
 const PAGINA_PORCIONES_12: SeccionGrupo[] = [
   {
     nombre: "CARNES, \nPESCADOS\nY MARISCOS",
-    color: "#1565C0",
+    color: "#ED7D31",
     porcionesIds: ["carnes_bg", "carnes_ag"],
     porcionesSubgrupos: [
       { label: "Bajo en grasa", ids: ["carnes_bg"] },
@@ -887,53 +891,9 @@ const PAGINA_PORCIONES_12: SeccionGrupo[] = [
     ]
   },
   {
-    nombre: "ALIMENTOS RICOS EN\nLÍPIDOS",
-    color: "#2E7D32",
-    porcionesIds: ["lipidos"],
-    alimentos: [
-      "2 cucharadas de mantequilla de maní 32 g",
-      "2 cucharadas de semillas de chía o linaza 25 g",
-      "2½ cucharadas de semillas de ajonjolí 25 g",
-      "1/2 unidad pequeña de aguacate 90 g",
-      "¼ taza de maní o merey 25 g",
-      "20 unidades de almendras 25 g",
-      "7 mitades de nueces 25 g"
-    ]
-  }
-];
-
-const PAGINA_PORCIONES_13: SeccionGrupo[] = [
-  {
-    nombre: "AZÚCAR",
-    color: "#AB47BC",
-    porcionesIds: ["azucar"],
-    alimentos: [
-      "1 cucharadita de azúcar 5g",
-      "1 cucharadita de miel de abeja 7 g",
-      "1 cucharadita de miel de palma 7 g",
-      "¼ taza de refresco regular 50ml",
-      "1 cdta de azúcar 5gr",
-      "¼ de la botella de 500ml de té lipton durazno - 12",
-      "1 porción de chocolates con almendra, maní o cereal, chocolate, bombones, chocolate en barra"
-    ],
-    nota: "Masas dulces: Alfajor, bizcocho simple o relleno, pie de limón, strudel de manzana, sustancia simple o con grasa (1/4 unidad)"
-  },
-  {
-    nombre: "LEGUMBRES",
-    color: "#1E88E5",
-    porcionesIds: ["legumbres"],
-    subtitulo: "¡PESO EN COCIDO!",
-    alimentos: [
-      "½ taza de caraotas negras 120gr",
-      "½ taza de lentejas 120gr",
-      "½ taza frijoles 120gr",
-      "½ taza de garbanzos 120gr"
-    ]
-  },
-  {
     nombre: "LECHE Y DERIVADOS",
-    color: "#26A69A",
-    porcionesIds: ["lacteos_bg", "lacteos_mg", "lacteos_ag"],
+    color: "#44546A",
+    porcionesIds: ["lacteos_bg", /* "lacteos_mg", */ "lacteos_ag"],
     porcionesSubgrupos: [
       { label: "Bajo en grasa", ids: ["lacteos_bg"] },
       { label: "Alto en grasa", ids: ["lacteos_ag"] }
@@ -957,7 +917,7 @@ const PAGINA_PORCIONES_13: SeccionGrupo[] = [
   },
   {
     nombre: "ACEITES",
-    color: "#78909C",
+    color: "#9CC2E5",
     porcionesIds: ["aceites"],
     alimentos: [
       "1 cda de aceite de oliva virgen, canola 15ml (RECOMENDADOS)",
@@ -966,8 +926,53 @@ const PAGINA_PORCIONES_13: SeccionGrupo[] = [
       "1½ cdas de mantequilla, margarina 24g",
       "¼ taza de crema de leche 60ml"
     ]
+  },
+  {
+    nombre: "ALIMENTOS RICOS EN\nLÍPIDOS",
+    color: "#FFD966",
+    colorNumero: "#FFC000",
+    porcionesIds: ["lipidos"],
+    alimentos: [
+      "2 cucharadas de mantequilla de maní 32 g",
+      "2 cucharadas de semillas de chía o linaza 25 g",
+      "2½ cucharadas de semillas de ajonjolí 25 g",
+      "1/2 unidad pequeña de aguacate 90 g",
+      "¼ taza de maní o merey 25 g",
+      "20 unidades de almendras 25 g",
+      "7 mitades de nueces 25 g"
+    ]
+  },
+  {
+    nombre: "AZÚCAR",
+    color: "#9CC2E5",
+    encabezado: "semana",
+    porcionesIds: ["azucar"],
+    alimentos: [
+      "1 cucharadita de azúcar 5g",
+      "1 cucharadita de miel de abeja 7 g",
+      "1 cucharadita de miel de palma 7 g",
+      "¼ taza de refresco regular 50ml",
+      "1 cdta de azúcar 5gr",
+      "¼ de la botella de 500ml de té lipton durazno - 12",
+      "1 porción de chocolates con almendra, maní o cereal, chocolate, bombones, chocolate en barra"
+    ],
+    nota: "Masas dulces: Alfajor, bizcocho simple o relleno, pie de limón, strudel de manzana, sustancia simple o con grasa (1/4 unidad)"
+  },
+  {
+    nombre: "LEGUMBRES",
+    color: "#4472C4",
+    porcionesIds: ["legumbres"],
+    subtitulo: "¡PESO EN COCIDO!",
+    alimentos: [
+      "½ taza de caraotas negras 120gr",
+      "½ taza de lentejas 120gr",
+      "½ taza frijoles 120gr",
+      "½ taza de garbanzos 120gr"
+    ]
   }
 ];
+
+const PAGINA_PORCIONES_13: SeccionGrupo[] = [];
 
 interface PorcionGrupoLocal {
   id: string;
@@ -975,21 +980,102 @@ interface PorcionGrupoLocal {
   cantidad: number;
 }
 
-function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrupoLocal[]): HTMLElement[] {
+const normalizarTitulo = (s: string): string =>
+  s.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/**
+ * Flecha punteada desde la esquina superior del cuadro de porciones hasta el
+ * título de su subgrupo ("GRUPO BAJO/ALTO EN GRASAS"), como el documento original.
+ * Debe llamarse con la sección ya insertada en el DOM (para poder medir).
+ */
+function dibujarFlechasSubgrupos(seccionDiv: HTMLElement): void {
+  const cajas = seccionDiv.querySelectorAll<HTMLElement>("[data-caja-subgrupo]");
+  if (!cajas.length) return;
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const rectSeccion = seccionDiv.getBoundingClientRect();
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute(
+    "style",
+    "position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;"
+  );
+
+  cajas.forEach((caja) => {
+    const idx = caja.getAttribute("data-caja-subgrupo");
+    const titulo = seccionDiv.querySelector<HTMLElement>(
+      `[data-titulo-subgrupo="${idx}"]`
+    );
+    if (!titulo) return;
+
+    const rCaja = caja.getBoundingClientRect();
+    const rTit = titulo.getBoundingClientRect();
+
+    const x1 = rCaja.right - rectSeccion.left;
+    const y1 = rCaja.top - rectSeccion.top + 10;
+    const x2 = rTit.left - rectSeccion.left - 5;
+    const y2 = rTit.top - rectSeccion.top + rTit.height / 2;
+    if (x2 <= x1 + 4) return;
+
+    const linea = document.createElementNS(SVG_NS, "line");
+    linea.setAttribute("x1", String(x1));
+    linea.setAttribute("y1", String(y1));
+    linea.setAttribute("x2", String(x2));
+    linea.setAttribute("y2", String(y2));
+    linea.setAttribute("stroke", "#222");
+    linea.setAttribute("stroke-width", "2");
+    linea.setAttribute("stroke-dasharray", "5 4");
+    linea.setAttribute("stroke-linecap", "round");
+    svg.appendChild(linea);
+
+    // Punta de flecha rellena en (x2, y2) apuntando en la dirección de la línea
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const largo = 9;
+    const ancho = 0.45;
+    const pA = `${x2},${y2}`;
+    const pB = `${x2 - largo * Math.cos(ang - ancho)},${y2 - largo * Math.sin(ang - ancho)}`;
+    const pC = `${x2 - largo * Math.cos(ang + ancho)},${y2 - largo * Math.sin(ang + ancho)}`;
+    const punta = document.createElementNS(SVG_NS, "polygon");
+    punta.setAttribute("points", `${pA} ${pB} ${pC}`);
+    punta.setAttribute("fill", "#222");
+    svg.appendChild(punta);
+  });
+
+  seccionDiv.appendChild(svg);
+}
+
+function crearPaginaPorciones(
+  secciones: SeccionGrupo[],
+  porciones?: PorcionGrupoLocal[],
+  encabezadoPorciones: "dia" | "semana" = "dia",
+  fontSize: number = 18,
+  lineHeight: number = 1.15
+): HTMLElement[] {
   const PAGE_W = 909;
   const PAGE_H = 1286;
   const MARGIN_LEFT = 70;
   const MARGIN_RIGHT = 50;
   const MARGIN_BOTTOM = 30;
-  const BOX_WIDTH = 145;
+    const BOX_WIDTH = 185;
+  const NUM_COL_WIDTH = 92;
   const CONTENT_PAD = 12;
-  const FONT_SIZE = 18;
+  const FONT_SIZE = fontSize;
 
   const TITLE_BLOCK_H = 190;
   const TOPBAR_H = 6;
   const HEADER_ROW_H = 42;
   const CONTENT_TOP = TITLE_BLOCK_H + TOPBAR_H + HEADER_ROW_H + 8;
   const CONTENT_WIDTH = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT;
+
+  /** Suma de porciones del plan para los ids indicados. */
+  function cant(ids: string[]): number {
+    if (!porciones || ids.length === 0) return 0;
+    return ids.reduce((sum, id) => {
+      const p = porciones.find((x) => x.id === id);
+      return sum + (p && Number.isFinite(p.cantidad) ? p.cantidad : 0);
+    }, 0);
+  }
+
+  if (!secciones || secciones.length === 0) return [];
 
   const pages: HTMLElement[] = [];
   let container: HTMLElement;
@@ -1055,6 +1141,35 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
     lblGrupo.textContent = "GRUPO DE ALIMENTO";
     headerRow.appendChild(lblGrupo);
 
+    // Columna central: "PORCIONES / DÍA" o "PORCIONES / semana"
+    const lblPorciones = document.createElement("div");
+    lblPorciones.style.width = `${NUM_COL_WIDTH}px`;
+    lblPorciones.style.flexShrink = "0";
+    lblPorciones.style.textAlign = "center";
+    lblPorciones.style.fontSize = "14px";
+    lblPorciones.style.fontFamily = 'Georgia, "Times New Roman", serif';
+    lblPorciones.style.fontWeight = "bold";
+    lblPorciones.style.color = "#2C5F5D";
+    lblPorciones.style.letterSpacing = "0.5px";
+    lblPorciones.style.lineHeight = "1.2";
+    lblPorciones.style.padding = "4px 2px";
+    const lblPorcionesTexto = document.createElement("div");
+    lblPorcionesTexto.textContent = "PORCIONES";
+    lblPorciones.appendChild(lblPorcionesTexto);
+    const lblPorcionesUnidad = document.createElement("div");
+    lblPorcionesUnidad.textContent = `/ ${encabezadoPorciones === "semana" ? "semana" : "DÍA"}`;
+    if (encabezadoPorciones === "semana") {
+      // Resaltado amarillo sobre "semana", como en el documento original
+      const spanSemana = document.createElement("span");
+      spanSemana.textContent = "semana";
+      spanSemana.style.backgroundColor = "#FFF3B0";
+      spanSemana.style.padding = "0 4px";
+      lblPorcionesUnidad.textContent = "/ ";
+      lblPorcionesUnidad.appendChild(spanSemana);
+    }
+    lblPorciones.appendChild(lblPorcionesUnidad);
+    headerRow.appendChild(lblPorciones);
+
     const lblPorcion = document.createElement("div");
     lblPorcion.style.flex = "1";
     lblPorcion.style.textAlign = "center";
@@ -1099,7 +1214,8 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
     linea.style.fontSize = `${FONT_SIZE}px`;
     linea.style.fontFamily = 'Georgia, "Times New Roman", serif';
     linea.style.color = "#111";
-    linea.style.lineHeight = "1.15";
+    linea.style.lineHeight = String(lineHeight);
+    linea.style.whiteSpace = "normal";
     linea.style.marginTop = esTituloGrupo ? "5px" : "0";
     linea.textContent = esTituloGrupo ? texto : `• ${texto}`;
     return linea;
@@ -1112,6 +1228,8 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
     seccionDiv.style.width = `${CONTENT_WIDTH}px`;
     seccionDiv.style.pageBreakInside = "avoid";
     seccionDiv.style.breakInside = "avoid";
+    // Ancla de las flechas punteadas (SVG absoluto) a esta sección
+    seccionDiv.style.position = "relative";
 
     const box = document.createElement("div");
     box.style.width = `${BOX_WIDTH}px`;
@@ -1139,9 +1257,8 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
       "AZÚCAR",
       "LECHE Y DERIVADOS",
       "CARNES, PESCADOS Y MARISCOS",
-      "CEREALES Y TUBÉRCULOS",
-      "ALIMENTOS RICOS EN LÍPIDOS",
-    ]);
+       "CEREALES Y TUBÉRCULOS",
+     ]);
     const rotarTitulo = gruposRotados.has(nombreGrupo);
 
     if (rotarTitulo) {
@@ -1152,25 +1269,97 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
     boxLabel.textContent = nombreGrupo;
     box.appendChild(boxLabel);
 
+    // ── Columna central: cuadro(s) con el número de porciones ──
+    // Los cuadros se estiran a toda la altura de la fila, como en el documento
+    // original: un cuadro solo, o dos apilados cuando hay subgrupos.
+    const colorNumero = sec.colorNumero || sec.color;
+    const numCol = document.createElement("div");
+    numCol.style.width = `${NUM_COL_WIDTH}px`;
+    numCol.style.flexShrink = "0";
+    numCol.style.display = "flex";
+    numCol.style.flexDirection = "column";
+    numCol.style.alignItems = "stretch";
+    numCol.style.gap = "6px";
+    numCol.style.boxSizing = "border-box";
+    numCol.style.padding = "2px 6px";
+    seccionDiv.appendChild(numCol);
+
+    const crearCuadroPorcion = (valor: number): HTMLElement => {
+      // Formato del documento original: 0.5 → "1/2", 1.5 → "1½"
+      let texto: string;
+      if (Number.isFinite(valor)) {
+        const entero = Math.floor(valor);
+        const frac = valor - entero;
+        if (Math.abs(frac - 0.5) < 0.01) {
+          texto = entero === 0 ? "1/2" : `${entero}½`;
+        } else if (Number.isInteger(valor)) {
+          texto = String(valor);
+        } else {
+          texto = valor.toFixed(1).replace(".", ",");
+        }
+      } else {
+        texto = "0";
+      }
+      const cuadro = document.createElement("div");
+      cuadro.style.flex = "1";
+      cuadro.style.width = "100%";
+      cuadro.style.minHeight = "58px";
+      cuadro.style.boxSizing = "border-box";
+      cuadro.style.backgroundColor = "#fff";
+      cuadro.style.border = `2px solid ${colorNumero}`;
+      cuadro.style.display = "flex";
+      cuadro.style.alignItems = "center";
+      cuadro.style.justifyContent = "center";
+      cuadro.style.padding = "4px 2px";
+      const num = document.createElement("span");
+      // Números grandes: se reduce el tamaño solo para textos largos ("1,5")
+       num.style.fontSize = texto.length >= 3 ? "30px" : texto.length === 2 ? "44px" : "58px";
+      num.style.fontFamily = 'Georgia, "Times New Roman", serif';
+      num.style.fontWeight = "bold";
+      num.style.color = colorNumero;
+      num.style.lineHeight = "1";
+      num.textContent = texto;
+      cuadro.appendChild(num);
+      return cuadro;
+    };
+
+    if (sec.porcionesSubgrupos && sec.porcionesSubgrupos.length > 0) {
+      sec.porcionesSubgrupos.forEach((sg, idx) => {
+        const cuadro = crearCuadroPorcion(cant(sg.ids));
+        cuadro.setAttribute("data-caja-subgrupo", String(idx));
+        numCol.appendChild(cuadro);
+      });
+    } else if (sec.porcionesIds && sec.porcionesIds.length > 0) {
+      numCol.appendChild(crearCuadroPorcion(cant(sec.porcionesIds)));
+    } else {
+      // Sin porciones configuradas: columna vacía para mantener la alineación
+      const vacio = document.createElement("div");
+      vacio.style.flex = "1";
+      numCol.appendChild(vacio);
+    }
+
     const secContent = document.createElement("div");
     secContent.style.flex = "1";
-    secContent.style.paddingLeft = `${CONTENT_PAD}px`;
+    // Las secciones con subgrupos dejan más espacio a la izquierda para que la
+    // flecha punteada tenga recorrido hasta el título del grupo de grasa.
+    const gapFlecha = sec.porcionesSubgrupos && sec.porcionesSubgrupos.length > 0 ? 28 : 0;
+    secContent.style.paddingLeft = `${CONTENT_PAD + gapFlecha}px`;
     secContent.style.paddingTop = "4px";
     secContent.style.paddingBottom = "4px";
     secContent.style.minWidth = "0";
     secContent.style.overflow = "hidden";
-    secContent.style.overflowWrap = "break-word";
+    secContent.style.overflowWrap = "anywhere";
     secContent.style.wordBreak = "break-word";
     seccionDiv.appendChild(secContent);
 
     if (sec.subtitulo) {
       const sub = document.createElement("div");
-      sub.style.fontSize = "16px";
+       sub.style.fontSize = "16px";
       sub.style.fontFamily = 'Georgia, "Times New Roman", serif';
       sub.style.fontWeight = "bold";
       sub.style.color = "#222";
       sub.style.letterSpacing = "0.5px";
-      sub.style.marginBottom = "4px";
+       sub.style.marginBottom = "4px";
       sub.textContent = sec.subtitulo;
       secContent.appendChild(sub);
     }
@@ -1180,9 +1369,9 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
       extraEl.style.fontSize = `${FONT_SIZE}px`;
       extraEl.style.fontFamily = '"Lora-Regular_1h3", serif';
       extraEl.style.color = "#333";
-      extraEl.style.textAlign = "right";
-      extraEl.style.lineHeight = "1.45";
-      extraEl.style.marginBottom = "4px";
+       extraEl.style.textAlign = "right";
+       extraEl.style.lineHeight = "1.45";
+       extraEl.style.marginBottom = "4px";
       extraEl.textContent = `${sec.extra}`;
       secContent.appendChild(extraEl);
     }
@@ -1214,18 +1403,20 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
 
     if (sec.nota) {
       const notaEl = document.createElement("div");
-      notaEl.style.fontSize = "13px";
+       notaEl.style.fontSize = "13px";
       notaEl.style.fontFamily = '"Lora-Italic_1hh", serif';
-      notaEl.style.color = "#E65100";
-      notaEl.style.lineHeight = "1.45";
-      notaEl.style.marginTop = "5px";
+       notaEl.style.color = "#E65100";
+       notaEl.style.lineHeight = "1.45";
+        notaEl.style.whiteSpace = "normal";
+        notaEl.style.maxWidth = "100%";
+        notaEl.style.marginTop = "5px";
       notaEl.textContent = sec.nota;
       secContent.appendChild(notaEl);
     }
 
     if (sec.libreConsumo) {
       const lc = document.createElement("div");
-      lc.style.fontSize = "16px";
+       lc.style.fontSize = "16px";
       lc.style.fontFamily = '"OpenSans-Bold_1j6", sans-serif';
       lc.style.color = "#388E3C";
       lc.style.letterSpacing = "0.5px";
@@ -1234,7 +1425,87 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
       secContent.appendChild(lc);
     }
 
+    // Marca los títulos de subgrupo ("GRUPO BAJO/ALTO EN GRASAS:") para poder
+    // apuntarles con la flecha desde su cuadro de porciones.
+    if (sec.porcionesSubgrupos && sec.porcionesSubgrupos.length > 0) {
+      secContent.querySelectorAll("div").forEach((el) => {
+        const texto = (el.textContent || "").trim();
+        if (!texto.endsWith(":")) return;
+        const norm = normalizarTitulo(texto);
+        const idx = sec.porcionesSubgrupos!.findIndex((sg) =>
+          norm.includes(normalizarTitulo(sg.label))
+        );
+        if (idx >= 0) el.setAttribute("data-titulo-subgrupo", String(idx));
+      });
+    }
+
     return seccionDiv;
+  }
+
+  function crearFilaEncabezado(encabezadoPorciones: "dia" | "semana"): HTMLElement {
+    const headerRow = document.createElement("div");
+    headerRow.style.width = `${CONTENT_WIDTH}px`;
+    headerRow.style.height = `${HEADER_ROW_H}px`;
+    headerRow.style.display = "flex";
+    headerRow.style.alignItems = "center";
+    headerRow.style.borderBottom = "2px solid #2C5F5D";
+    headerRow.style.marginBottom = "6px";
+
+    const lblGrupo = document.createElement("div");
+    lblGrupo.style.width = `${BOX_WIDTH}px`;
+    lblGrupo.style.flexShrink = "0";
+    lblGrupo.style.textAlign = "center";
+    lblGrupo.style.fontSize = "14px";
+    lblGrupo.style.fontFamily = 'Georgia, "Times New Roman", serif';
+    lblGrupo.style.fontWeight = "bold";
+    lblGrupo.style.color = "#2C5F5D";
+    lblGrupo.style.letterSpacing = "0.5px";
+    lblGrupo.style.textTransform = "uppercase";
+    lblGrupo.style.padding = "4px 2px";
+    lblGrupo.textContent = "GRUPO DE ALIMENTO";
+    headerRow.appendChild(lblGrupo);
+
+    const lblPorciones = document.createElement("div");
+    lblPorciones.style.width = `${NUM_COL_WIDTH}px`;
+    lblPorciones.style.flexShrink = "0";
+    lblPorciones.style.textAlign = "center";
+    lblPorciones.style.fontSize = "14px";
+    lblPorciones.style.fontFamily = 'Georgia, "Times New Roman", serif';
+    lblPorciones.style.fontWeight = "bold";
+    lblPorciones.style.color = "#2C5F5D";
+    lblPorciones.style.letterSpacing = "0.5px";
+    lblPorciones.style.lineHeight = "1.2";
+    lblPorciones.style.padding = "4px 2px";
+    const t1 = document.createElement("div");
+    t1.textContent = "PORCIONES";
+    lblPorciones.appendChild(t1);
+    const t2 = document.createElement("div");
+    if (encabezadoPorciones === "semana") {
+      const spanSemana = document.createElement("span");
+      spanSemana.textContent = "semana";
+      spanSemana.style.backgroundColor = "#FFF3B0";
+      spanSemana.style.padding = "0 4px";
+      t2.textContent = "/ ";
+      t2.appendChild(spanSemana);
+    } else {
+      t2.textContent = "/ DÍA";
+    }
+    lblPorciones.appendChild(t2);
+    headerRow.appendChild(lblPorciones);
+
+    const lblPorcion = document.createElement("div");
+    lblPorcion.style.flex = "1";
+    lblPorcion.style.textAlign = "center";
+    lblPorcion.style.fontSize = "14px";
+    lblPorcion.style.fontFamily = 'Georgia, "Times New Roman", serif';
+    lblPorcion.style.fontWeight = "bold";
+    lblPorcion.style.color = "#2C5F5D";
+    lblPorcion.style.letterSpacing = "0.5px";
+    lblPorcion.style.padding = "4px 2px";
+    lblPorcion.textContent = "1 PORCIÓN EQUIVALE A:";
+    headerRow.appendChild(lblPorcion);
+
+    return headerRow;
   }
 
   const medidor = document.createElement("div");
@@ -1247,8 +1518,24 @@ function crearPaginaPorciones(secciones: SeccionGrupo[], porciones?: PorcionGrup
   nuevaPagina();
 
   secciones.forEach((sec) => {
+    if (sec.encabezado) {
+      const hdr = crearFilaEncabezado(sec.encabezado);
+      medidor.appendChild(hdr);
+      const altoHdr = hdr.getBoundingClientRect().height;
+      medidor.removeChild(hdr);
+      if (yCursor + altoHdr > PAGE_H - MARGIN_BOTTOM && yCursor > CONTENT_TOP) {
+        nuevaPagina();
+      }
+      hdr.style.position = "absolute";
+      hdr.style.left = `${MARGIN_LEFT}px`;
+      hdr.style.top = `${yCursor}px`;
+      container.appendChild(hdr);
+      yCursor += altoHdr + 6;
+    }
+
     const seccionDiv = construirSeccion(sec);
     medidor.appendChild(seccionDiv);
+    dibujarFlechasSubgrupos(seccionDiv);
     const altoSeccion = seccionDiv.getBoundingClientRect().height;
     medidor.removeChild(seccionDiv);
 
@@ -1416,7 +1703,7 @@ function crearPaginaDistribucionPorcionesDia(planData: any): HTMLElement {
     { label: "Frutas", color: "#E53935", grupo: "frutas", totalIds: ["frutas"] },
     { label: "Carnes, pescados o mariscos AG", color: "#1A4A9C", grupo: "carnesAG", totalIds: ["carnes_ag"] },
     { label: "Carnes, pescados o mariscos BG", color: "#1A4A9C", grupo: "carnesBG", totalIds: ["carnes_bg"] },
-    { label: "Leche y derivados", color: "#7EC8C8", grupo: "lacteos", totalIds: ["lacteos_ag", "lacteos_mg", "lacteos_bg"], grasa: true },
+    { label: "Leche y derivados", color: "#7EC8C8", grupo: "lacteos", totalIds: ["lacteos_ag", /* "lacteos_mg", */ "lacteos_bg"], grasa: true },
     { label: "Alimentos ricos en lípidos", color: "#2E7D32", grupo: "lipidos", totalIds: ["lipidos"] },
     { label: "Aceites", color: "#4A7A7A", grupo: "aceites", totalIds: ["aceites"] },
     { label: "Azúcar", color: "#CE93D8", totalIds: ["azucar"], semanal: true },
@@ -2698,9 +2985,11 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
 
   // ── Reemplazar páginas 11-13 del template por páginas generadas dinámicamente
   {
-    const nuevaP11 = crearPaginaPorciones(PAGINA_PORCIONES_11, planData.porciones);
-    const nuevaP12 = crearPaginaPorciones(PAGINA_PORCIONES_12, planData.porciones);
-    const nuevaP13 = crearPaginaPorciones(PAGINA_PORCIONES_13, planData.porciones);
+    const nuevaP11 = crearPaginaPorciones(PAGINA_PORCIONES_11, planData.porciones, "dia");
+    // Página densa (4 grupos): fuente más compacta para que carnes, leche,
+    // aceites y lípidos quepan todas en una sola hoja.
+    const nuevaP12 = crearPaginaPorciones(PAGINA_PORCIONES_12, planData.porciones, "dia");
+    const nuevaP13 = crearPaginaPorciones(PAGINA_PORCIONES_13, planData.porciones, "semana");
 
     const idx11 = pagesList.indexOf(allPages[6]);
     const idx12 = pagesList.indexOf(allPages[7]);
