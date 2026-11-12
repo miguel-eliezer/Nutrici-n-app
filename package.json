@@ -25,6 +25,7 @@
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.0.227",
     "react": "19.0.0",
     "react-apexcharts": "1.4.0",

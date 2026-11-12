@@ -226,6 +226,8 @@ export interface PlanNutricionalData {
   distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>;
   ejemplosMenu: Record<Comida, EjemploComida>;
   hidratacion: string;
+  /** Claves de fichas de patologías a adjuntar al PDF del plan. */
+  fichasPatologias?: string[];
   profesionalResponsable?: string;
   auditoria?: AuditoriaCambioPlan[];
 }

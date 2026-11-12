@@ -17,6 +17,7 @@ import Seguimiento from "views/admin/seguimiento";
 import SeguimientoSelector from "views/admin/seguimiento/selector";
 import Calendario from "views/admin/calendario";
 import Consultas from "views/admin/consultas";
+import FichasPatologias from "views/admin/fichas";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -33,6 +34,7 @@ import {
   MdRestaurantMenu,
   MdTrackChanges,
   MdEvent,
+  MdMenuBook,
 } from "react-icons/md";
 
 const routes = [
@@ -66,6 +68,14 @@ const routes = [
     path: "calendario",
     icon: <MdEvent className="h-6 w-6" />,
     component: <Calendario />,
+    secondary: true,
+  },
+  {
+    name: "Fichas",
+    layout: "/admin",
+    path: "fichas",
+    icon: <MdMenuBook className="h-6 w-6" />,
+    component: <FichasPatologias />,
     secondary: true,
   },
 

@@ -18,6 +18,9 @@ import {
 } from "./resumenAntropometria";
 import { calcularComparacion } from "utils/comparacionPauta";
 import { obtenerEtiquetasClinicas } from "data/condicionesClinicas";
+import { FICHAS_PATOLOGIAS } from "data/fichasPatologias";
+import { PDFDocument } from "pdf-lib";
+import { listarFichasGuardadas } from "utils/fichasStore";
 import { clasificarIMCPediatrico } from "utils/clasificacionIMC";
 import { calcularEdadMeses } from "utils/zScoreCalculator";
 import { edadAnios, edadTexto } from "utils/edadPaciente";
@@ -25,6 +28,21 @@ import {
   calcularEnergiaObjetivo,
   resolverDatosClinicosCalculo,
 } from "views/admin/plan/utils/requerimientos";
+
+/** Carga un archivo como bytes (XHR evita que el webview abra/descargue el PDF). */
+function cargarArrayBuffer(url: string): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", url);
+    xhr.responseType = "arraybuffer";
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
+      else reject(new Error(`No se pudo cargar ${url} (HTTP ${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error(`Error de red al cargar ${url}`));
+    xhr.send();
+  });
+}
 
 function getPageDims(page: HTMLElement): { pxW: number; pxH: number } | null {
   const style = page.getAttribute("style") || "";
@@ -3219,6 +3237,74 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     return;
   }
 
+  // 7. Añadir las fichas educativas de patologías seleccionadas al final,
+  // fusionadas en un único PDF (una ficha debajo de la otra).
+  // La selección de fichas es del paciente (aplica a cualquier plan).
+  // Se prioriza la selección del plan mostrado/guardado; si el plan es antiguo
+  // y no tiene el campo, se usa la selección del paciente.
+  const fichasSeleccionadas = Array.isArray(planData.fichasPatologias)
+    ? planData.fichasPatologias
+    : Array.isArray((paciente as any).fichasPatologias)
+      ? ((paciente as any).fichasPatologias as string[])
+      : [];
   const nombreArchivo = (paciente.nombre || "paciente").replace(/\s+/g, "_");
-  doc.save(`Plan_Nutricional_${nombreArchivo}.pdf`);
+  const nombreSalida = `Plan_Nutricional_${nombreArchivo}.pdf`;
+
+  const fichasValidas = fichasSeleccionadas.flatMap(
+    (id): { id: string; archivo?: string }[] => {
+      if (id.startsWith("custom:")) return [{ id }];
+      const f = FICHAS_PATOLOGIAS.find((fp) => fp.clave === id);
+      return f ? [{ id, archivo: f.archivo }] : [];
+    },
+  );
+
+  if (fichasValidas.length > 0) {
+    try {
+      const pdfFinal = await PDFDocument.load(doc.output("arraybuffer"));
+      const guardadas = fichasValidas.some((f) => !f.archivo)
+        ? await listarFichasGuardadas()
+        : [];
+      for (const ficha of fichasValidas) {
+        let bytes: ArrayBuffer;
+        if (!ficha.archivo) {
+          const customId = ficha.id.replace(/^custom:/, "");
+          const guardada = guardadas.find(
+            (g) => g.id === customId || g.id === ficha.id,
+          );
+          if (!guardada) continue;
+          bytes = guardada.bytes;
+        } else {
+          bytes = await cargarArrayBuffer(
+            `/fichas-patologias/${ficha.archivo}`,
+          );
+        }
+        const fichaDoc = await PDFDocument.load(bytes, {
+          ignoreEncryption: true,
+        });
+        const paginas = await pdfFinal.copyPages(
+          fichaDoc,
+          fichaDoc.getPageIndices(),
+        );
+        paginas.forEach((pagina) => pdfFinal.addPage(pagina));
+      }
+      const fusionado = await pdfFinal.save();
+      const blob = new Blob([fusionado], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nombreSalida;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      return;
+    } catch (error) {
+      console.error(
+        "No se pudieron anexar las fichas; se descarga el plan sin fichas.",
+        error,
+      );
+    }
+  }
+
+  doc.save(nombreSalida);
 }

@@ -4,6 +4,9 @@ import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { esTauri, escribirClave } from "utils/persistencia";
+import { FICHAS_PATOLOGIAS, type FichaDisponible } from "data/fichasPatologias";
+import { listarFichasConPredeterminadas, type TipoFicha } from "utils/fichasStore";
+import { pacienteTomaMedicamento } from "data/medicamentosComunes";
 import { edadTexto } from "utils/edadPaciente";
 import { usePlanPaciente } from "./hooks/usePlanPaciente";
 import {
@@ -174,6 +177,16 @@ const PlanNutricional = () => {
     evaluarProtVisceral: false,
     objetivoHbA1c: "",
   });
+  const [appAntecedentes, setAppAntecedentes] = useState<Record<string, any>>({});
+  const [medicamentosPaciente, setMedicamentosPaciente] = useState<string>("");
+  const [fichasSeleccionadas, setFichasSeleccionadas] = useState<string[]>([]);
+  const [fichasCustom, setFichasCustom] = useState<
+    (FichaDisponible & {
+      tipo: TipoFicha;
+      appKey?: string;
+      medicamento?: string;
+    })[]
+  >([]);
   const esPrimeraCreacion = useRef(false);
   const planBaseRef = useRef<PlanNutricionalData | null>(null);
   const prescAnteriorRef = useRef("");
@@ -191,6 +204,37 @@ const PlanNutricional = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modoEdicion]);
+
+  useEffect(() => {
+    let activo = true;
+    listarFichasConPredeterminadas()
+      .then((lista) => {
+        if (!activo) return;
+        const vistos = new Set<string>();
+        const mapped = lista
+          .map((f) => ({
+            id: `custom:${String(f.id).replace(/^custom:/, "")}`,
+            etiqueta: f.etiqueta,
+            origen: "personalizada" as const,
+            customId: f.id,
+            tipo: f.tipo || "patologia",
+            appKey: f.appKey,
+            medicamento: f.medicamento,
+          }))
+          .filter((f) => {
+            if (vistos.has(f.id)) return false;
+            vistos.add(f.id);
+            return true;
+          });
+        setFichasCustom(mapped);
+      })
+      .catch(() => {
+        /* IndexedDB no disponible */
+      });
+    return () => {
+      activo = false;
+    };
+  }, []);
 
   const condicionesClinicaTexto = (): string[] => [
     ...clinica.antecedentesClinicos.condiciones,
@@ -510,6 +554,52 @@ const PlanNutricional = () => {
       objetivoHbA1c: pcPaciente?.objetivoHbA1c || "",
     };
     setClinica(cliCargada);
+    setAppAntecedentes(pcPaciente?.app || {});
+    setMedicamentosPaciente(pcPaciente?.medicamentos || "");
+    // Migra selecciones antiguas (claves integradas) a los ids del almacén.
+    const seleccionCruda: string[] = Array.isArray(pcPaciente?.fichasPatologias)
+      ? pcPaciente.fichasPatologias
+      : [];
+    const seleccionMigrada = seleccionCruda.map((id) =>
+      id.startsWith("custom:")
+        ? id
+        : FICHAS_PATOLOGIAS.some((f) => f.clave === id)
+          ? `custom:seed_${id}`
+          : id,
+    );
+    setFichasSeleccionadas(seleccionMigrada);
+    if (
+      seleccionMigrada.length !== seleccionCruda.length ||
+      seleccionMigrada.some((id, i) => id !== seleccionCruda[i])
+    ) {
+      // Persistir la migración para que el PDF use los mismos ids.
+      try {
+        const raw = localStorage.getItem("historiasClinicas");
+        if (raw) {
+          const historias = JSON.parse(raw);
+          if (Array.isArray(historias)) {
+            const idx = historias.findIndex(
+              (p: any) => String(p.id) === String(id),
+            );
+            if (idx >= 0) {
+              historias[idx] = {
+                ...historias[idx],
+                fichasPatologias: seleccionMigrada,
+              };
+              const serializado = JSON.stringify(historias);
+              localStorage.setItem("historiasClinicas", serializado);
+              if (esTauri) {
+                void escribirClave("historiasClinicas", serializado).catch(
+                  () => undefined,
+                );
+              }
+            }
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
     if (pcPaciente) {
       setObjetivosPlan(Array.isArray(pcPaciente.objetivos) ? pcPaciente.objetivos : []);
       setProximaConsultaPlan(pcPaciente.proximaConsulta || "");
@@ -1448,6 +1538,41 @@ const PlanNutricional = () => {
     });
   };
 
+  const alternarFicha = async (clave: string, activa: boolean) => {
+    const nuevas = activa
+      ? [...fichasSeleccionadas.filter((c) => c !== clave), clave]
+      : fichasSeleccionadas.filter((c) => c !== clave);
+    setFichasSeleccionadas(nuevas);
+    setPlan((prev) => (prev ? { ...prev, fichasPatologias: nuevas } : prev));
+
+    // Persistir la selección en la historia clínica del paciente para que
+    // aplique a cualquier plan que se cree o edite.
+    try {
+      const raw = localStorage.getItem("historiasClinicas");
+      if (!raw || !id) return;
+      const historias = JSON.parse(raw);
+      if (!Array.isArray(historias)) return;
+      const idx = historias.findIndex((p: any) => String(p.id) === String(id));
+      if (idx < 0) return;
+      historias[idx] = { ...historias[idx], fichasPatologias: nuevas };
+      const serializado = JSON.stringify(historias);
+      if (esTauri) {
+        try {
+          await escribirClave("historiasClinicas", serializado);
+        } catch {
+          /* se tolera el fallo de disco; localStorage queda como respaldo */
+        }
+      }
+      try {
+        localStorage.setItem("historiasClinicas", serializado);
+      } catch {
+        /* localStorage lleno: el disco ya tiene la versión actualizada */
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
   const aplicarSugerenciaDistribucion = () => {
     if (!plan) return;
     const sugerida = sugerirDistribucion(plan.porciones);
@@ -1791,6 +1916,54 @@ const PlanNutricional = () => {
               </Card>
             );
           })()}
+
+      {/* Fichas educativas */}
+      {(() => {
+        const fichas: FichaDisponible[] = fichasCustom.filter((f) => {
+          if (f.tipo === "medicamento") {
+            return (
+              !!f.medicamento &&
+              pacienteTomaMedicamento(medicamentosPaciente, f.medicamento)
+            );
+          }
+          return !!f.appKey && appAntecedentes[f.appKey] === true;
+        });
+        if (fichas.length === 0) return null;
+        const seleccionadas = fichasSeleccionadas;
+        return (
+          <Card extra="p-6">
+            <h4 className="mb-3 flex items-center gap-2 text-lg font-bold text-navy-700">
+              <MdRestaurantMenu className="text-brand-500" /> Fichas
+            </h4>
+            <p className="mb-3 text-xs text-gray-500">
+              Marca las fichas que quieras adjuntar al final del plan nutricional.
+            </p>
+            <div className="space-y-2">
+              {fichas.map((ficha) => {
+                const activa = seleccionadas.includes(ficha.id);
+                return (
+                  <label
+                    key={ficha.id}
+                    className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 px-3 py-2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={activa}
+                      onChange={(e) => {
+                        void alternarFicha(ficha.id, e.target.checked);
+                      }}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-sm font-medium text-navy-700">
+                      Agregar ficha de {ficha.etiqueta}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </Card>
+        );
+      })()}
 
       {!modoNuevoPlan && planesHistorial.length > 0 && (
             <Card extra="p-6">
