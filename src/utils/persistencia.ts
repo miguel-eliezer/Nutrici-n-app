@@ -226,6 +226,10 @@ export async function escribirClave(key: string, value: string): Promise<void> {
     await escribirAntropometrias(value);
     return;
   }
+  if (key === "alimentos") {
+    await escribirArchivo("alimentos.json", value);
+    return;
+  }
 
   let m = key.match(new RegExp(`^${PREFIJO_ANAMNESIS}(.+)$`));
   if (m) {
@@ -278,6 +282,14 @@ async function eliminarClave(key: string): Promise<void> {
   }
   if (key === "registrosAntropometria") {
     await limpiarCarpeta(CARPETA_ANTROPOMETRIAS, new Set());
+    return;
+  }
+  if (key === "alimentos") {
+    try {
+      await eliminarArchivo("alimentos.json");
+    } catch {
+      /* ignore */
+    }
     return;
   }
   const mapaPrefijos: [string, string][] = [
@@ -557,6 +569,11 @@ function hidratarDesdeArchivos(archivos: Record<string, string>) {
       localStorage.setItem("registrosAntropometria", JSON.stringify(registros));
     }
 
+    // Lista editable de alimentos
+    if (archivos["alimentos.json"]) {
+      localStorage.setItem("alimentos", archivos["alimentos.json"]);
+    }
+
     // 3) Anamnesis / planes / notas / consultas
     asignarPorCarpeta(archivos, CARPETA_ANAMNESIS, PREFIJO_ANAMNESIS);
     asignarPorCarpeta(archivos, CARPETA_PLANES, PREFIJO_PLANES);
@@ -724,6 +741,12 @@ export async function recargarDesdeArchivo(): Promise<void> {
   try {
     const { actualizarEdadesHistoriasClinicas } = await import("./edadPaciente");
     actualizarEdadesHistoriasClinicas();
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { cargarAlimentos } = await import("data/alimentos");
+    cargarAlimentos();
   } catch {
     /* ignore */
   }

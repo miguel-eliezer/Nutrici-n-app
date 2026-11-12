@@ -29,9 +29,12 @@ const VALORES_GENERICOS_HABITOS = new Set([
   "Jugos embotellados",
 ]);
 
-const OPCIONES_ALIMENTOS = Array.from(
-  new Map(ALIMENTOS.map((a) => [a.nombre, { value: a.nombre, label: a.nombre }])).values()
-).filter((o) => !VALORES_GENERICOS_HABITOS.has(o.value));
+const opcionesAlimentos = () =>
+  Array.from(
+    new Map(
+      ALIMENTOS.map((a) => [a.nombre, { value: a.nombre, label: a.nombre }]),
+    ).values(),
+  ).filter((o) => !VALORES_GENERICOS_HABITOS.has(o.value));
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
@@ -1043,7 +1046,7 @@ const NFTMarketplace = () => {
                 { value: "Agua simple", label: "Agua simple" },
                 { value: "Té", label: "Té" },
                 { value: "Café", label: "Café" },
-                ...OPCIONES_ALIMENTOS,
+                ...opcionesAlimentos(),
               ]}
             />
             <ModalSelect
@@ -1093,7 +1096,7 @@ const NFTMarketplace = () => {
                 { value: "Café", label: "Café" },
                 { value: "Té", label: "Té" },
                 { value: "Jugos embotellados", label: "Jugos embotellados" },
-                ...OPCIONES_ALIMENTOS,
+                ...opcionesAlimentos(),
               ]}
             />
           </div>

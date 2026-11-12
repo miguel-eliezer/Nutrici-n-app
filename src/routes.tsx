@@ -18,6 +18,7 @@ import SeguimientoSelector from "views/admin/seguimiento/selector";
 import Calendario from "views/admin/calendario";
 import Consultas from "views/admin/consultas";
 import FichasPatologias from "views/admin/fichas";
+import AlimentosPage from "views/admin/alimentos";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -35,6 +36,7 @@ import {
   MdTrackChanges,
   MdEvent,
   MdMenuBook,
+  MdLocalDining,
 } from "react-icons/md";
 
 const routes = [
@@ -76,6 +78,14 @@ const routes = [
     path: "fichas",
     icon: <MdMenuBook className="h-6 w-6" />,
     component: <FichasPatologias />,
+    secondary: true,
+  },
+  {
+    name: "Alimentos",
+    layout: "/admin",
+    path: "alimentos",
+    icon: <MdLocalDining className="h-6 w-6" />,
+    component: <AlimentosPage />,
     secondary: true,
   },
 

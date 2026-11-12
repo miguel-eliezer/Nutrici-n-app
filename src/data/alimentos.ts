@@ -16,13 +16,80 @@ export type SubgrupoFruta =
   | "templadas"
   | "otras";
 
+export type MomentoAlimento =
+  | "desayuno"
+  | "almuerzo"
+  | "cena"
+  | "merienda"
+  | "todo";
+
+export const MOMENTOS: Record<MomentoAlimento, string> = {
+  desayuno: "Desayuno",
+  almuerzo: "Almuerzo",
+  cena: "Cena",
+  merienda: "Merienda",
+  todo: "Todo momento",
+};
+
+/** Medidas seleccionables para la porción, con etiquetas claras. */
+export const MEDIDAS_PORCION: { value: string; label: string }[] = [
+  { value: "taza", label: "Taza" },
+  { value: "cda", label: "Cucharada (cda)" },
+  { value: "cdta", label: "Cucharadita (cdta)" },
+  { value: "unidad", label: "Unidad" },
+  { value: "unidad pequeña", label: "Unidad pequeña" },
+  { value: "unidad mediana", label: "Unidad mediana" },
+  { value: "unidad regular", label: "Unidad regular" },
+  { value: "trozo", label: "Trozo" },
+  { value: "trozo pequeño", label: "Trozo pequeño" },
+  { value: "trozo delgado", label: "Trozo delgado" },
+  { value: "filete", label: "Filete" },
+  { value: "filete pequeño", label: "Filete pequeño" },
+  { value: "rebanada", label: "Rebanada" },
+  { value: "rebanada delgada", label: "Rebanada delgada" },
+  { value: "lámina", label: "Lámina" },
+  { value: "lámina pequeña", label: "Lámina pequeña" },
+  { value: "vaso", label: "Vaso (250 ml)" },
+  { value: "lata", label: "Lata" },
+  { value: "copa", label: "Copa" },
+  { value: "porción", label: "Porción" },
+  { value: "scoop", label: "Scoop" },
+  { value: "dosificador", label: "Dosificador" },
+  { value: "paquete", label: "Paquete" },
+  { value: "botella", label: "Botella" },
+  { value: "cucharón", label: "Cucharón" },
+  { value: "g", label: "Gramos (g)" },
+  { value: "ml", label: "Mililitros (ml)" },
+  { value: "oz", label: "Onza (oz)" },
+];
+
+/**
+ * Reduce una medida heredada como "lata 330ml" o "taza 100g" a su medida base
+ * ("lata", "taza"), para que el desplegable no muestre números ambiguos.
+ */
+export function normalizarMedida(medida?: string): string {
+  const m = (medida || "").trim().toLowerCase();
+  if (!m) return "";
+  const bases = [...MEDIDAS_PORCION.map((x) => x.value)];
+  const encontrada = bases
+    .sort((a, b) => b.length - a.length)
+    .find((b) => m === b || m.startsWith(`${b} `) || m.startsWith(b));
+  return encontrada || (medida || "").trim();
+}
+
 export interface Alimento {
   id: string;
   nombre: string;
   grupo: GrupoAlimento;
   subgrupo?: string;
   calorias?: number; // kcal por porción típica
-  porcion?: string;  // descripción de la porción (ej: "1 taza 200ml")
+  porcion?: string;  // descripción completa (ej: "1 taza 200ml")
+  /** Cantidad numérica de la porción. */
+  cantidad?: number;
+  /** Medida de la porción (taza, cda, unidad...). */
+  medida?: string;
+  /** Momento del día al que se asocia. */
+  momento?: MomentoAlimento;
 }
 
 export const GRUPOS: Record<GrupoAlimento, string> = {
@@ -45,7 +112,7 @@ export const SUBGRUPOS_FRUTA: Record<SubgrupoFruta, string> = {
   otras: "Otras",
 };
 
-export const ALIMENTOS: Alimento[] = [
+export const ALIMENTOS_BASE: Alimento[] = [
   // ===== LÁCTEOS Y DERIVADOS =====
   { id: "leche_entera", nombre: "Leche entera", grupo: "lacteos", calorias: 120, porcion: "1 taza 200ml" },
   { id: "leche_descremada", nombre: "Leche descremada", grupo: "lacteos", calorias: 80, porcion: "1 taza 200ml" },
@@ -257,6 +324,245 @@ export const ALIMENTOS: Alimento[] = [
   { id: "malta", nombre: "Malta", grupo: "bebidas", calorias: 90, porcion: "1 lata 330ml" },
   { id: "papelon_con_limon", nombre: "Papelón con limón", grupo: "bebidas", calorias: 100, porcion: "1 vaso 250ml" },
 ];
+
+// ── Alimentos editables (persistidos en `alimentos.json` en escritorio) ──────
+
+const STORAGE_KEY_ALIMENTOS = "alimentos";
+
+/** Momento por defecto según el grupo del alimento. */
+const MOMENTO_POR_GRUPO: Record<GrupoAlimento, MomentoAlimento> = {
+  lacteos: "desayuno",
+  proteinas_animales: "almuerzo",
+  proteinas_vegetales: "almuerzo",
+  frutas: "merienda",
+  verduras: "almuerzo",
+  cereales: "desayuno",
+  azucares: "merienda",
+  lipidos: "merienda",
+  grasas: "almuerzo",
+  bebidas: "desayuno",
+};
+
+/** Excepciones puntuales por alimento (prevalecen sobre el grupo). */
+const MOMENTO_ESPECIFICO: Record<string, MomentoAlimento> = {
+  arroz_blanco: "almuerzo",
+  pasta: "almuerzo",
+  yuca: "almuerzo",
+  papa: "almuerzo",
+  batata: "almuerzo",
+  ocumo: "almuerzo",
+  arracacha: "almuerzo",
+  platano: "almuerzo",
+  casabe: "almuerzo",
+  funchi: "almuerzo",
+  arepa: "desayuno",
+  cachapa: "desayuno",
+  empanada: "merienda",
+  hallaca: "cena",
+  torta: "merienda",
+  galletas_club_social: "merienda",
+  galletas_dulces: "merienda",
+  galletas_maria: "desayuno",
+  galletas_saladas: "merienda",
+  helado: "merienda",
+  gomitas: "merienda",
+  chocolate: "merienda",
+  cotufas: "merienda",
+  bienmesabe: "merienda",
+  dulce_higos: "merienda",
+  dulce_lechoza: "merienda",
+  quesillo: "merienda",
+  jugo_natural: "merienda",
+  jugo_pack: "merienda",
+  refresco_cola: "merienda",
+  refresco_polvo: "merienda",
+  bebida_energetica: "merienda",
+  malta: "merienda",
+  chicha: "merienda",
+  cerveza: "cena",
+  vino: "cena",
+  ron: "cena",
+  cidra: "cena",
+  papelon: "merienda",
+  papelon_con_limon: "merienda",
+  huevo: "desayuno",
+  jamon: "almuerzo",
+  mortadela: "merienda",
+  salchicha: "almuerzo",
+  morcilla: "almuerzo",
+  mantequilla: "desayuno",
+  margarina: "desayuno",
+  mermelada: "desayuno",
+  miel: "desayuno",
+  miel_palma: "desayuno",
+  azucar_blanca: "merienda",
+  azucar_morena: "merienda",
+  whey_protein: "merienda",
+  aceite_oliva: "almuerzo",
+  aceite_girasol: "almuerzo",
+  aceite_maiz: "almuerzo",
+  aceite_coco: "almuerzo",
+  mayonesa: "almuerzo",
+  manteca_cerdo: "almuerzo",
+  aguacate: "desayuno",
+  aceitunas: "merienda",
+  almendras: "merienda",
+  nueces: "merienda",
+  merey: "merienda",
+  semillas_ajonjoli: "merienda",
+  semillas_girasol: "merienda",
+  linaza: "merienda",
+  mantequilla_mani: "merienda",
+  coco: "merienda",
+  agua: "todo",
+  leche_soya: "desayuno",
+  cafe: "desayuno",
+  te: "desayuno",
+  mate: "desayuno",
+  // Cena: pescados/mariscos, vegetales y preparaciones ligeras.
+  pescado_blanco: "cena",
+  pescado_azul: "cena",
+  robalo: "cena",
+  merluza: "cena",
+  camarones: "cena",
+  calamares: "cena",
+  almejas: "cena",
+  mejillones: "cena",
+  pulpo: "cena",
+  espinaca: "cena",
+  acelga: "cena",
+  lechuga: "cena",
+  repollo: "cena",
+  rucula: "cena",
+  pepino: "cena",
+  calabacin: "cena",
+  berenjena: "cena",
+  coliflor: "cena",
+  esparragos: "cena",
+  arroz_integral: "cena",
+  quinoa_cereales: "cena",
+  tofu: "cena",
+  soya: "cena",
+};
+
+/** Momento asignado a un alimento (respeta el ya definido). */
+export function momentoPorDefecto(alimento: Alimento): MomentoAlimento {
+  // El agua (y similares) aplican a cualquier momento del día.
+  if (alimento.id === "agua") return "todo";
+  // Las asignaciones curadas mandan sobre valores antiguos guardados.
+  if (MOMENTO_ESPECIFICO[alimento.id]) return MOMENTO_ESPECIFICO[alimento.id];
+  return (
+    alimento.momento ||
+    MOMENTO_POR_GRUPO[alimento.grupo] ||
+    "almuerzo"
+  );
+}
+
+/** Lista vigente de alimentos. Se reasigna al cargar/guardar. */
+export let ALIMENTOS: Alimento[] = ALIMENTOS_BASE.map((a) => ({
+  ...a,
+  momento: momentoPorDefecto(a),
+}));
+
+/** Carga la lista guardada en localStorage (si existe). */
+export function cargarAlimentos(): void {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_ALIMENTOS);
+    if (!raw) return;
+    const lista = JSON.parse(raw);
+    if (Array.isArray(lista)) {
+      ALIMENTOS = lista
+        .filter((a: any) => a && typeof a === "object" && a.nombre)
+        .map((a: Alimento) => ({ ...a, momento: momentoPorDefecto(a) }));
+    }
+  } catch {
+    /* conservar lista base */
+  }
+}
+
+function guardarAlimentos(lista: Alimento[]): void {
+  ALIMENTOS = lista;
+  try {
+    localStorage.setItem(STORAGE_KEY_ALIMENTOS, JSON.stringify(lista));
+  } catch {
+    /* localStorage lleno: la lista queda en memoria */
+  }
+}
+
+export function generarIdAlimento(nombre: string): string {
+  const base = (nombre || "alimento")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return `${base || "alimento"}_${Date.now().toString(36)}`;
+}
+
+export function agregarAlimento(alimento: Alimento): void {
+  guardarAlimentos([...ALIMENTOS, alimento]);
+}
+
+export function actualizarAlimento(
+  id: string,
+  cambios: Partial<Omit<Alimento, "id">>,
+): void {
+  guardarAlimentos(
+    ALIMENTOS.map((a) => (a.id === id ? { ...a, ...cambios } : a)),
+  );
+}
+
+export function eliminarAlimento(id: string): void {
+  guardarAlimentos(ALIMENTOS.filter((a) => a.id !== id));
+}
+
+export function reemplazarAlimentos(lista: Alimento[]): void {
+  guardarAlimentos(lista);
+}
+
+export function restaurarAlimentosBase(): void {
+  guardarAlimentos(
+    ALIMENTOS_BASE.map((a) => ({ ...a, momento: momentoPorDefecto(a) })),
+  );
+}
+
+const FRACCIONES: Record<string, number> = {
+  "½": 0.5,
+  "¼": 0.25,
+  "¾": 0.75,
+  "⅓": 1 / 3,
+  "⅔": 2 / 3,
+};
+
+/** Separa una porción tipo "1 taza 200ml" en cantidad y medida. */
+export function parsearPorcion(porcion?: string): {
+  cantidad: number;
+  medida: string;
+} {
+  const texto = (porcion || "").trim();
+  if (!texto) return { cantidad: 0, medida: "" };
+  const m = texto.match(/^([0-9.,]+)?\s*([½¼¾⅓⅔])?\s*(.*)$/);
+  if (!m) return { cantidad: 0, medida: texto };
+  const entero = m[1] ? parseFloat(m[1].replace(",", ".")) : 0;
+  const fraccion = m[2] ? FRACCIONES[m[2]] || 0 : 0;
+  const cantidad = entero + fraccion;
+  const medida = (m[3] || "").trim();
+  if (!Number.isFinite(cantidad) || (!entero && !fraccion && !medida)) {
+    return { cantidad: 0, medida: texto };
+  }
+  return { cantidad, medida };
+}
+
+/** Compone la porción para guardar en el campo heredado. */
+export function componerPorcion(cantidad?: number, medida?: string): string {
+  const cant = Number(cantidad) || 0;
+  const med = (medida || "").trim();
+  if (!cant && !med) return "";
+  const cantTxt = Number.isInteger(cant)
+    ? String(cant)
+    : String(cant).replace(".", ",");
+  return `${cantTxt} ${med}`.trim();
+}
 
 export const alimentosPorGrupo = (grupo: GrupoAlimento): Alimento[] =>
   ALIMENTOS.filter((a) => a.grupo === grupo);
