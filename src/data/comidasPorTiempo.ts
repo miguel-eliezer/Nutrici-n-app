@@ -1,7 +1,13 @@
 // Guía de combinaciones por tiempo de comida (fuente única de verdad).
 // Reglas según "GUÍA DE COMBINACIONES PARA EL GENERADOR DE PLANES":
 // clasificación por tiempo de comida, matriz de compatibilidad y reglas "EVITAR".
-import { ALIMENTOS, type Alimento, type GrupoAlimento } from "./alimentos";
+import {
+  ALIMENTOS,
+  momentoPorDefecto,
+  type Alimento,
+  type GrupoAlimento,
+  type MomentoAlimento,
+} from "./alimentos";
 import type { Comida, GrupoDistribucion } from "../views/admin/plan/types";
 
 export type TipoComida =
@@ -181,15 +187,54 @@ function permite(regla: ReglaComida, a: Alimento): boolean {
 }
 
 /**
- * Alimentos sugeridos para un tiempo de comida del recordatorio 24h.
- * Solo filtra las SUGERENCIAS: nunca bloquea lo que el usuario escriba
- * ni invalida ítems ya guardados o importados desde PDF.
+ * Momento del día equivalente a un tiempo de comida del recordatorio.
+ * Reglas:
+ *  - Media mañana → desayuno
+ *  - Merienda / antes de dormir / merienda nocturna → merienda
+ *  - Desayuno, almuerzo y cena → su propio momento
+ */
+export function momentoParaTiempo(
+  nombreTiempo?: string,
+): MomentoAlimento | null {
+  const t = normalizarTexto(nombreTiempo || "");
+  if (!t) return null;
+  if (t.includes("dormir") || t.includes("recostar")) return "merienda";
+  if (t.includes("media") && t.includes("manana")) return "desayuno";
+  if (
+    t.includes("merienda") ||
+    t.includes("colacion") ||
+    t.includes("antojo") ||
+    t.includes("tarde") ||
+    t.includes("noche")
+  ) {
+    return t.includes("cena") ? "cena" : "merienda";
+  }
+  if (t.includes("desayuno")) return "desayuno";
+  if (
+    t.includes("almuerzo") ||
+    t.includes("mediodia") ||
+    t === "comida" ||
+    t.includes("almorzo")
+  ) {
+    return "almuerzo";
+  }
+  if (t.includes("cena")) return "cena";
+  return null;
+}
+
+/**
+ * Alimentos sugeridos para un tiempo de comida del recordatorio 24h, filtrando
+ * por el momento del día asignado en el catálogo de alimentos (incluye los de
+ * "todo momento", como el agua). Solo filtra SUGERENCIAS: nunca bloquea lo que
+ * el usuario escriba ni invalida ítems ya guardados o importados desde PDF.
  */
 export function alimentosSugeridosPara(nombreTiempo?: string): Alimento[] {
-  const tipo = normalizarTipoComida(nombreTiempo);
-  const regla = REGLAS_COMIDA[tipo];
-  if (tipo === "otro") return ALIMENTOS;
-  return ALIMENTOS.filter((a) => permite(regla, a));
+  const momento = momentoParaTiempo(nombreTiempo);
+  if (!momento) return ALIMENTOS;
+  return ALIMENTOS.filter((a) => {
+    const m = momentoPorDefecto(a);
+    return m === momento || m === "todo";
+  });
 }
 
 // ── Catálogo de ejemplos del plan por tiempo de comida ───────────────────────

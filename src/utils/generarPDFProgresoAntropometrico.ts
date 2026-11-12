@@ -216,8 +216,6 @@ export async function generarPDFProgresoAntropometrico(
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 14;
   const contentW = pageW - 2 * margin;
-  // Alto útil por página (letter: 279 mm) dejando márgenes.
-  const maxImgH = pageH - 28;
   let y = 15;
 
   doc.setFont("helvetica", "bold");
@@ -321,26 +319,33 @@ export async function generarPDFProgresoAntropometrico(
     doc.text("Gráficas de evolución", margin, y);
     y += 4;
 
+  // Las gráficas se ajustan al espacio que queda en la misma hoja (no se
+  // mandan a una página aparte). Si hay varios bloques, se reparten el alto.
+  const espacioGraficas = Math.max(
+    30,
+    pageH - margin - y - (evaluacionesElemento ? 0 : 4)
+  );
+  const altoPorBloque =
+    chartsEls.length > 0
+      ? Math.max(24, espacioGraficas / chartsEls.length)
+      : espacioGraficas;
+
   for (const chartsEl of chartsEls) {
       try {
         const canvas = await capturarElemento(chartsEl);
 
         let imgW = contentW;
         let imgH = (canvas.height * imgW) / canvas.width;
-        // Escalar imágenes demasiado altas para que no se salgan de la página.
-        if (imgH > maxImgH) {
-          imgW = (imgW * maxImgH) / imgH;
-          imgH = maxImgH;
+        // Ajustar al alto disponible para que quepa en la misma hoja.
+        const altoMax = Math.max(20, altoPorBloque - 4);
+        if (imgH > altoMax) {
+          imgW = (imgW * altoMax) / imgH;
+          imgH = altoMax;
         }
 
         const imgData = canvas.toDataURL("image/jpeg", 0.92);
-        if (y + imgH > pageH - margin && y > 20) {
-          doc.addPage();
-          y = 15;
-        }
-
-        doc.addImage(imgData, "JPEG", margin, y, imgW, imgH);
-        y += imgH + 6;
+        doc.addImage(imgData, "JPEG", (pageW - imgW) / 2, y, imgW, imgH);
+        y += imgH + 4;
       } catch (err) {
         console.error("Error al capturar gráficas:", err);
       }

@@ -179,6 +179,12 @@ const PlanNutricional = () => {
   });
   const [appAntecedentes, setAppAntecedentes] = useState<Record<string, any>>({});
   const [medicamentosPaciente, setMedicamentosPaciente] = useState<string>("");
+  const [rutinaPaciente, setRutinaPaciente] = useState<{
+    horaDesayuno?: string;
+    horaMerienda?: string;
+    horaAlmuerzo?: string;
+    horaCena?: string;
+  }>({});
   const [fichasSeleccionadas, setFichasSeleccionadas] = useState<string[]>([]);
   const [fichasCustom, setFichasCustom] = useState<
     (FichaDisponible & {
@@ -556,6 +562,7 @@ const PlanNutricional = () => {
     setClinica(cliCargada);
     setAppAntecedentes(pcPaciente?.app || {});
     setMedicamentosPaciente(pcPaciente?.medicamentos || "");
+    setRutinaPaciente(pcPaciente?.rutinaDiaria || {});
     // Migra selecciones antiguas (claves integradas) a los ids del almacén.
     const seleccionCruda: string[] = Array.isArray(pcPaciente?.fichasPatologias)
       ? pcPaciente.fichasPatologias
@@ -1626,43 +1633,45 @@ const PlanNutricional = () => {
   const aplicarSugerenciaEjemplosMenu = () => {
     setPlan((prev) => {
       if (!prev) return prev;
+
+      // Horas tomadas de la Rutina Diaria de la historia clínica.
+      const horasRutina: Partial<Record<string, string>> = {};
+      if (rutinaPaciente?.horaDesayuno) {
+        horasRutina.desayuno = rutinaPaciente.horaDesayuno;
+      }
+      if (rutinaPaciente?.horaMerienda) {
+        horasRutina.meriendaAM = rutinaPaciente.horaMerienda;
+        horasRutina.meriendaPM = rutinaPaciente.horaMerienda;
+      }
+      if (rutinaPaciente?.horaAlmuerzo) {
+        horasRutina.almuerzo = rutinaPaciente.horaAlmuerzo;
+      }
+      if (rutinaPaciente?.horaCena) {
+        horasRutina.cena = rutinaPaciente.horaCena;
+      }
+
       const sugeridos = sugerirEjemplosMenu(
         prev.distribucion,
         paciente?.aversiones,
         paciente?.preferencias,
-        prev.porciones
+        prev.porciones,
+        horasRutina as any
       );
-
-      const horasAnamnesis: Record<string, string> = {};
-      if (anamnesis?.recordatorio24h) {
-        const mapa: Record<string, string> = {
-          desayuno: "desayuno",
-          "merienda am": "meriendaAM",
-          "merienda de la mañana": "meriendaAM",
-          almuerzo: "almuerzo",
-          lunch: "almuerzo",
-          "merienda pm": "meriendaPM",
-          "merienda de la tarde": "meriendaPM",
-          cena: "cena",
-        };
-        anamnesis.recordatorio24h.forEach((t: any) => {
-          const key = mapa[(t.nombre || "").toLowerCase().trim()];
-          if (key && t.hora) {
-            horasAnamnesis[key] = inputToHora(t.hora);
-          }
-        });
-      }
 
       const ejemplosMenu = { ...prev.ejemplosMenu };
       comidasOrden.forEach((comida) => {
-        if (!ejemplosMenu[comida]) ejemplosMenu[comida] = { composicion: "", ejemplo: "", hora: "" };
-        const actual = ejemplosMenu[comida];
+        const actual = ejemplosMenu[comida] || {
+          composicion: "",
+          ejemplo: "",
+          hora: "",
+        };
         const sugerido = sugeridos[comida];
         if (sugerido) {
-          if (!actual.composicion) actual.composicion = sugerido.composicion || "";
-          if (!actual.ejemplo) actual.ejemplo = sugerido.ejemplo || "";
+          actual.composicion = sugerido.composicion || "";
+          actual.ejemplo = sugerido.ejemplo || "";
+          actual.hora = sugerido.hora || actual.hora;
         }
-        if (horasAnamnesis[comida]) actual.hora = horasAnamnesis[comida];
+        ejemplosMenu[comida] = actual;
       });
       return { ...prev, ejemplosMenu };
     });
@@ -3139,6 +3148,10 @@ const PlanNutricional = () => {
             </button>
           )}
         </div>
+        <p className="mb-4 text-xs text-gray-500">
+          Las sugerencias se generan según el tiempo de comida y las porciones asignadas.
+          Puedes editar la composición y el ejemplo.
+        </p>
         <div className="space-y-4">
           {comidasOrden.map((comida) => (
             <div key={comida}>
@@ -3164,23 +3177,40 @@ const PlanNutricional = () => {
               </div>
               {modoEdicion ? (
                 <>
-                  <input
-                    type="text"
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    Composición (porciones)
+                  </label>
+                  <textarea
                     value={plan.ejemplosMenu[comida]?.composicion || ""}
                     onChange={(e) =>
                       actualizarEjemploMenu(comida, "composicion", e.target.value)
                     }
-                    placeholder="Composición: 1 porción de cereales + 1 porción de proteína..."
-                    className="mb-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                    placeholder="1 porción de cereales + 1 de proteína + 1 de verduras"
+                    rows={Math.max(
+                      2,
+                      Math.ceil(
+                        (plan.ejemplosMenu[comida]?.composicion?.length || 0) /
+                          80,
+                      ),
+                    )}
+                    className="mb-3 w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed outline-none focus:border-brand-500"
                   />
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    Ejemplo de menú
+                  </label>
                   <textarea
                     value={plan.ejemplosMenu[comida]?.ejemplo || ""}
                     onChange={(e) =>
                       actualizarEjemploMenu(comida, "ejemplo", e.target.value)
                     }
-                    placeholder="Ejemplo concreto: 1 arepa + 2 huevos + 1 taza de espinaca..."
-                    rows={2}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                    placeholder="Ej: 1 arepa + 2 huevos + 1 taza de espinaca + café"
+                    rows={Math.max(
+                      2,
+                      Math.ceil(
+                        (plan.ejemplosMenu[comida]?.ejemplo?.length || 0) / 80,
+                      ),
+                    )}
+                    className="w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed outline-none focus:border-brand-500"
                   />
                 </>
               ) : (

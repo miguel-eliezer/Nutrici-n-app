@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { MdDelete, MdFastfood, MdRestaurant } from "react-icons/md";
 import { ALIMENTOS, GRUPOS } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
+import { alimentosSugeridosPara } from "data/comidasPorTiempo";
 import {
   MEDIDAS_ETIQUETA,
   MEDIDAS_KEY,
@@ -240,7 +241,7 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
       )}
 
       <datalist id={datalistId}>
-        {ALIMENTOS.map((a) => (
+        {alimentosSugeridosPara(tiempo.nombre).map((a) => (
           <option key={a.id} value={a.nombre}>{GRUPOS[a.grupo]}</option>
         ))}
       </datalist>

@@ -39,7 +39,9 @@ import {
   ejemplosPorComida,
   PLANTILLAS_COMIDA,
   LEGUMBRES_EJEMPLOS,
+  alimentosSugeridosPara,
 } from "data/comidasPorTiempo";
+import { parsearPorcion, type GrupoAlimento } from "data/alimentos";
 
 export const pagina4PorDefecto = (): Pagina4Plan => ({
   puntos: [{ titulo: "", descripcion: "" }],
@@ -820,14 +822,88 @@ const ordenEjemploPorGrupo: GrupoDistribucion[] = [
   "lipidos",
 ];
 
-function construirComposicion(
+// Palabras que identifican un grupo de alimentos al interpretar
+// preferencias/aversiones escritas por la profesional (texto libre).
+const ETIQUETAS_GRUPO: Record<GrupoDistribucion, string[]> = {
+  cereales: ["cereal", "cereales", "tubérculo", "tuberculo", "arroz", "pasta", "pan"],
+  verdurasColor: ["verdura", "verduras", "hortaliza", "vegetal", "vegetales"],
+  verdurasHoja: ["verdura", "verduras", "hoja verde", "vegetal", "vegetales"],
+  frutas: ["fruta", "frutas"],
+  carnesAG: ["carne", "carnes", "pollo", "pescado", "proteína", "proteina"],
+  carnesBG: ["carne", "carnes", "pollo", "pescado", "proteína", "proteina"],
+  lacteos: ["lácteo", "lacteo", "lácteos", "lacteos", "leche", "queso", "yogur"],
+  aceites: ["aceite", "aceites", "grasa", "grasas"],
+  lipidos: ["lípido", "lipido", "lípidos", "lipidos", "fruto seco", "frutos secos", "aguacate", "nueces"],
+};
+
+function grupoCoincideConLista(
+  grupo: GrupoDistribucion,
+  lista: string[]
+): boolean {
+  if (lista.length === 0) return false;
+  const etiquetas = ETIQUETAS_GRUPO[grupo] || [];
+  return lista.some((item) => {
+    const norm = normalizarAversion(item);
+    return etiquetas.some((et) => norm.includes(normalizarAversion(et)));
+  });
+}
+
+/**
+ * Grupos que componen el menú sugerido de un tiempo de comida, según la
+ * plantilla oficial (máx. 5–6 grupos). Se usa tanto para la composición como
+ * para el ejemplo práctico, así ambos siempre coinciden.
+ */
+function gruposParaMenu(
+  comida: Comida,
   dist: Partial<Record<GrupoDistribucion, number | string>>
+): GrupoDistribucion[] {
+  const presentes = gruposConPorcion(dist);
+  const plantillas = PLANTILLAS_COMIDA[comida] || [];
+  const plantilla =
+    plantillas.length > 0
+      ? plantillas[Math.floor(Math.random() * plantillas.length)]
+      : [];
+
+  const equivalentes: Partial<Record<GrupoDistribucion, GrupoDistribucion[]>> = {
+    carnesAG: ["carnesBG"],
+    carnesBG: ["carnesAG"],
+    verdurasHoja: ["verdurasColor"],
+    verdurasColor: ["verdurasHoja"],
+  };
+
+  const resultado: GrupoDistribucion[] = [];
+  plantilla.forEach((grupo) => {
+    if (resultado.includes(grupo)) return;
+    if (presentes.includes(grupo)) {
+      resultado.push(grupo);
+      return;
+    }
+    const alterno = (equivalentes[grupo] || []).find(
+      (g) => presentes.includes(g) && !resultado.includes(g)
+    );
+    if (alterno) resultado.push(alterno);
+  });
+
+  // Sin plantilla aplicable: usar los grupos presentes (máximo 5).
+  if (resultado.length === 0) return presentes.slice(0, 5);
+  return resultado;
+}
+
+function construirComposicion(
+  dist: Partial<Record<GrupoDistribucion, number | string>>,
+  aversionesRaw?: string,
+  grupos?: GrupoDistribucion[]
 ): string {
   const partes: string[] = [];
+  const aversiones = parsearAversiones(aversionesRaw);
+  const orden = grupos && grupos.length > 0 ? grupos : ordenEjemploPorGrupo;
 
-  ordenEjemploPorGrupo.forEach((grupo) => {
+  orden.forEach((grupo) => {
     const valor = dist[grupo];
     if (valor === undefined || valor === null) return;
+
+    // Las aversiones que coinciden con un grupo no se muestran en el menú.
+    if (grupoCoincideConLista(grupo, aversiones)) return;
 
     const num = typeof valor === "number" ? valor : parseFloat(String(valor));
     if (isNaN(num) || num <= 0) return;
@@ -946,29 +1022,95 @@ export function textoMedia(racion: string): string {
   return `½ de ${r}`;
 }
 
+// Grupo de distribución del plan → grupo del catálogo de alimentos.
+const GRUPO_DIST_A_ALIMENTO: Partial<Record<GrupoDistribucion, GrupoAlimento>> = {
+  cereales: "cereales",
+  verdurasColor: "verduras",
+  verdurasHoja: "verduras",
+  frutas: "frutas",
+  carnesAG: "proteinas_animales",
+  carnesBG: "proteinas_animales",
+  lacteos: "lacteos",
+  aceites: "grasas",
+  lipidos: "lipidos",
+};
+
+const NOMBRE_TIEMPO_MENU: Record<Comida, string> = {
+  desayuno: "Desayuno",
+  meriendaAM: "Merienda",
+  almuerzo: "Almuerzo",
+  meriendaPM: "Merienda",
+  cena: "Cena",
+};
+
+/** Texto de ración de un alimento del catálogo: "1 taza de Arroz blanco". */
+function textoRacionCatalogo(nombre: string, porcion?: string): string {
+  const { cantidad, medida } = parsearPorcion(porcion);
+  const primeraMedida = (medida || "").split(" ")[0];
+  if (cantidad > 0 && primeraMedida) {
+    return `${formatearFraccion(cantidad)} ${primeraMedida} de ${nombre}`;
+  }
+  if (medida) return `${medida} de ${nombre}`;
+  return nombre;
+}
+
+/**
+ * Opciones del catálogo de alimentos que corresponden al momento del día del
+ * menú (desayuno, merienda, almuerzo o cena) y al grupo de la porción.
+ */
+function opcionesCatalogoPara(
+  comida: Comida,
+  grupo: GrupoDistribucion
+): string[] {
+  const grupoAlimento = GRUPO_DIST_A_ALIMENTO[grupo];
+  if (!grupoAlimento) return [];
+  return alimentosSugeridosPara(NOMBRE_TIEMPO_MENU[comida])
+    .filter((a) => a.grupo === grupoAlimento)
+    .map((a) => textoRacionCatalogo(a.nombre, a.porcion));
+}
+
 function construirEjemplo(
   comida: Comida,
   dist: Partial<Record<GrupoDistribucion, number | string>>,
   usados: Set<string>,
   aversionesRaw?: string,
   preferenciasRaw?: string,
-  legumbresSemanal?: number
+  legumbresSemanal?: number,
+  gruposMenu?: GrupoDistribucion[]
 ): string {
   const partes: string[] = [];
   const aversiones = parsearAversiones(aversionesRaw);
   const preferencias = parsearAversiones(preferenciasRaw);
 
-  ordenPorPlantilla(comida, gruposConPorcion(dist)).forEach((grupo) => {
+  const grupos =
+    gruposMenu && gruposMenu.length > 0
+      ? gruposMenu
+      : ordenPorPlantilla(comida, gruposConPorcion(dist));
+
+  grupos.forEach((grupo) => {
     const valor = dist[grupo];
     if (valor === undefined || valor === null) return;
 
     const num = typeof valor === "number" ? valor : parseFloat(String(valor));
     if (isNaN(num) || num <= 0) return;
 
-    let opcionesFiltradas = filtrarPorAversiones(
-      ejemplosPorComida[comida][grupo],
-      aversiones
+    // Si la aversión coincide con todo un grupo, ese grupo no se sugiere.
+    if (grupoCoincideConLista(grupo, aversiones)) return;
+
+    // Se combinan los ejemplos curados con los alimentos del catálogo cuyo
+    // momento del día coincide con esta comida (y el mismo grupo).
+    const base = Array.from(
+      new Set([
+        ...(ejemplosPorComida[comida][grupo] || []),
+        ...opcionesCatalogoPara(comida, grupo),
+      ])
     );
+    // Si la preferencia coincide con el grupo completo, se repite para que
+    // tenga más probabilidad de salir en la sugerencia.
+    const combinadas = grupoCoincideConLista(grupo, preferencias)
+      ? [...base, ...base, ...base]
+      : base;
+    let opcionesFiltradas = filtrarPorAversiones(combinadas, aversiones);
     if (!opcionesFiltradas || opcionesFiltradas.length === 0) return;
 
     // No repetir la misma preparación durante el día si queda alternativa (§10)
@@ -984,10 +1126,12 @@ function construirEjemplo(
       if (prefSecundario.length > 0) secundario = prefSecundario;
     }
 
-    // Aritmética exacta de porciones (§6): enteras + una media si sobra ≥0.5
+    // Aritmética exacta de porciones (§6): enteras + una media si sobra ≥0.5.
+    // Se limita por grupo para que el menú no repita demasiados alimentos.
     const enteras = Math.floor(num);
     const conMedia = num - enteras >= 0.5 || enteras === 0;
-    const necesarios = enteras + (conMedia ? 1 : 0);
+    const topeGrupo = grupo === "aceites" || grupo === "lipidos" ? 1 : 2;
+    const necesarios = Math.min(enteras + (conMedia ? 1 : 0), topeGrupo);
 
     const elegidos: string[] = [];
     const tomarDe = (pool: string[]) => {
@@ -1009,18 +1153,6 @@ function construirEjemplo(
     });
   });
 
-  // Legumbres (porción semanal): se sugieren en un almuerzo (§5).
-  if (legumbresSemanal && legumbresSemanal > 0 && comida === "almuerzo") {
-    let opcionesLeg = filtrarPorAversiones(LEGUMBRES_EJEMPLOS, aversiones);
-    const libres = opcionesLeg.filter((op) => !usados.has(op));
-    if (libres.length > 0) opcionesLeg = libres;
-    if (opcionesLeg.length > 0) {
-      const legumbre = elegir(opcionesLeg);
-      partes.push(legumbre);
-      usados.add(legumbre);
-    }
-  }
-
   return partes.join(" + ");
 }
 
@@ -1036,14 +1168,19 @@ export function sugerirEjemplosMenu(
   distribucion: Record<Comida, Partial<Record<GrupoDistribucion, number | string>>>,
   aversionesRaw?: string,
   preferenciasRaw?: string,
-  porciones?: PorcionGrupo[]
+  porciones?: PorcionGrupo[],
+  horas?: Partial<Record<Comida, string>>
 ): Record<Comida, EjemploComida> {
+  const horaDe = (comida: Comida) => {
+    const h = (horas?.[comida] || "").trim();
+    return h || horasPorDefecto[comida];
+  };
   const resultado: Record<Comida, EjemploComida> = {
-    desayuno: { composicion: "", ejemplo: "", hora: horasPorDefecto.desayuno },
-    meriendaAM: { composicion: "", ejemplo: "", hora: horasPorDefecto.meriendaAM },
-    almuerzo: { composicion: "", ejemplo: "", hora: horasPorDefecto.almuerzo },
-    meriendaPM: { composicion: "", ejemplo: "", hora: horasPorDefecto.meriendaPM },
-    cena: { composicion: "", ejemplo: "", hora: horasPorDefecto.cena },
+    desayuno: { composicion: "", ejemplo: "", hora: horaDe("desayuno") },
+    meriendaAM: { composicion: "", ejemplo: "", hora: horaDe("meriendaAM") },
+    almuerzo: { composicion: "", ejemplo: "", hora: horaDe("almuerzo") },
+    meriendaPM: { composicion: "", ejemplo: "", hora: horaDe("meriendaPM") },
+    cena: { composicion: "", ejemplo: "", hora: horaDe("cena") },
   };
 
   const legumbresSemanal =
@@ -1059,14 +1196,21 @@ export function sugerirEjemplosMenu(
 
     if (!tieneDatos) return;
 
-    resultado[comida].composicion = construirComposicion(distComida);
+    // La composición y el ejemplo usan exactamente los mismos grupos.
+    const grupos = gruposParaMenu(comida, distComida);
+    resultado[comida].composicion = construirComposicion(
+      distComida,
+      aversionesRaw,
+      grupos
+    );
     resultado[comida].ejemplo = construirEjemplo(
       comida,
       distComida,
       usados,
       aversionesRaw,
       preferenciasRaw,
-      legumbresSemanal
+      legumbresSemanal,
+      grupos
     );
   });
 
