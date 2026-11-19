@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { invoke } from "@tauri-apps/api/core";
+import { inicializarRespaldoWeb } from "./almacenWeb";
 
 /**
  * Persistencia en archivos físicos (solo en la app de escritorio Tauri).
@@ -690,6 +691,14 @@ async function reescribirTodo() {
  */
 export async function inicializarPersistencia(): Promise<void> {
   if (!esTauri) {
+    // En el navegador, localStorage tiene una cuota pequeña. Se activa un
+    // respaldo en IndexedDB para que los historiales grandes (antropometría)
+    // no fallen con QuotaExceededError.
+    try {
+      await inicializarRespaldoWeb();
+    } catch (e) {
+      console.error("[persistencia] No se pudo activar el respaldo web:", e);
+    }
     console.info(
       "[persistencia] Modo navegador: se usa localStorage (sin archivos)."
     );
@@ -698,6 +707,10 @@ export async function inicializarPersistencia(): Promise<void> {
   }
 
   try {
+    // Instalar antes de leer los archivos: así ningún guardado usa el
+    // localStorage real (cuota del WebView), aunque falle la lectura inicial.
+    instalarShim();
+
     rutaCarpeta = await invoke<string>("ruta_base");
     console.info(`[persistencia] Carpeta de datos: ${rutaCarpeta}`);
 
@@ -707,9 +720,7 @@ export async function inicializarPersistencia(): Promise<void> {
       `[persistencia] Archivos encontrados: ${archivosExistentes.size}`
     );
 
-    // Instalar antes de hidratar: la carga inicial también debe usar la memoria
-    // y no superar la cuota de localStorage del WebView.
-    instalarShim();
+    // La carga inicial también usa la memoria y no la cuota del WebView.
     hidratarDesdeArchivos(archivos);
 
     if (necesitaMigracion(archivos)) {
@@ -720,7 +731,7 @@ export async function inicializarPersistencia(): Promise<void> {
 
   } catch (e) {
     console.error(
-      "[persistencia] Error al inicializar (se seguirá usando localStorage):",
+      "[persistencia] Error al inicializar los archivos (se seguirá usando la memoria interna y se reintentará escribir):",
       e
     );
   } finally {

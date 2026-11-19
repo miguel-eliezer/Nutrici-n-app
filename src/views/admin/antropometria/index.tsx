@@ -42,6 +42,8 @@ interface AntropometriaData {
   peso: string;
   talla: string;
   edad: string;
+  /** Fecha en que se realizó la evaluación (YYYY-MM-DD). */
+  fechaEvaluacion: string;
   fechaNacimiento?: string;
   sexo: "masculino" | "femenino";
   circunferenciaBraquial: string;
@@ -125,6 +127,7 @@ const estadoInicialDatos = (): AntropometriaData => ({
   peso: "",
   talla: "",
   edad: "",
+  fechaEvaluacion: new Date().toLocaleDateString("sv-SE"),
   fechaNacimiento: "",
   sexo: "masculino",
   circunferenciaBraquial: "",
@@ -235,7 +238,10 @@ const Antropometria = () => {
   // corrección por prematuridad según semanas de gestación.
   const edadEvaluacionMeses = (): number => {
     if (!datos.fechaNacimiento) return 0;
-    let meses = calcularEdadMesesMinsal(datos.fechaNacimiento);
+    let meses = calcularEdadMesesMinsal(
+      datos.fechaNacimiento,
+      datos.fechaEvaluacion,
+    );
     const semanas = parseInt(datos.semanasGestacion || "40", 10);
     if (datos.esPrematuro && semanas < 37) {
       const limite = semanas < 32 ? 24 : 12;
@@ -272,6 +278,12 @@ const Antropometria = () => {
             peso: registro.peso || "",
             talla: registro.talla || "",
             edad: registro.edad || "",
+            fechaEvaluacion: (() => {
+              const fecha = registro.fecha ? new Date(registro.fecha) : null;
+              return fecha && !isNaN(fecha.getTime())
+                ? fecha.toLocaleDateString("sv-SE")
+                : new Date().toLocaleDateString("sv-SE");
+            })(),
             sexo: registro.sexo || "masculino",
             circunferenciaBraquial:
               registro.circunferenciaBraquial ?? registro.brazo ?? "",
@@ -373,7 +385,10 @@ const Antropometria = () => {
     if (datos.fechaNacimiento) {
       const nac = new Date(datos.fechaNacimiento + "T00:00:00");
       if (!isNaN(nac.getTime())) {
-        const ahora = new Date();
+        const ref = datos.fechaEvaluacion
+          ? new Date(datos.fechaEvaluacion + "T00:00:00")
+          : new Date();
+        const ahora = isNaN(ref.getTime()) ? new Date() : ref;
         let anios = ahora.getFullYear() - nac.getFullYear();
         const m = ahora.getMonth() - nac.getMonth();
         if (m < 0 || (m === 0 && ahora.getDate() < nac.getDate())) anios--;
@@ -385,14 +400,17 @@ const Antropometria = () => {
       esPediatrico: esPediatricoRegla(edadEfectiva),
       esAdultoMayorFlag: esAdultoMayor(edadEfectiva),
     }));
-  }, [datos.edad, datos.fechaNacimiento]);
+  }, [datos.edad, datos.fechaNacimiento, datos.fechaEvaluacion]);
 
   // Auto-calcular edad desde fecha de nacimiento
   useEffect(() => {
     if (!datos.fechaNacimiento) return;
     const nac = new Date(datos.fechaNacimiento + "T00:00:00");
     if (isNaN(nac.getTime())) return;
-    const ahora = new Date();
+    const ref = datos.fechaEvaluacion
+      ? new Date(datos.fechaEvaluacion + "T00:00:00")
+      : new Date();
+    const ahora = isNaN(ref.getTime()) ? new Date() : ref;
     let anios = ahora.getFullYear() - nac.getFullYear();
     const m = ahora.getMonth() - nac.getMonth();
     if (m < 0 || (m === 0 && ahora.getDate() < nac.getDate())) anios--;
@@ -402,7 +420,12 @@ const Antropometria = () => {
     // Calcular meses exactos para indicadores pediátricos
     const mesesExactos = edadEvaluacionMeses();
     setResultados((prev) => ({ ...prev, edadMeses: mesesExactos }));
-  }, [datos.fechaNacimiento, datos.esPrematuro, datos.semanasGestacion]);
+  }, [
+    datos.fechaNacimiento,
+    datos.fechaEvaluacion,
+    datos.esPrematuro,
+    datos.semanasGestacion,
+  ]);
 
   // Calcular composición corporal IDEAL (FFMI × talla²) - independiente de pliegues
   useEffect(() => {
@@ -437,7 +460,7 @@ const Antropometria = () => {
         let color: string;
         if (esPed) {
           const meses = datos.fechaNacimiento
-            ? calcularEdadMeses(datos.fechaNacimiento)
+            ? calcularEdadMeses(datos.fechaNacimiento, datos.fechaEvaluacion)
             : !isNaN(edadNum)
               ? edadNum * 12
               : 0;
@@ -471,6 +494,7 @@ const Antropometria = () => {
     datos.talla,
     datos.edad,
     datos.fechaNacimiento,
+    datos.fechaEvaluacion,
     datos.sexo,
     resultados.esPediatrico,
   ]);
@@ -1053,6 +1077,28 @@ const Antropometria = () => {
     setDatos((prev) => ({ ...prev, [name]: value }));
   };
 
+  /**
+   * Guarda el historial completo. En el navegador el respaldo en IndexedDB
+   * evita el error de cuota; si aun así falla, se avisa sin continuar como si
+   * se hubiera guardado.
+   */
+  const guardarRegistrosAntropometricos = (registros: any[]): boolean => {
+    try {
+      localStorage.setItem(
+        "registrosAntropometria",
+        JSON.stringify(registros),
+      );
+      return true;
+    } catch (e) {
+      console.error("No se pudieron guardar los registros antropométricos:", e);
+      setValidacionError(
+        "No se pudo guardar: el almacenamiento del navegador está lleno. Usa la app de escritorio o libera espacio.",
+      );
+      setTimeout(() => setValidacionError(""), 6000);
+      return false;
+    }
+  };
+
   const guardarDatos = () => {
     if (!datos.peso || !datos.talla) {
       setValidacionError("Completa los campos obligatorios: Peso y Talla.");
@@ -1069,6 +1115,14 @@ const Antropometria = () => {
     const registrosRaw = localStorage.getItem("registrosAntropometria");
     const registros = registrosRaw ? JSON.parse(registrosRaw) : [];
 
+    // Fecha de la evaluación elegida por la profesional (por defecto hoy).
+    const fechaElegida = datos.fechaEvaluacion
+      ? new Date(`${datos.fechaEvaluacion}T12:00:00`)
+      : new Date();
+    const fechaGuardado = (
+      isNaN(fechaElegida.getTime()) ? new Date() : fechaElegida
+    ).toISOString();
+
     const dataToSave: any = {
       ...datos,
       // Mantener compatibilidad con el campo "brazo" legacy
@@ -1083,22 +1137,19 @@ const Antropometria = () => {
         registros[indice] = {
           ...registros[indice],
           ...dataToSave,
-          fecha: new Date().toISOString(),
+          fecha: fechaGuardado,
         };
-        localStorage.setItem(
-          "registrosAntropometria",
-          JSON.stringify(registros),
-        );
+        if (!guardarRegistrosAntropometricos(registros)) return;
         alert("Registro antropométrico actualizado correctamente");
       }
     } else {
       const nuevo = {
         id: Date.now().toString(),
         ...dataToSave,
-        fecha: new Date().toISOString(),
+        fecha: fechaGuardado,
       };
       registros.push(nuevo);
-      localStorage.setItem("registrosAntropometria", JSON.stringify(registros));
+      if (!guardarRegistrosAntropometricos(registros)) return;
       alert("Datos antropométricos guardados correctamente");
     }
 
@@ -1187,6 +1238,21 @@ const Antropometria = () => {
                     placeholder="Ej: 170"
                     step="0.1"
                   />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
+                    Fecha de evaluación
+                  </label>
+                  <input
+                    type="date"
+                    name="fechaEvaluacion"
+                    value={datos.fechaEvaluacion}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-navy-700 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-navy-800 dark:text-white"
+                  />
+                  <p className="mt-1 text-xs text-gray-400">
+                    Por defecto hoy; puedes cambiarla para registrar pacientes antiguos.
+                  </p>
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-600 dark:text-gray-400">
