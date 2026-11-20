@@ -10,6 +10,14 @@ export interface RevisionObjetivo {
   comentario: string;
 }
 
+export interface RevisionPuntoMejorar {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  cumplido: boolean;
+  comentario: string;
+}
+
 export interface Consulta {
   id: string;
   pacienteId: string;
@@ -46,6 +54,7 @@ export interface Consulta {
   // 10. Objetivos y acuerdos
   objetivos: ObjetivoConsulta[]; // objetivos definidos en esta consulta (para el siguiente período)
   revisionObjetivos: RevisionObjetivo[]; // evaluación de los objetivos de la consulta anterior
+  revisionPuntosMejorar: RevisionPuntoMejorar[]; // evaluación de los puntos a mejorar del plan anterior
   tareas: string;
   huboEntrenamiento: boolean;
 
@@ -64,10 +73,32 @@ export const nuevoObjetivo = (texto = ""): ObjetivoConsulta => ({
   texto,
 });
 
+export const nuevoRevisionObjetivo = (
+  o: ObjetivoConsulta | { id?: string; texto?: string }
+): RevisionObjetivo => ({
+  id: o.id || nuevoObjetivo().id,
+  texto: (o as any).texto || "",
+  cumplido: false,
+  comentario: "",
+});
+
+export const nuevoRevisionPunto = (punto: {
+  id?: string;
+  titulo?: string;
+  descripcion?: string;
+}): RevisionPuntoMejorar => ({
+  id: punto.id || Date.now().toString() + Math.random().toString(36).slice(2, 8),
+  titulo: punto.titulo || "",
+  descripcion: punto.descripcion || "",
+  cumplido: false,
+  comentario: "",
+});
+
 export const consultaVacia = (
   pacienteId: string,
   numero: number,
-  objetivosPrevios: ObjetivoConsulta[] = []
+  objetivosPrevios: ObjetivoConsulta[] = [],
+  puntosMejorarPrevios: { titulo: string; descripcion: string }[] = []
 ): Consulta => ({
   id: Date.now().toString() + Math.random().toString(36).slice(2, 8),
   pacienteId,
@@ -91,12 +122,8 @@ export const consultaVacia = (
   intervencionNutricional: "",
   modificacionesPlan: "",
   objetivos: [],
-  revisionObjetivos: objetivosPrevios.map((o) => ({
-    id: o.id,
-    texto: o.texto,
-    cumplido: false,
-    comentario: "",
-  })),
+  revisionObjetivos: objetivosPrevios.map(nuevoRevisionObjetivo),
+  revisionPuntosMejorar: puntosMejorarPrevios.map(nuevoRevisionPunto),
   tareas: "",
   huboEntrenamiento: false,
   observaciones: "",
@@ -124,5 +151,23 @@ export function normalizarConsulta(c: any): Consulta {
       }))
     : [];
 
-  return { ...consultaVacia(c?.pacienteId || "", c?.numero || 1), ...c, objetivos, revisionObjetivos };
+  const revisionPuntosMejorar: RevisionPuntoMejorar[] = Array.isArray(
+    c?.revisionPuntosMejorar
+  )
+    ? c.revisionPuntosMejorar.map((r: any) => ({
+        id: r.id || nuevoRevisionPunto({}).id,
+        titulo: r.titulo || "",
+        descripcion: r.descripcion || "",
+        cumplido: !!r.cumplido,
+        comentario: r.comentario || "",
+      }))
+    : [];
+
+  return {
+    ...consultaVacia(c?.pacienteId || "", c?.numero || 1),
+    ...c,
+    objetivos,
+    revisionObjetivos,
+    revisionPuntosMejorar,
+  };
 }

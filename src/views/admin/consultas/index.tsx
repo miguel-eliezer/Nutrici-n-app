@@ -21,9 +21,11 @@ import {
   MdNote,
 } from "react-icons/md";
 import { Consulta, consultaVacia, normalizarConsulta, nuevoObjetivo } from "./types";
+import type { PlanNutricionalData } from "views/admin/plan/types";
 import { generarPDFConsultaNutricional } from "utils/generarPDFConsultaNutricional";
 
 const PREFIJO_CONSULTAS = "consultas_";
+const PREFIJO_PLANES = "planesNutricionales_";
 const PREFIJO_NOTAS_RAPIDAS = "notas_rapidas_";
 
 const OPCIONES_ADHERENCIA = ["Muy buena", "Buena", "Regular", "Mala", "No aplica"];
@@ -320,13 +322,37 @@ const Consultas = () => {
     }
   };
 
+  // Puntos a mejorar del último plan nutricional guardado.
+  const puntosMejorarAnterior = (): { titulo: string; descripcion: string }[] => {
+    try {
+      const raw = localStorage.getItem(PREFIJO_PLANES + id);
+      if (!raw) return [];
+      const planes: PlanNutricionalData[] = JSON.parse(raw);
+      if (!Array.isArray(planes) || planes.length === 0) return [];
+      const ultimo = planes.sort(
+        (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+      )[0];
+      return (ultimo?.pagina4?.puntos || []).map((p) => ({
+        titulo: p.titulo,
+        descripcion: p.descripcion,
+      }));
+    } catch {
+      return [];
+    }
+  };
+
   const nueva = () => {
     const siguiente =
       consultas.length > 0
         ? Math.max(...consultas.map((c) => c.numero || 0)) + 1
         : 1;
     setForm({
-      ...consultaVacia(id || "", siguiente, consultas[0]?.objetivos || []),
+      ...consultaVacia(
+        id || "",
+        siguiente,
+        consultas[0]?.objetivos || [],
+        puntosMejorarAnterior()
+      ),
       cierreConsultaAnterior: cierreAnteriorDelPaciente(),
     });
     setNumeroTexto(String(siguiente));
@@ -393,6 +419,36 @@ const Consultas = () => {
       ),
     }));
 
+  const actualizarRevisionPunto = (
+    rid: string,
+    campo: "cumplido" | "comentario",
+    valor: any
+  ) =>
+    setForm((prev) => ({
+      ...prev,
+      revisionPuntosMejorar: prev.revisionPuntosMejorar.map((r) =>
+        r.id === rid ? { ...r, [campo]: valor } : r
+      ),
+    }));
+
+  const actualizarRevisionPuntoVista = (
+    rid: string,
+    campo: "cumplido" | "comentario",
+    valor: any
+  ) => {
+    if (!vista || !id) return;
+    const nueva: Consulta = {
+      ...vista,
+      revisionPuntosMejorar: vista.revisionPuntosMejorar.map((r) =>
+        r.id === rid ? { ...r, [campo]: valor } : r
+      ),
+    };
+    setVista(nueva);
+    const lista = consultas.map((c) => (c.id === nueva.id ? nueva : c));
+    localStorage.setItem(PREFIJO_CONSULTAS + id, JSON.stringify(lista));
+    setConsultas(lista);
+  };
+
   // Cambiar el check de objetivos en una consulta ya guardada (modo ver)
   const actualizarRevisionVista = (
     rid: string,
@@ -414,7 +470,14 @@ const Consultas = () => {
 
   // Datos para el panel de revisión según el modo
   const revisionActual = modo === "editar" ? form.revisionObjetivos : vista?.revisionObjetivos || [];
+  const puntosMejorarActual = modo === "editar" ? form.revisionPuntosMejorar : vista?.revisionPuntosMejorar || [];
   const consultaVista = vista;
+
+  const porcentajeCumplimientoPuntos = (lista: typeof puntosMejorarActual) => {
+    if (!lista || lista.length === 0) return 0;
+    const cumplidos = lista.filter((p) => p.cumplido).length;
+    return Math.round((cumplidos / lista.length) * 100);
+  };
 
   return (
     <div className="flex w-full flex-col gap-5 p-5">
@@ -1107,6 +1170,113 @@ const Consultas = () => {
                   </div>
                 ))}
               </div>
+            </Card>
+          )}
+          {(puntosMejorarActual.length > 0 || modo === "editar") && (
+            <Card extra="p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h4 className="flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">
+                  <MdAssignment className="text-brand-500" /> Puntos a mejorar
+                </h4>
+                {puntosMejorarActual.length > 0 && (
+                  <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-bold text-brand-700">
+                    {porcentajeCumplimientoPuntos(puntosMejorarActual)}%
+                  </span>
+                )}
+              </div>
+              {puntosMejorarActual.length === 0 ? (
+                <p className="text-xs italic text-gray-400">
+                  No hay puntos a mejorar del plan anterior.
+                </p>
+              ) : (
+                <>
+                  <p className="mb-3 text-xs text-gray-500">
+                    {puntosMejorarActual.filter((p) => p.cumplido).length} de {puntosMejorarActual.length} cumplidos
+                  </p>
+                  <div className="space-y-3">
+                    {puntosMejorarActual.map((r) => (
+                      <div
+                        key={r.id}
+                        className="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-white/10 dark:bg-navy-800"
+                      >
+                        {modo === "editar" ? (
+                          <>
+                            <label className="flex items-start gap-2">
+                              <input
+                                type="checkbox"
+                                checked={r.cumplido}
+                                onChange={(e) =>
+                                  actualizarRevisionPunto(r.id, "cumplido", e.target.checked)
+                                }
+                                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                              />
+                              <div className="flex flex-col">
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    r.cumplido
+                                      ? "text-green-700 line-through"
+                                      : "text-navy-700 dark:text-white"
+                                  }`}
+                                >
+                                  {r.titulo || "(punto sin título)"}
+                                </span>
+                                {r.descripcion && (
+                                  <span className="text-xs text-gray-500">{r.descripcion}</span>
+                                )}
+                              </div>
+                            </label>
+                            <textarea
+                              value={r.comentario}
+                              onChange={(e) =>
+                                actualizarRevisionPunto(r.id, "comentario", e.target.value)
+                              }
+                              rows={2}
+                              placeholder="Comentario (opcional)"
+                              className="mt-2 w-full resize-y rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <label className="flex cursor-pointer items-start gap-2">
+                              <input
+                                type="checkbox"
+                                checked={r.cumplido}
+                                onChange={(e) =>
+                                  actualizarRevisionPuntoVista(
+                                    r.id,
+                                    "cumplido",
+                                    e.target.checked
+                                  )
+                                }
+                                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                              />
+                              <div className="flex flex-col">
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    r.cumplido
+                                      ? "text-green-700 line-through"
+                                      : "text-navy-700 dark:text-white"
+                                  }`}
+                                >
+                                  {r.titulo || "(punto sin título)"}
+                                </span>
+                                {r.descripcion && (
+                                  <span className="text-xs text-gray-500">{r.descripcion}</span>
+                                )}
+                              </div>
+                            </label>
+                            {r.comentario && (
+                              <p className="mt-1 pl-6 text-xs text-gray-500">
+                                {r.comentario}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </Card>
           )}
         </div>

@@ -189,6 +189,25 @@ export async function generarPDFConsultaNutricional(
       })
     );
   }
+  if (consulta.revisionPuntosMejorar && consulta.revisionPuntosMejorar.length > 0) {
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    const total = consulta.revisionPuntosMejorar.length;
+    const cumplidos = consulta.revisionPuntosMejorar.filter((p) => p.cumplido).length;
+    const pct = total > 0 ? Math.round((cumplidos / total) * 100) : 0;
+    doc.text(`Revisión de puntos a mejorar del plan anterior (${cumplidos}/${total} = ${pct}%):`, margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    vinetas(
+      consulta.revisionPuntosMejorar.map((r) => {
+        const estado = r.cumplido ? "[Cumplido]" : "[No cumplido]";
+        const texto = r.titulo ? `${r.titulo}${r.descripcion ? ` — ${r.descripcion}` : ""}` : "—";
+        return `${estado} ${texto}${
+          r.comentario ? ` — ${r.comentario}` : ""
+        }`;
+      })
+    );
+  }
   doc.setFont("helvetica", "bold");
   verificarSalto();
   doc.text("Objetivos para el siguiente período:", margin, y);

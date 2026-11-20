@@ -111,7 +111,7 @@ const REGLAS_COMIDA: Record<TipoComida, ReglaComida> = {
       "azucares",
       "bebidas",
     ],
-    excluirIds: PESCADOS_MARISCOS_IDS,
+    excluirIds: [...PESCADOS_MARISCOS_IDS, ...LEGUMBRES_IDS],
     excluirSiContiene: CEREALES_COMIDA,
   },
   // §2 media mañana / §4 merienda: más sencilla que una comida principal.
