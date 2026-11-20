@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { MdDelete, MdFastfood, MdRestaurant } from "react-icons/md";
-import { ALIMENTOS, GRUPOS } from "data/alimentos";
+import { ALIMENTOS, GRUPOS, grupoPrincipal, gruposAlimento } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
 import { alimentosSugeridosPara } from "data/comidasPorTiempo";
 import {
@@ -10,6 +10,12 @@ import {
   equivalenciaPorAlimento,
   calcularPorciones,
 } from "data/equivalenciasPorciones";
+import {
+  claveEquivalentePorGrupo,
+  EQUIVALENTES_ANAMNESIS,
+  porcionesEquivalentesItem,
+  porcionesTipicasAlimento,
+} from "utils/ingestaHabitual";
 
 export interface ItemComida {
   id: string;
@@ -20,7 +26,11 @@ export interface ItemComida {
   cantidadValor: string;
   medida: string;
   porciones: string;
+  /** @deprecated usar gruposEquivalentes */
   grupoEquivalente?: string;
+  gruposEquivalentes?: string[];
+  /** Porciones manuales por clave equivalente (para ajuste fino por grupo). */
+  porcionesPorEquivalente?: Record<string, number>;
   preparacion: string;
 }
 
@@ -58,6 +68,10 @@ function etiquetaMedida(medida: string): string {
   return MEDIDAS_ETIQUETA[medida as MEDIDAS_KEY] || medida || "";
 }
 
+function formatearNum(valor: number): string {
+  return Number.isInteger(valor) ? String(valor) : valor.toFixed(1).replace(".", ",");
+}
+
 const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onEliminar }) => {
   const actualizarCampo = (campo: keyof TiempoComidaData, valor: string) => {
     onChange({ ...tiempo, [campo]: valor });
@@ -81,7 +95,7 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
     updateItem(itemId, {
       alimento: texto,
       alimentoId: alim?.id || "",
-      grupoAlimento: alim?.grupo || "",
+      grupoAlimento: grupoPrincipal(alim) || "",
     });
   };
 
@@ -98,12 +112,16 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
     const it = tiempo.items.find((i) => i.id === itemId);
     if (!it) return;
     const final = { ...it, ...cambios };
-    const porc = calcularPorciones(
-      final.grupoAlimento,
-      final.medida,
-      final.cantidadValor,
-      final.alimentoId
-    );
+    const alim = final.alimentoId ? ALIMENTOS.find((a) => a.id === final.alimentoId) : undefined;
+    const porc = alim
+      ? porcionesTipicasAlimento(alim, final.medida, final.cantidadValor) *
+        (gruposAlimento(alim)[0]?.porciones || 1)
+      : calcularPorciones(
+          final.grupoAlimento,
+          final.medida,
+          final.cantidadValor,
+          final.alimentoId
+        );
     const cantidadTexto = final.cantidadValor
       ? `${final.cantidadValor} ${etiquetaMedida(final.medida)}`
       : "";
@@ -176,12 +194,38 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
                       placeholder="Alimento (ej: Harina de maíz, Arepa...)"
                       className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
                     />
-                    {grupo && (
-                      <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-brand-500">
-                        <MdFastfood className="h-3 w-3" />
-                        {GRUPOS[grupo]}
-                      </p>
-                    )}
+                    {item.alimentoId && (() => {
+                      const alim = ALIMENTOS.find((a) => a.id === item.alimentoId);
+                      if (!alim) return null;
+                      const entradas = Object.entries(
+                        porcionesEquivalentesItem(item)
+                      ).filter(([, cantidad]) => (cantidad || 0) > 0);
+                      if (entradas.length === 0) {
+                        const g = grupoPrincipal(alim);
+                        return g ? (
+                          <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-brand-500">
+                            <MdFastfood className="h-3 w-3" />
+                            {GRUPOS[g]}
+                          </p>
+                        ) : null;
+                      }
+                      return (
+                        <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                          <MdFastfood className="h-3 w-3 text-brand-500" />
+                          {entradas.map(([clave, cantidad], i) => {
+                            const eq = EQUIVALENTES_ANAMNESIS.find((e) => e.clave === clave);
+                            return (
+                              <span key={clave} className="font-semibold text-brand-500">
+                                {eq?.nombre || clave}: {formatearNum(cantidad || 0)}
+                                {i < entradas.length - 1 && (
+                                  <span className="mx-1 text-gray-400">·</span>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <input
                     type="number"
@@ -242,7 +286,7 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
 
       <datalist id={datalistId}>
         {alimentosSugeridosPara(tiempo.nombre).map((a) => (
-          <option key={a.id} value={a.nombre}>{GRUPOS[a.grupo]}</option>
+          <option key={a.id} value={a.nombre}>{GRUPOS[grupoPrincipal(a)!]}</option>
         ))}
       </datalist>
 

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { ALIMENTOS, GrupoAlimento } from "data/alimentos";
+import { ALIMENTOS, GrupoAlimento, gruposAlimento } from "data/alimentos";
 
 export interface FrecuenciaParseada {
   diasPorSemana: Record<string, number>;
@@ -55,7 +55,7 @@ export function parseFrecuencia(texto: string): FrecuenciaParseada {
     for (const mapeo of MAPEO_GRUPOS_PDF) {
       if (mapeo.patron.test(etiqueta)) {
         const alimentosDelGrupo = ALIMENTOS.filter((a) =>
-          mapeo.grupos.includes(a.grupo),
+          gruposAlimento(a).some((g) => mapeo.grupos.includes(g.grupo)),
         );
         alimentosDelGrupo.forEach((a) => {
           diasPorSemana[a.id] = dias;

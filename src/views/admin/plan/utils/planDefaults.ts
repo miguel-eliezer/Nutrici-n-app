@@ -41,7 +41,11 @@ import {
   LEGUMBRES_EJEMPLOS,
   alimentosSugeridosPara,
 } from "data/comidasPorTiempo";
-import { parsearPorcion, type GrupoAlimento } from "data/alimentos";
+import {
+  perteneceAGrupo,
+  parsearPorcion,
+  type GrupoAlimento,
+} from "data/alimentos";
 
 export const pagina4PorDefecto = (): Pagina4Plan => ({
   puntos: [{ titulo: "", descripcion: "" }],
@@ -1065,7 +1069,7 @@ function opcionesCatalogoPara(
   const grupoAlimento = GRUPO_DIST_A_ALIMENTO[grupo];
   if (!grupoAlimento) return [];
   return alimentosSugeridosPara(NOMBRE_TIEMPO_MENU[comida])
-    .filter((a) => a.grupo === grupoAlimento)
+    .filter((a) => perteneceAGrupo(a, grupoAlimento))
     .map((a) => textoRacionCatalogo(a.nombre, a.porcion));
 }
 

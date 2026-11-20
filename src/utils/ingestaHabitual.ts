@@ -1,9 +1,10 @@
 /** Equivalentes de anamnesis especificados por nutrición (por porción). */
-import { ALIMENTOS } from "data/alimentos";
+import { ALIMENTOS, gruposAlimento, grupoPrincipal, normalizarMedida } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
+import { calcularPorciones } from "data/equivalenciasPorciones";
 
 const GRUPO_POR_ALIMENTO_ID: Record<string, GrupoAlimento> = Object.fromEntries(
-  ALIMENTOS.map((a) => [a.id, a.grupo])
+  ALIMENTOS.map((a) => [a.id, grupoPrincipal(a) || ""]).filter(([, g]) => g)
 );
 
 export interface EquivalenteAnamnesis {
@@ -45,35 +46,176 @@ const ACEITES = new Set(["aceite_girasol", "aceite_oliva", "aceite_maiz", "aceit
 
 const POR_GRUPO = Object.fromEntries(EQUIVALENTES_ANAMNESIS.map((e) => [e.clave, e])) as Record<ClaveEquivalente, EquivalenteAnamnesis>;
 
-/** Asignación propuesta desde el catálogo; `grupoEquivalente` permite corregirla por alimento. */
+export function claveEquivalentePorGrupo(
+  grupo?: GrupoAlimento | string,
+  id?: string
+): ClaveEquivalente | null {
+  switch (grupo) {
+    case "cereales":
+      return "cereales";
+    case "verduras":
+      return VERDURAS_VERDES.has(id || "") ? "verduras_verdes" : "verduras_color";
+    case "frutas":
+      return "frutas";
+    case "proteinas_animales":
+      return CARNES_AG.has(id || "") ? "carnes_ag" : "carnes_bg";
+    case "proteinas_vegetales":
+      return "leguminosas";
+    case "lacteos":
+      return LACTEOS_AG.has(id || "")
+        ? "lacteos_ag"
+        : LACTEOS_BG.has(id || "")
+          ? "lacteos_bg"
+          : "lacteos_mg";
+    case "grasas":
+      return "aceites";
+    case "lipidos":
+      return "grasas";
+    case "azucares":
+      return "azucar";
+    case "bebidas":
+      return id === "agua" ? null : "azucar";
+    default:
+      return null;
+  }
+}
+
+/** Calcula porciones típicas del alimento según la medida/cantidad indicada. */
+export function porcionesTipicasAlimento(
+  alimento: ReturnType<typeof ALIMENTOS.find>,
+  medida?: string,
+  cantidadValor?: string | number
+): number {
+  if (!alimento) return 0;
+  const cant = parseFloat(String(cantidadValor || "").replace(",", "."));
+  if (!Number.isFinite(cant) || cant <= 0) return 0;
+  // Si coincide con la medida base del alimento, usamos cantidad/medida del mismo.
+  if (
+    medida &&
+    normalizarMedida(medida) === normalizarMedida(alimento.medida) &&
+    alimento.cantidad
+  ) {
+    return cant / alimento.cantidad;
+  }
+  // De lo contrario usamos la conversión del grupo principal.
+  const gp = grupoPrincipal(alimento);
+  if (!gp) return 0;
+  return calcularPorciones(gp, medida, String(cantidadValor), alimento.id);
+}
+
+/** Equivalentes (clave + porciones) de un ítem, soportando alimentos multi-grupo. */
+export function porcionesEquivalentesItem(item: any): Partial<Record<ClaveEquivalente, number>> {
+  const manualRaw = parseFloat(String(item?.porciones ?? "").replace(",", "."));
+  const manual = Number.isFinite(manualRaw) && manualRaw > 0 ? manualRaw : 0;
+
+  const id = String(item?.alimentoId || "");
+  const alim = id ? ALIMENTOS.find((a) => a.id === id) : undefined;
+  if (!alim) {
+    const claves = clavesEquivalentesAlimento(item);
+    if (claves.length === 0 || !manual) return {};
+    const resultado: Partial<Record<ClaveEquivalente, number>> = {};
+    claves.forEach((clave) => {
+      resultado[clave] = manual / claves.length;
+    });
+    return resultado;
+  }
+
+  const grupos = gruposAlimento(alim);
+  if (grupos.length === 0 || !grupos[0].porciones || grupos[0].porciones <= 0)
+    return {};
+
+  const gp = grupos[0];
+  const tipicas = porcionesTipicasAlimento(alim, item?.medida, item?.cantidadValor);
+
+  // Si no podemos calcular porciones típicas ni hay manual, no hay nada que sumar.
+  if (tipicas <= 0 && !manual) return {};
+
+  // Si hay porciones manual global, actúa como factor de corrección sobre lo calculado
+  // (solo cuando no hay ajuste por grupo individual).
+  const porcionesPorEquivalente: Record<string, number> | undefined = item?.porcionesPorEquivalente;
+  const tieneAjustePorGrupo = porcionesPorEquivalente && Object.keys(porcionesPorEquivalente).length > 0;
+
+  let factor = 1;
+  if (manual && tipicas > 0 && !tieneAjustePorGrupo) {
+    const esperadoPrincipal = tipicas * gp.porciones;
+    if (esperadoPrincipal > 0) factor = manual / esperadoPrincipal;
+  }
+
+  // Si el usuario eligió grupos equivalentes manualmente, solo se suman esos.
+  const equivalentesForzados = new Set(
+    (item?.gruposEquivalentes || (item?.grupoEquivalente ? [item.grupoEquivalente] : [])) as string[]
+  );
+
+  const resultado: Partial<Record<ClaveEquivalente, number>> = {};
+  grupos.forEach((g) => {
+    const clave = claveEquivalentePorGrupo(g.grupo, alim.id);
+    if (!clave) return;
+    if (equivalentesForzados.size > 0 && !equivalentesForzados.has(clave)) return;
+
+    let ref: number;
+    if (porcionesPorEquivalente && Object.prototype.hasOwnProperty.call(porcionesPorEquivalente, clave)) {
+      // Usar el ajuste manual de este grupo.
+      ref = porcionesPorEquivalente[clave];
+    } else if (tipicas > 0) {
+      ref = tipicas * g.porciones;
+    } else {
+      // Sin cálculo posible, distribuimos la cantidad manual proporcionalmente.
+      ref =
+        g.grupo === gp.grupo
+          ? manual
+          : manual * (g.porciones / gp.porciones);
+    }
+    if (!ref || ref <= 0) return;
+    resultado[clave] = (resultado[clave] || 0) + ref * factor;
+  });
+
+  return resultado;
+}
+
+/** Asignación propuesta desde el catálogo; `gruposEquivalentes` permite corregirla por alimento. */
+export function clavesEquivalentesAlimento(item: {
+  alimentoId?: string;
+  grupoAlimento?: string;
+  /** @deprecated usar gruposEquivalentes */
+  grupoEquivalente?: string;
+  gruposEquivalentes?: string[];
+}): ClaveEquivalente[] {
+  const forzados = item.gruposEquivalentes?.length
+    ? item.gruposEquivalentes
+    : item.grupoEquivalente
+    ? [item.grupoEquivalente]
+    : [];
+  const validos = forzados.filter((c) =>
+    Object.prototype.hasOwnProperty.call(POR_GRUPO, c)
+  ) as ClaveEquivalente[];
+  if (validos.length > 0) return validos;
+
+  const id = String(item.alimentoId || "");
+  const alim = id ? ALIMENTOS.find((a) => a.id === id) : undefined;
+  if (alim) {
+    return gruposAlimento(alim)
+      .map((g) => claveEquivalentePorGrupo(g.grupo, alim.id))
+      .filter((c): c is ClaveEquivalente => !!c);
+  }
+  const clave = claveEquivalentePorGrupo(item.grupoAlimento, id);
+  return clave ? [clave] : [];
+}
+
+/** @deprecated usar clavesEquivalentesAlimento */
 export function claveEquivalenteAlimento(item: {
   alimentoId?: string;
   grupoAlimento?: string;
   grupoEquivalente?: string;
+  gruposEquivalentes?: string[];
 }): ClaveEquivalente | null {
-  const manual = item.grupoEquivalente;
-  if (manual && Object.prototype.hasOwnProperty.call(POR_GRUPO, manual)) return manual as ClaveEquivalente;
-  const id = String(item.alimentoId || "");
-  const grupo = (id && GRUPO_POR_ALIMENTO_ID[id]) || item.grupoAlimento;
-  switch (grupo) {
-    case "cereales": return "cereales";
-    case "verduras": return VERDURAS_VERDES.has(id) ? "verduras_verdes" : "verduras_color";
-    case "frutas": return "frutas";
-    case "proteinas_animales": return CARNES_AG.has(id) ? "carnes_ag" : "carnes_bg";
-    case "proteinas_vegetales": return "leguminosas";
-    case "lacteos": return LACTEOS_AG.has(id) ? "lacteos_ag" : LACTEOS_BG.has(id) ? "lacteos_bg" : "lacteos_mg";
-    case "grasas": return "aceites";
-    case "lipidos": return "grasas";
-    case "azucares": return "azucar";
-    case "bebidas": return id === "agua" ? null : "azucar";
-    default: return null;
-  }
+  return clavesEquivalentesAlimento(item)[0] || null;
 }
 
 export function equivalenteDeItem(item: {
   alimentoId?: string;
   grupoAlimento?: string;
   grupoEquivalente?: string;
+  gruposEquivalentes?: string[];
 }): EquivalenteAnamnesis | null {
   const clave = claveEquivalenteAlimento(item);
   return clave ? POR_GRUPO[clave] : null;
@@ -91,35 +233,55 @@ export interface IngestaHabitualCalculada {
 export function calcularIngestaHabitual(recordatorio: any[]): IngestaHabitualCalculada {
   const porciones = Object.fromEntries(EQUIVALENTES_ANAMNESIS.map((e) => [e.clave, 0])) as Record<ClaveEquivalente, number>;
   const porcionesPorComida: IngestaHabitualCalculada["porcionesPorComida"] = {};
+  let kcalTotal = 0;
   if (Array.isArray(recordatorio)) {
     recordatorio.forEach((tiempo: any) => {
       const comida = String(tiempo?.nombre || "Sin nombre");
       const porComida: Partial<Record<ClaveEquivalente, number>> = {};
       const items = Array.isArray(tiempo?.items) ? tiempo.items : [];
       items.forEach((item: any) => {
-        const cantidad = parseFloat(String(item?.porciones ?? "").replace(",", "."));
-        const clave = claveEquivalenteAlimento(item);
-        if (!clave || !Number.isFinite(cantidad) || cantidad <= 0) return;
-        porciones[clave] += cantidad;
-        porComida[clave] = (porComida[clave] || 0) + cantidad;
+        const mapa = porcionesEquivalentesItem(item);
+        Object.entries(mapa).forEach(([clave, cantidad]) => {
+          if (!cantidad || cantidad <= 0) return;
+          porciones[clave as ClaveEquivalente] += cantidad;
+          porComida[clave as ClaveEquivalente] =
+            (porComida[clave as ClaveEquivalente] || 0) + cantidad;
+        });
+
+        // Calorías: preferir las del alimento si están configuradas.
+        const alim = item?.alimentoId ? ALIMENTOS.find((a) => a.id === item.alimentoId) : undefined;
+        if (alim?.calorias && item?.cantidadValor) {
+          const cant = parseFloat(String(item.cantidadValor).replace(",", "."));
+          const base = alim.cantidad || 1;
+          if (!isNaN(cant) && cant > 0 && base > 0) {
+            kcalTotal += (cant / base) * alim.calorias;
+            return;
+          }
+        }
+
+        // Fallback: calorías de los equivalentes.
+        Object.entries(mapa).forEach(([clave, cantidad]) => {
+          if (!cantidad || cantidad <= 0) return;
+          const eq = POR_GRUPO[clave as ClaveEquivalente];
+          if (eq) kcalTotal += cantidad * eq.kcal;
+        });
       });
       porcionesPorComida[comida] = porComida;
     });
   }
-  const total = EQUIVALENTES_ANAMNESIS.reduce((acc, e) => {
+  const totalMacros = EQUIVALENTES_ANAMNESIS.reduce((acc, e) => {
     const n = porciones[e.clave as ClaveEquivalente] || 0;
-    acc.kcal += n * e.kcal;
     acc.proteinas += n * e.proteinas;
     acc.carbohidratos += n * e.carbohidratos;
     acc.lipidos += n * e.lipidos;
     return acc;
-  }, { kcal: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 });
+  }, { proteinas: 0, carbohidratos: 0, lipidos: 0 });
   return {
     porciones,
     porcionesPorComida,
-    kcal: Math.round(total.kcal),
-    proteinas: Math.round(total.proteinas * 10) / 10,
-    carbohidratos: Math.round(total.carbohidratos * 10) / 10,
-    lipidos: Math.round(total.lipidos * 10) / 10,
+    kcal: Math.round(kcalTotal),
+    proteinas: Math.round(totalMacros.proteinas * 10) / 10,
+    carbohidratos: Math.round(totalMacros.carbohidratos * 10) / 10,
+    lipidos: Math.round(totalMacros.lipidos * 10) / 10,
   };
 }

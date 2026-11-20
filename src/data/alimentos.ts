@@ -77,16 +77,27 @@ export function normalizarMedida(medida?: string): string {
   return encontrada || (medida || "").trim();
 }
 
+export interface GrupoPorcion {
+  grupo: GrupoAlimento;
+  /** Porciones equivalentes de este grupo aportadas por 1 unidad de la porción típica del alimento. */
+  porciones: number;
+  /** Texto descriptivo opcional de la equivalencia (ej. "1 bola"). */
+  porcion?: string;
+}
+
 export interface Alimento {
   id: string;
   nombre: string;
-  grupo: GrupoAlimento;
+  /** @deprecated usar grupos */
+  grupo?: GrupoAlimento;
+  /** Grupos a los que pertenece, cada uno con su equivalencia. */
+  grupos?: GrupoPorcion[];
   subgrupo?: string;
   calorias?: number; // kcal por porción típica
   porcion?: string;  // descripción completa (ej: "1 taza 200ml")
-  /** Cantidad numérica de la porción. */
+  /** Cantidad numérica de la porción típica. */
   cantidad?: number;
-  /** Medida de la porción (taza, cda, unidad...). */
+  /** Medida de la porción típica (taza, cda, unidad...). */
   medida?: string;
   /** Momento del día al que se asocia. */
   momento?: MomentoAlimento;
@@ -111,6 +122,41 @@ export const SUBGRUPOS_FRUTA: Record<SubgrupoFruta, string> = {
   templadas: "Templadas",
   otras: "Otras",
 };
+
+/** Normaliza un alimento a su lista de grupos (migra el campo legacy "grupo"). */
+export function gruposAlimento(a?: Partial<Alimento> | null): GrupoPorcion[] {
+  if (!a) return [];
+  if (Array.isArray(a.grupos)) {
+    return a.grupos.filter((g) => g && g.grupo);
+  }
+  if (a.grupo) {
+    return [{ grupo: a.grupo, porciones: 1 }];
+  }
+  return [];
+}
+
+/** Primer grupo del alimento (el grupo principal). */
+export function grupoPrincipal(a?: Partial<Alimento> | null): GrupoAlimento | undefined {
+  return gruposAlimento(a)[0]?.grupo;
+}
+
+/** Devuelve true si el alimento pertenece al grupo indicado. */
+export function perteneceAGrupo(
+  a?: Partial<Alimento> | null,
+  grupo?: GrupoAlimento | string
+): boolean {
+  if (!a || !grupo) return false;
+  return gruposAlimento(a).some((g) => g.grupo === grupo);
+}
+
+/** Equivalente del alimento para un grupo específico. */
+export function porcionesPorGrupo(
+  a: Alimento,
+  grupoBuscado: GrupoAlimento
+): number {
+  const g = gruposAlimento(a).find((g) => g.grupo === grupoBuscado);
+  return g?.porciones ?? 0;
+}
 
 export const ALIMENTOS_BASE: Alimento[] = [
   // ===== LÁCTEOS Y DERIVADOS =====
@@ -283,7 +329,7 @@ export const ALIMENTOS_BASE: Alimento[] = [
   { id: "quesillo", nombre: "Quesillo", grupo: "azucares", calorias: 100, porcion: "1 porción 30g" },
   { id: "bienmesabe", nombre: "Bienmesabe", grupo: "azucares", calorias: 120, porcion: "1 porción 50g" },
   { id: "torta", nombre: "Torta", grupo: "azucares", calorias: 150, porcion: "1 porción 60g" },
-  { id: "helado", nombre: "Helado", grupo: "azucares", calorias: 100, porcion: "1 bola 70g" },
+  { id: "helado", nombre: "Helado", grupos: [{ grupo: "azucares", porciones: 1 }, { grupo: "lacteos", porciones: 0.5 }], calorias: 100, porcion: "1 bola 70g", cantidad: 1, medida: "bola" },
   { id: "mermelada", nombre: "Mermelada", grupo: "azucares", calorias: 40, porcion: "1 cda 20g" },
   { id: "refresco_polvo", nombre: "Refresco en polvo", grupo: "azucares", calorias: 20, porcion: "1 cda 5g" },
   { id: "gomitas", nombre: "Gomitas", grupo: "azucares", calorias: 30, porcion: "4 unidades 15g" },
@@ -451,18 +497,22 @@ export function momentoPorDefecto(alimento: Alimento): MomentoAlimento {
   if (alimento.id === "agua") return "todo";
   // Las asignaciones curadas mandan sobre valores antiguos guardados.
   if (MOMENTO_ESPECIFICO[alimento.id]) return MOMENTO_ESPECIFICO[alimento.id];
+  const principal = grupoPrincipal(alimento);
   return (
     alimento.momento ||
-    MOMENTO_POR_GRUPO[alimento.grupo] ||
+    (principal ? MOMENTO_POR_GRUPO[principal] : undefined) ||
     "almuerzo"
   );
 }
 
 /** Lista vigente de alimentos. Se reasigna al cargar/guardar. */
-export let ALIMENTOS: Alimento[] = ALIMENTOS_BASE.map((a) => ({
-  ...a,
-  momento: momentoPorDefecto(a),
-}));
+export let ALIMENTOS: Alimento[] = ALIMENTOS_BASE.map((a) => {
+  const base = { ...a };
+  if (!base.grupos && base.grupo) {
+    base.grupos = [{ grupo: base.grupo, porciones: 1 }];
+  }
+  return { ...base, momento: momentoPorDefecto(base) };
+});
 
 /** Carga la lista guardada en localStorage (si existe). */
 export function cargarAlimentos(): void {
@@ -473,7 +523,13 @@ export function cargarAlimentos(): void {
     if (Array.isArray(lista)) {
       ALIMENTOS = lista
         .filter((a: any) => a && typeof a === "object" && a.nombre)
-        .map((a: Alimento) => ({ ...a, momento: momentoPorDefecto(a) }));
+        .map((a: any) => {
+          // Migrar alimentos con un solo grupo legacy al nuevo modelo.
+          if (!a.grupos && a.grupo) {
+            a.grupos = [{ grupo: a.grupo, porciones: 1 }];
+          }
+          return { ...a, momento: momentoPorDefecto(a) };
+        });
     }
   } catch {
     /* conservar lista base */
@@ -522,7 +578,13 @@ export function reemplazarAlimentos(lista: Alimento[]): void {
 
 export function restaurarAlimentosBase(): void {
   guardarAlimentos(
-    ALIMENTOS_BASE.map((a) => ({ ...a, momento: momentoPorDefecto(a) })),
+    ALIMENTOS_BASE.map((a) => {
+      const base = { ...a };
+      if (!base.grupos && base.grupo) {
+        base.grupos = [{ grupo: base.grupo, porciones: 1 }];
+      }
+      return { ...base, momento: momentoPorDefecto(base) };
+    }),
   );
 }
 
@@ -565,10 +627,12 @@ export function componerPorcion(cantidad?: number, medida?: string): string {
 }
 
 export const alimentosPorGrupo = (grupo: GrupoAlimento): Alimento[] =>
-  ALIMENTOS.filter((a) => a.grupo === grupo);
+  ALIMENTOS.filter((a) => perteneceAGrupo(a, grupo));
 
 export const frutasPorSubgrupo = (subgrupo: string): Alimento[] =>
-  ALIMENTOS.filter((a) => a.grupo === "frutas" && a.subgrupo === subgrupo);
+  ALIMENTOS.filter(
+    (a) => perteneceAGrupo(a, "frutas") && a.subgrupo === subgrupo
+  );
 
 // Busca un alimento de forma flexible: primero coincidencia exacta,
 // luego el que empiece con el texto y finalmente el que lo contenga.

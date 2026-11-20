@@ -3,6 +3,7 @@
 // clasificación por tiempo de comida, matriz de compatibilidad y reglas "EVITAR".
 import {
   ALIMENTOS,
+  gruposAlimento,
   momentoPorDefecto,
   type Alimento,
   type GrupoAlimento,
@@ -177,7 +178,8 @@ const REGLAS_COMIDA: Record<TipoComida, ReglaComida> = {
 };
 
 function permite(regla: ReglaComida, a: Alimento): boolean {
-  if (!regla.grupos.includes(a.grupo)) return false;
+  const grupos = gruposAlimento(a).map((g) => g.grupo);
+  if (!grupos.some((g) => regla.grupos.includes(g))) return false;
   if (regla.excluirIds && regla.excluirIds.includes(a.id)) return false;
   if (regla.excluirSiContiene && regla.excluirSiContiene.length > 0) {
     const nombre = normalizarTexto(a.nombre);

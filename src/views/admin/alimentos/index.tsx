@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Card from "components/card";
+import { ModalDetalleAlimento } from "./components/ModalDetalleAlimento";
 import { MdAdd, MdDelete, MdFilterList, MdSearch } from "react-icons/md";
 import {
   ALIMENTOS,
   GRUPOS,
-  MEDIDAS_PORCION,
   MOMENTOS,
   cargarAlimentos,
   componerPorcion,
   generarIdAlimento,
+  gruposAlimento,
   normalizarMedida,
   parsearPorcion,
+  perteneceAGrupo,
   reemplazarAlimentos,
   type Alimento,
   type GrupoAlimento,
@@ -22,8 +24,15 @@ type OrdenLista = "nombre" | "kcal_asc" | "kcal_desc";
 const normalizar = (a: Alimento): Alimento => {
   const { cantidad, medida } = parsearPorcion(a.porcion);
   const medidaFinal = normalizarMedida(a.medida ?? medida);
+  const base = { ...a };
+  if (!base.grupos && base.grupo) {
+    base.grupos = [{ grupo: base.grupo, porciones: 1 }];
+  }
+  if (!base.grupos || base.grupos.length === 0) {
+    base.grupos = [{ grupo: "cereales", porciones: 1 }];
+  }
   return {
-    ...a,
+    ...base,
     cantidad: a.cantidad ?? cantidad,
     medida: medidaFinal,
   };
@@ -59,11 +68,13 @@ const AlimentosPage = () => {
       if (
         q &&
         !a.nombre.toLowerCase().includes(q) &&
-        !(GRUPOS[a.grupo] || "").toLowerCase().includes(q)
+        !gruposAlimento(a).some((g) =>
+          (GRUPOS[g.grupo] || "").toLowerCase().includes(q)
+        )
       ) {
         return false;
       }
-      if (filtroGrupo !== "todos" && a.grupo !== filtroGrupo) return false;
+      if (filtroGrupo !== "todos" && !perteneceAGrupo(a, filtroGrupo)) return false;
       if (filtroMomento !== "todos") {
         if (filtroMomento === "sin") {
           if (a.momento) return false;
@@ -92,18 +103,22 @@ const AlimentosPage = () => {
     valor: string | number | undefined,
   ) => {
     setLista((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, [campo]: valor } : a)),
+    );
+  };
+
+  const actualizarDetalles = (
+    id: string,
+    cambios: Partial<Alimento>
+  ) => {
+    setLista((prev) =>
       prev.map((a) => {
         if (a.id !== id) return a;
-        const actualizado = { ...a, [campo]: valor };
-        // Mantener el texto de porción sincronizado con cantidad + medida.
-        if (campo === "cantidad" || campo === "medida") {
-          actualizado.porcion = componerPorcion(
-            actualizado.cantidad,
-            actualizado.medida,
-          );
-        }
+        const actualizado = { ...a, ...cambios, cantidad: 1 };
+        // Mantener el texto descriptivo de porción sincronizado.
+        actualizado.porcion = componerPorcion(1, actualizado.medida);
         return actualizado;
-      }),
+      })
     );
   };
 
@@ -111,7 +126,7 @@ const AlimentosPage = () => {
     const nuevo: Alimento = {
       id: generarIdAlimento("nuevo"),
       nombre: "",
-      grupo: "cereales",
+      grupos: [{ grupo: "cereales", porciones: 1 }],
       calorias: 0,
       cantidad: 0,
       medida: "unidad",
@@ -128,23 +143,25 @@ const AlimentosPage = () => {
 
   const guardar = () => {
     const limpia = lista
-      .map((a) => ({
-        ...a,
-        nombre: a.nombre.trim(),
-        porcion: componerPorcion(a.cantidad, a.medida),
-      }))
+      .map((a) => {
+        // Eliminamos el campo legacy "grupo" y dejamos solo "grupos".
+        const { grupo: _, ...resto } = a as any;
+        const grupos =
+          a.grupos && a.grupos.length > 0
+            ? a.grupos
+            : [{ grupo: "cereales" as GrupoAlimento, porciones: 1 }];
+        return {
+          ...resto,
+          grupos,
+          cantidad: 1,
+          porcion: componerPorcion(1, a.medida),
+          nombre: a.nombre.trim(),
+        };
+      })
       .filter((a) => a.nombre);
     reemplazarAlimentos(limpia);
-    setLista(limpia);
+    setLista(limpia.map((a) => normalizar(a as Alimento)));
     setMensaje("Alimentos guardados correctamente.");
-  };
-
-  const medidasDisponibles = (medida?: string) => {
-    const base = [...MEDIDAS_PORCION];
-    if (medida && !base.some((m) => m.value === medida)) {
-      base.unshift({ value: medida, label: medida });
-    }
-    return base;
   };
 
   const filtrosActivos =
@@ -311,20 +328,12 @@ const AlimentosPage = () => {
 
       <Card extra="w-full p-0 overflow-hidden">
         <div className="max-h-[70vh] overflow-auto">
-          <table className="w-full min-w-[1080px] text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="sticky top-0 z-10 bg-brand-500 text-xs uppercase tracking-wide text-white">
               <tr>
                 <th className="px-3 py-3 text-left font-bold">Alimento</th>
-                <th className="w-56 px-3 py-3 text-left font-bold">Grupo</th>
+                <th className="w-96 px-3 py-3 text-left font-bold">Detalles de alimento</th>
                 <th className="w-40 px-3 py-3 text-left font-bold">Momento</th>
-                <th className="w-24 px-3 py-3 text-center font-bold">kcal</th>
-                <th
-                  className="w-32 px-3 py-3 text-center font-bold"
-                  title="Cantidad de una porción típica del alimento. Ej: 1 Taza, 2 Cucharadas. No es frecuencia diaria/semanal."
-                >
-                  Cantidad por porción
-                </th>
-                <th className="w-48 px-3 py-3 text-left font-bold">Medida</th>
                 <th className="w-16 px-3 py-3 text-center font-bold"></th>
               </tr>
             </thead>
@@ -344,26 +353,13 @@ const AlimentosPage = () => {
                       className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-navy-700 outline-none hover:border-gray-200 focus:border-brand-500 focus:bg-white"
                     />
                   </td>
-                  <td className="px-3 py-2">
-                    <select
-                      value={alimento.grupo}
-                      onChange={(e) =>
-                        actualizarCampo(
-                          alimento.id,
-                          "grupo",
-                          e.target.value as GrupoAlimento,
-                        )
+                  <td className="px-3 py-2 align-top">
+                    <ModalDetalleAlimento
+                      alimento={alimento}
+                      onChange={(cambios) =>
+                        actualizarDetalles(alimento.id, cambios)
                       }
-                      className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm text-navy-700 outline-none focus:border-brand-500"
-                    >
-                      {(
-                        Object.entries(GRUPOS) as [GrupoAlimento, string][]
-                      ).map(([clave, etiqueta]) => (
-                        <option key={clave} value={clave}>
-                          {etiqueta}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </td>
                   <td className="px-3 py-2">
                     <select
@@ -385,53 +381,6 @@ const AlimentosPage = () => {
                       ).map(([clave, etiqueta]) => (
                         <option key={clave} value={clave}>
                           {etiqueta}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      min="0"
-                      value={alimento.calorias ?? ""}
-                      onChange={(e) =>
-                        actualizarCampo(
-                          alimento.id,
-                          "calorias",
-                          parseFloat(e.target.value) || 0,
-                        )
-                      }
-                      className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-center text-sm text-navy-700 outline-none focus:border-brand-500"
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.25"
-                      value={alimento.cantidad ?? ""}
-                      onChange={(e) =>
-                        actualizarCampo(
-                          alimento.id,
-                          "cantidad",
-                          parseFloat(e.target.value) || 0,
-                        )
-                      }
-                      className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-center text-sm text-navy-700 outline-none focus:border-brand-500"
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <select
-                      value={alimento.medida || ""}
-                      onChange={(e) =>
-                        actualizarCampo(alimento.id, "medida", e.target.value)
-                      }
-                      className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm text-navy-700 outline-none focus:border-brand-500"
-                    >
-                      <option value="">—</option>
-                      {medidasDisponibles(alimento.medida).map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
                         </option>
                       ))}
                     </select>

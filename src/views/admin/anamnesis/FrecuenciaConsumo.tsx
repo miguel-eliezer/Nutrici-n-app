@@ -5,6 +5,7 @@ import {
   GRUPOS,
   alimentosPorGrupo,
   ALIMENTOS,
+  perteneceAGrupo,
 } from "data/alimentos";
 import {
   MdSetMeal,
@@ -97,7 +98,7 @@ const FrecuenciaConsumo: React.FC<FrecuenciaConsumoProps> = ({ data, onChange })
 
     Object.keys(nuevos).forEach((clave) => {
       const alim = ALIMENTOS.find((a) => a.id === clave);
-      if (alim && alim.grupo === grupo && !nombres.includes(alim.nombre)) {
+      if (alim && !perteneceAGrupo(alim, grupo) && !nombres.includes(alim.nombre)) {
         delete nuevos[clave];
       }
       if (!alim && !nombres.includes(clave)) {

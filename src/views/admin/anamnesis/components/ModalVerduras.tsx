@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { MdClose, MdCheck } from "react-icons/md";
 import Checkbox from "components/checkbox";
-import { ALIMENTOS } from "data/alimentos";
+import { ALIMENTOS, perteneceAGrupo } from "data/alimentos";
 import { VERDURAS_POR_TEMPORADA } from "data/verdurasTemporada";
 
 interface ModalVerdurasProps {
@@ -9,7 +9,7 @@ interface ModalVerdurasProps {
   onChange: (value: string) => void;
 }
 
-const VERDURAS = ALIMENTOS.filter((a) => a.grupo === "verduras");
+const VERDURAS = ALIMENTOS.filter((a) => perteneceAGrupo(a, "verduras"));
 
 const ModalVerduras: React.FC<ModalVerdurasProps> = ({ seleccionadas, onChange }) => {
   const [isOpen, setIsOpen] = useState(false);

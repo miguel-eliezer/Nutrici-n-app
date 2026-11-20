@@ -5,7 +5,7 @@ import {
   MdDelete,
   MdSchedule,
 } from "react-icons/md";
-import { ALIMENTOS, buscarAlimento, buscarAlimentoSeguro } from "data/alimentos";
+import { ALIMENTOS, buscarAlimento, buscarAlimentoSeguro, grupoPrincipal, gruposAlimento } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
 import { alimentosSugeridosPara } from "data/comidasPorTiempo";
 import {
@@ -26,10 +26,15 @@ import {
 } from "utils/comparacionPauta";
 import {
   calcularIngestaHabitual,
+  claveEquivalentePorGrupo,
+  clavesEquivalentesAlimento,
   EQUIVALENTES_ANAMNESIS,
   equivalenteDeItem,
+  porcionesEquivalentesItem,
+  porcionesTipicasAlimento,
 } from "utils/ingestaHabitual";
 import type { ItemComida, TiempoComidaData } from "./components/TiempoComida";
+import { ModalGrupoEquivalente } from "./components/ModalGrupoEquivalente";
 import type { PlanNutricionalData } from "views/admin/plan/types";
 
 interface Recordatorio24hProps {
@@ -79,6 +84,26 @@ const ETIQUETA_GRUPO_CORTO: Record<string, string> = {
   azucares: "Azúcares y dulces",
   bebidas: "Bebidas",
 };
+
+const NOMBRE_EQUIVALENTE_RESUMEN: Record<string, string> = {
+  azucar: "azúcar",
+  lacteos_ag: "lácteos",
+  lacteos_mg: "lácteos",
+  lacteos_bg: "lácteos",
+  cereales: "cereales",
+  verduras_color: "verduras",
+  verduras_verdes: "verduras",
+  frutas: "frutas",
+  carnes_ag: "carnes altas en grasa",
+  carnes_bg: "carnes bajas en grasa",
+  leguminosas: "leguminosas",
+  grasas: "grasas",
+  aceites: "aceites",
+};
+
+function nombreEquivalenteResumen(clave: string, nombreDefault: string): string {
+  return NOMBRE_EQUIVALENTE_RESUMEN[clave] || nombreDefault.toLowerCase();
+}
 
 const GRUPO_VISUAL_POR_EQUIVALENTE: Record<string, GrupoAlimento> = {
   cereales: "cereales",
@@ -169,7 +194,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     const nuevos = tiempos.map((t) => ({
       ...t,
       items: t.items.map((it) => {
-        if (it.grupoEquivalente) return it;
+        if (it.grupoEquivalente || (it.gruposEquivalentes && it.gruposEquivalentes.length > 0)) return it;
         const alim = buscarAlimentoSeguro(it.alimento ?? "");
         if (!alim) {
           if (it.grupoAlimento || it.alimentoId) {
@@ -180,11 +205,16 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
         }
         if (it.grupoAlimento && it.alimentoId && it.porciones) return it;
         const esp = equivalenciaPorAlimento(alim.id);
+        const grupoAlim = grupoPrincipal(alim);
         const medida =
-          it.medida || (esp ? esp.medida : MEDIDA_DEFAULT_POR_GRUPO[alim.grupo]) || "";
+          it.medida ||
+          alim.medida ||
+          (esp ? esp.medida : MEDIDA_DEFAULT_POR_GRUPO[grupoAlim!]) ||
+          "";
         const cant = it.cantidadValor || "";
         const porc = cant
-          ? calcularPorciones(alim.grupo, medida, cant, alim.id)
+          ? porcionesTipicasAlimento(alim, medida, cant) *
+            (gruposAlimento(alim)[0]?.porciones || 1)
           : 0;
         const porciones = porc > 0 ? String(porc) : it.porciones || "";
         const cantidad =
@@ -193,7 +223,7 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
             : it.cantidad;
         const nuevo = {
           ...it,
-          grupoAlimento: alim.grupo,
+          grupoAlimento: grupoAlim,
           alimentoId: alim.id,
           medida,
           porciones,
@@ -276,24 +306,35 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
 
   const cambiarAlimento = (idT: string, itemId: string, texto: string) => {
     const alim = buscarAlimento(texto);
+    const grupoAlim = grupoPrincipal(alim);
     const especial = equivalenciaPorAlimento(alim?.id);
     const medida =
-      alim && especial
+      alim?.medida ||
+      (alim && especial
         ? especial.medida
         : alim
-        ? MEDIDA_DEFAULT_POR_GRUPO[alim.grupo]
-        : "";
+        ? MEDIDA_DEFAULT_POR_GRUPO[grupoAlim!]
+        : "");
     const cantidadValor = alim
-      ? String(cantidadDefaultPorMedida(alim.grupo, medida, alim.id))
+      ? String(cantidadDefaultPorMedida(grupoAlim, medida, alim.id))
       : "";
-    const porc = calcularPorciones(alim?.grupo, medida, cantidadValor, alim?.id);
+    const gruposEquivalentes = alim ? clavesEquivalentesAlimento({ alimentoId: alim.id }) : [];
+    const porcionesPorEquivalente = alim
+      ? (porcionesEquivalentesItem({
+          alimentoId: alim.id,
+          cantidadValor,
+          medida,
+          gruposEquivalentes,
+        }) as Record<string, number>)
+      : {};
     actualizarItem(idT, itemId, {
       alimento: texto,
       alimentoId: alim?.id || "",
-      grupoAlimento: alim?.grupo || "",
+      grupoAlimento: grupoAlim || "",
+      gruposEquivalentes,
+      porcionesPorEquivalente,
       medida,
       cantidadValor,
-      porciones: porc > 0 ? String(porc) : "",
       cantidad:
         cantidadValor && medida
           ? `${cantidadValor} ${etiquetaMedida(medida).toLowerCase()}`
@@ -307,15 +348,17 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     const it = t?.items.find((i) => i.id === itemId);
     if (!it) return;
     const final = { ...it, ...cambios };
-    const porc = calcularPorciones(
-      final.grupoAlimento,
-      final.medida,
-      final.cantidadValor,
-      final.alimentoId
-    );
+    const alim = final.alimentoId ? ALIMENTOS.find((a) => a.id === final.alimentoId) : undefined;
+    const porcionesPorEquivalente = alim
+      ? (porcionesEquivalentesItem({
+          ...final,
+          alimentoId: alim.id,
+          porcionesPorEquivalente: undefined,
+        }) as Record<string, number>)
+      : undefined;
     actualizarItem(idT, itemId, {
       ...cambios,
-      porciones: porc > 0 ? String(porc) : "",
+      porcionesPorEquivalente,
       cantidad: final.cantidadValor
         ? `${final.cantidadValor} ${etiquetaMedida(final.medida).toLowerCase()}`
         : "",
@@ -368,8 +411,9 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     // Sugerencias filtradas por el tiempo de comida (no bloquea lo escrito a mano)
     const nombreTiempo = tiempos.find((t) => t.id === idT)?.nombre ?? "";
     const alimentosSugeridos = alimentosSugeridosPara(nombreTiempo);
+    const grupoEquivalenteVisual = item.gruposEquivalentes?.[0] || item.grupoEquivalente;
     const grupo = (
-      grupoVisualDesdeEquivalente(item.grupoEquivalente) || item.grupoAlimento || alimRender?.grupo || ""
+      grupoVisualDesdeEquivalente(grupoEquivalenteVisual) || item.grupoAlimento || grupoPrincipal(alimRender) || ""
     ) as GrupoAlimento | undefined;
     const colores = grupo ? COLOR_GRUPO[grupo] : null;
     const especial = equivalenciaPorAlimento(item.alimentoId || alimRender?.id);
@@ -377,11 +421,25 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
     const medidaActual = item.medida || especial?.medida || medidas[0]?.medida || "";
     const listaMedidas = [
       ...medidas,
+      ...(alimRender?.medida &&
+      !medidas.some((m) => m.medida === alimRender.medida)
+        ? [
+            {
+              medida: alimRender.medida,
+              etiqueta:
+                (MEDIDAS_ETIQUETA as Record<string, string>)[alimRender.medida] ||
+                alimRender.medida,
+              cantidadPorPorcion: 1,
+            },
+          ]
+        : []),
       ...(especial && !medidas.some((m) => m.medida === especial.medida)
         ? [
             {
               medida: especial.medida,
-              etiqueta: MEDIDAS_ETIQUETA[especial.medida] || especial.medida,
+              etiqueta:
+                (MEDIDAS_ETIQUETA as Record<string, string>)[especial.medida] ||
+                especial.medida,
               cantidadPorPorcion: 1,
             },
           ]
@@ -397,10 +455,26 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
       ? parseFloat(String(item.porciones).replace(",", "."))
       : porcCalculada;
     const equivalente = equivalenteDeItem(item);
-    const kcalItem =
-      !isNaN(porcNum) && porcNum > 0
-        ? Math.round(porcNum * (equivalente?.kcal || 0))
-        : 0;
+    const porcionesPorEquivalente = item.alimentoId
+      ? porcionesEquivalentesItem(item)
+      : {};
+    let kcalItem = 0;
+    if (alimRender?.calorias && item.cantidadValor) {
+      const cant = parseFloat(String(item.cantidadValor).replace(",", "."));
+      const base = alimRender.cantidad || 1;
+      if (!isNaN(cant) && cant > 0 && base > 0) {
+        kcalItem = Math.round((cant / base) * alimRender.calorias);
+      }
+    } else if (item.alimentoId && Object.keys(porcionesPorEquivalente).length > 0) {
+      kcalItem = Math.round(
+        Object.entries(porcionesPorEquivalente).reduce((acc, [clave, cantidad]) => {
+          const eq = EQUIVALENTES_ANAMNESIS.find((e) => e.clave === clave);
+          return acc + (cantidad || 0) * (eq?.kcal || 0);
+        }, 0)
+      );
+    } else if (!isNaN(porcNum) && porcNum > 0) {
+      kcalItem = Math.round(porcNum * (equivalente?.kcal || 0));
+    }
 
     return (
       <div
@@ -429,14 +503,26 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                   const alim = buscarAlimentoSeguro(val);
                   if (alim) {
                     const especial = equivalenciaPorAlimento(alim.id);
-                    const grupoMedidas = medidasParaGrupo(alim.grupo);
+                    const grupoAlim = grupoPrincipal(alim);
+                    const grupoMedidas = medidasParaGrupo(grupoAlim);
                     const esNuevo = alim.id !== item.alimentoId && !!item.alimentoId;
+                    const nuevaMedida = alim.medida || especial?.medida || grupoMedidas[0]?.medida || "";
+                    const nuevaCantidad = esNuevo ? "" : item.cantidadValor;
+                    const nuevosGrupos = clavesEquivalentesAlimento({ alimentoId: alim.id });
+                    const porcionesPorEquivalente = (porcionesEquivalentesItem({
+                      alimentoId: alim.id,
+                      cantidadValor: nuevaCantidad,
+                      medida: nuevaMedida,
+                      gruposEquivalentes: nuevosGrupos,
+                    }) as Record<string, number>) || {};
                     actualizarItem(idT, item.id, {
                       alimento: texto,
                       alimentoId: alim.id,
-                      grupoAlimento: alim.grupo,
-                      medida: especial?.medida || grupoMedidas[0]?.medida || "",
-                      ...(esNuevo ? { cantidadValor: "", porciones: "" } : {}),
+                      grupoAlimento: grupoAlim,
+                      gruposEquivalentes: nuevosGrupos,
+                      porcionesPorEquivalente,
+                      medida: nuevaMedida,
+                      ...(esNuevo ? { cantidadValor: "" } : {}),
                     });
                   } else if (item.alimentoId || item.grupoAlimento) {
                     // El texto ya no corresponde a un alimento del catálogo:
@@ -456,6 +542,13 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
                 className="w-full rounded-lg border-0 bg-transparent px-0 py-1 text-sm font-semibold text-navy-700 outline-none placeholder:font-normal placeholder:text-gray-400 dark:text-white"
               />
               {item.alimentoId && (() => {
+                if (alimRender?.calorias) {
+                  return (
+                    <span className="text-[11px] text-gray-400 dark:text-gray-500">
+                      {alimRender.calorias} kcal por {etiquetaMedida(alimRender.medida).toLowerCase()}
+                    </span>
+                  );
+                }
                 if (equivalente) {
                   return (
                     <span className="text-[11px] text-gray-400 dark:text-gray-500">
@@ -525,21 +618,53 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
             style={{ backgroundColor: colores?.bg || "#F3F4F6" }}
           >
             {item.alimentoId ? (() => {
-              if (porcNum > 0) {
-                const kcal = equivalente ? Math.round(equivalente.kcal * porcNum) : null;
+              const entradas = Object.entries(porcionesPorEquivalente).filter(
+                ([, cantidad]) => (cantidad || 0) > 0
+              );
+              if (entradas.length > 0) {
                 return (
                   <>
-                    <span className="font-bold" style={{ color: colores?.dot || "#6B7280" }}>
-                      {formatearNum(porcNum)} porción{porcNum !== 1 ? "es" : ""}
-                    </span>
-                    {kcal !== null && (
+                    {entradas.map(([clave, cantidad]) => {
+                      const eq = EQUIVALENTES_ANAMNESIS.find((e) => e.clave === clave);
+                      return (
+                        <span
+                          key={clave}
+                          className="font-bold"
+                          style={{ color: colores?.dot || "#6B7280" }}
+                        >
+                          {formatearNum(cantidad || 0)} porción{(cantidad || 0) !== 1 ? "es" : ""} · {eq?.nombre || clave}
+                        </span>
+                      );
+                    })}
+                    {kcalItem > 0 && (
                       <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                        {kcal.toLocaleString("es")} kcal
+                        {kcalItem.toLocaleString("es")} kcal
                       </span>
                     )}
-                    <span className="text-[10px] text-gray-600 dark:text-gray-300">
-                      {equivalente?.grupo || (grupo ? ETIQUETA_GRUPO_CORTO[grupo] || grupo : "")}
-                    </span>
+                  </>
+                );
+              }
+              const clavesAlim = clavesEquivalentesAlimento(item);
+              if (clavesAlim.length > 0) {
+                return (
+                  <>
+                    {clavesAlim.map((clave) => {
+                      const eq = EQUIVALENTES_ANAMNESIS.find((e) => e.clave === clave);
+                      return (
+                        <span
+                          key={clave}
+                          className="font-bold"
+                          style={{ color: colores?.dot || "#6B7280" }}
+                        >
+                          {eq?.nombre || clave}
+                        </span>
+                      );
+                    })}
+                    {equivalente?.kcal && (
+                      <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                        {equivalente.kcal} kcal/porción
+                      </span>
+                    )}
                   </>
                 );
               }
@@ -557,36 +682,52 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
               <span className="font-bold text-gray-400">—</span>
             )}
           </div>
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+
+          {alimRender && gruposAlimento(alimRender).length > 0 && (
+            <p className="mt-1.5 text-[11px] leading-relaxed text-gray-500 dark:text-gray-400">
+              <span className="font-medium text-navy-700 dark:text-white">
+                {alimRender.cantidad || 1} {etiquetaMedida(alimRender.medida).toLowerCase()}
+              </span>{" "}
+              ={" "}
+              {gruposAlimento(alimRender)
+                .map((g) => {
+                  const clave = claveEquivalentePorGrupo(g.grupo, alimRender.id);
+                  const eq = clave
+                    ? EQUIVALENTES_ANAMNESIS.find((e) => e.clave === clave)
+                    : undefined;
+                  const nombre = nombreEquivalenteResumen(clave || g.grupo, eq?.nombre || g.grupo);
+                  const porcion = g.porciones;
+                  return `${porcion} porción${porcion !== 1 ? "es" : ""} ${nombre}`;
+                })
+                .join(" + ")}
+            </p>
+          )}
+
+          <div className="mt-2 grid grid-cols-1 gap-2">
             <label className="text-[10px] font-bold uppercase tracking-wide text-gray-400">
-              Porciones (editable)
-              <input
-                type="number"
-                min="0"
-                step="0.25"
-                value={item.porciones ?? ""}
-                onChange={(e) => actualizarItem(idT, item.id, { porciones: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium normal-case text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-              />
-            </label>
-            <label className="text-[10px] font-bold uppercase tracking-wide text-gray-400">
-              Grupo equivalente
-              <select
-                value={item.grupoEquivalente || equivalente?.clave || ""}
-                 onChange={(e) => {
-                   const grupoEquivalente = e.target.value;
-                   actualizarItem(idT, item.id, {
-                     grupoEquivalente,
-                     grupoAlimento: grupoVisualDesdeEquivalente(grupoEquivalente) || item.grupoAlimento,
-                   });
-                 }}
-                className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium normal-case text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-700 dark:text-white"
-              >
-                <option value="">— Elija grupo equivalente —</option>
-                {EQUIVALENTES_ANAMNESIS.map((e) => (
-                   <option key={e.clave} value={e.clave}>{e.nombre}</option>
-                ))}
-              </select>
+              Grupos equivalentes
+              <div className="mt-1">
+                <ModalGrupoEquivalente
+                  alimentoId={item.alimentoId}
+                  cantidadValor={item.cantidadValor}
+                  medida={item.medida}
+                  gruposEquivalentes={
+                    item.gruposEquivalentes ||
+                    (item.grupoEquivalente ? [item.grupoEquivalente] : [])
+                  }
+                  porcionesPorEquivalente={item.porcionesPorEquivalente}
+                  onChange={({ gruposEquivalentes, porcionesPorEquivalente }) =>
+                    actualizarItem(idT, item.id, {
+                      gruposEquivalentes,
+                      porcionesPorEquivalente,
+                      grupoAlimento:
+                        grupoVisualDesdeEquivalente(gruposEquivalentes[0]) ||
+                        item.grupoAlimento,
+                      grupoEquivalente: undefined,
+                    })
+                  }
+                />
+              </div>
             </label>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { PlanNutricionalData } from "views/admin/plan/types";
 import { GRUPOS } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
-import { calcularIngestaHabitual, claveEquivalenteAlimento } from "./ingestaHabitual";
+import { calcularIngestaHabitual } from "./ingestaHabitual";
 
 export interface FilaComparacion {
   clave: string;
@@ -98,16 +98,11 @@ const EQUIVALENTE_A_GRUPO: Record<string, GrupoAlimento> = {
 export function consumoPorGrupos(recordatorio: any[]): Record<string, number> {
   const acumulado: Record<string, number> = {};
   if (!Array.isArray(recordatorio)) return acumulado;
-  recordatorio.forEach((tiempo: any) => {
-    const items = Array.isArray(tiempo?.items) ? tiempo.items : [];
-    items.forEach((item: any) => {
-      const clave = claveEquivalenteAlimento(item);
-      const grupo = clave ? EQUIVALENTE_A_GRUPO[clave] : undefined;
-      if (!grupo) return;
-      const porciones = parseFloat(String(item?.porciones ?? "").replace(",", "."));
-      if (isNaN(porciones) || porciones <= 0) return;
-      acumulado[grupo] = (acumulado[grupo] || 0) + porciones;
-    });
+  const ingesta = calcularIngestaHabitual(recordatorio);
+  Object.entries(ingesta.porciones).forEach(([clave, cantidad]) => {
+    const grupo = EQUIVALENTE_A_GRUPO[clave];
+    if (!grupo || !cantidad || cantidad <= 0) return;
+    acumulado[grupo] = (acumulado[grupo] || 0) + cantidad;
   });
   return acumulado;
 }
