@@ -169,6 +169,30 @@ export function porcionesEquivalentesItem(item: any): Partial<Record<ClaveEquiva
     resultado[clave] = (resultado[clave] || 0) + ref * factor;
   });
 
+  // Incluir grupos forzados que no existen en el catálogo del alimento
+  // (por ejemplo, contar una arepa también como grasa, o cambiar un cereal
+  // por fruta). Para estos solo se usa la porción manual indicada por el
+  // usuario, ya que no hay equivalencia automática disponible.
+  if (equivalentesForzados.size > 0) {
+    equivalentesForzados.forEach((clave) => {
+      if (!Object.prototype.hasOwnProperty.call(POR_GRUPO, clave)) return;
+      const claveEq = clave as ClaveEquivalente;
+      if (resultado[claveEq]) return;
+      const manualForzado =
+        porcionesPorEquivalente &&
+        Object.prototype.hasOwnProperty.call(porcionesPorEquivalente, clave)
+          ? porcionesPorEquivalente[clave]
+          : undefined;
+      if (
+        manualForzado === undefined ||
+        !Number.isFinite(manualForzado) ||
+        manualForzado <= 0
+      )
+        return;
+      resultado[claveEq] = manualForzado;
+    });
+  }
+
   return resultado;
 }
 

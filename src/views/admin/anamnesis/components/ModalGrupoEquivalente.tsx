@@ -97,6 +97,12 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
     setTempPorciones((prev) => ({ ...prev, [clave]: valor }));
   };
 
+  const parsePorcionInput = (valor: string): number => {
+    const limpio = valor.replace(",", ".").trim();
+    const num = parseFloat(limpio);
+    return Number.isFinite(num) ? num : 0;
+  };
+
   const limpiar = () => {
     setTempClaves([]);
     setTempPorciones({});
@@ -253,12 +259,13 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
                             type="number"
                             min="0"
                             step="0.25"
-                            value={porcion}
+                            value={porcion || ""}
+                            placeholder="0"
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) =>
                               cambiarPorcion(
                                 opcion.clave,
-                                parseFloat(e.target.value) || 0
+                                parsePorcionInput(e.target.value)
                               )
                             }
                             className="w-20 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center text-sm text-navy-700 outline-none focus:border-brand-500"

@@ -353,7 +353,6 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
       ? (porcionesEquivalentesItem({
           ...final,
           alimentoId: alim.id,
-          porcionesPorEquivalente: undefined,
         }) as Record<string, number>)
       : undefined;
     actualizarItem(idT, itemId, {
