@@ -108,13 +108,7 @@ const PacientePerfil = () => {
         ? ultima.recordatorio24h.length
         : 0;
       const freqAnamnesis = ultima.frecuenciaConsumo?.diasPorSemana ?? {};
-      const historias = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
-      const pacienteClinico = Array.isArray(historias)
-        ? historias.find((p: any) => String(p.id) === String(id))
-        : undefined;
-      const freqClinicas = pacienteClinico?.frecuenciaAlimentos?.diasPorSemana ?? {};
-      const merged = { ...freqClinicas, ...freqAnamnesis };
-      const nAlimentos = Object.values(merged).filter((v: any) => v > 0).length;
+      const nAlimentos = Object.values(freqAnamnesis).filter((v: any) => v > 0).length;
       setAnamnesisPreview({
         fecha: ultima.fecha,
         totalRegistros: lista.length,

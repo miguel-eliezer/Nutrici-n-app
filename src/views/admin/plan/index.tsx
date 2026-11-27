@@ -84,13 +84,13 @@ import {
 
 import {
   debeEvaluarEstadoProteico,
-  precargarCondicionesDesdeAppApf,
   interpretarBioquimicosProteicos,
   esMarcadorProteico,
   gruposActivados,
   interpretarParametros,
   interpretarHbA1cParaDiabetico,
   clasificarParametro,
+  normalizarClinicaDesdeHistoria,
 } from "./utils/condicionesClinicas";
 
 const STORAGE_KEY = (id: string) => `planesNutricionales_${id}`;
@@ -541,27 +541,18 @@ const PlanNutricional = () => {
       }
     } catch { pcPaciente = null; }
 
-    let condiciones = Array.isArray(pcPaciente?.antecedentesClinicos?.condiciones)
-      ? pcPaciente.antecedentesClinicos.condiciones
-      : [];
-    if (condiciones.length === 0) {
-      condiciones = precargarCondicionesDesdeAppApf(pcPaciente?.app, pcPaciente?.apf);
-    }
-    const sitCl = pcPaciente?.situacionClinica || { situaciones: [], otras: "", valoraciones: [] };
-    const cliCargada = {
-      antecedentesClinicos: { condiciones, otras: pcPaciente?.antecedentesClinicos?.otras || "" },
-      situacionClinica: {
-        situaciones: Array.isArray(sitCl.situaciones) ? sitCl.situaciones : [],
-        otras: sitCl.otras || "",
-        valoraciones: Array.isArray(sitCl.valoraciones) ? sitCl.valoraciones : [],
-      },
-      parametrosBioquimicos: Array.isArray(pcPaciente?.parametrosBioquimicos) ? pcPaciente.parametrosBioquimicos : [],
-      evaluarProtVisceral: !!pcPaciente?.evaluarProtVisceral,
-      objetivoHbA1c: pcPaciente?.objetivoHbA1c || "",
-    };
+    const cliCargada = normalizarClinicaDesdeHistoria(pcPaciente);
     setClinica(cliCargada);
     setAppAntecedentes(pcPaciente?.app || {});
-    setMedicamentosPaciente(pcPaciente?.medicamentos || "");
+    const medicamentosTexto = (pc: any): string => {
+      const partes: string[] = [];
+      if (pc?.medicamentos) partes.push(pc.medicamentos);
+      (pc?.medicamentosRegistro || []).forEach((m: any) => {
+        if (m?.principioActivo) partes.push(m.principioActivo);
+      });
+      return partes.join(", ");
+    };
+    setMedicamentosPaciente(medicamentosTexto(pcPaciente));
     setRutinaPaciente(pcPaciente?.rutinaDiaria || {});
     // Migra selecciones antiguas (claves integradas) a los ids del almacén.
     const seleccionCruda: string[] = Array.isArray(pcPaciente?.fichasPatologias)

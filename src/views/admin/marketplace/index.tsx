@@ -7,34 +7,31 @@ import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import Checkbox from "components/checkbox";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
-import { calcularEdadDetallada, edadAnios } from "utils/edadPaciente";
+import { edadParaPaciente, edadAnios } from "utils/edad";
 import { vaciarPendientesAsync } from "utils/persistencia";
 import {
-  CONDICIONES_CLINICAS,
-  SITUACIONES_CLINICAS,
-  VALORACIONES_NUTRICIONALES,
-} from "data/condicionesClinicas";
-import { ALIMENTOS } from "data/alimentos";
-import { MdAdd, MdDelete, MdLocalHospital, MdAssignment } from "react-icons/md";
-
-const VALORES_GENERICOS_HABITOS = new Set([
-  "Ninguna en particular", "Vegetariana", "Vegana", "Pescetariana", "Flexitariana",
-  "Mediterránea", "Keto/Cetogénica", "Paleo", "Low carb", "DASH", "Comida casera",
-  "Comida rápida", "Comida picante", "Comida dulce", "Comida salada", "Frutas", "Verduras",
-  "Carnes rojas", "Pollo", "Pescado", "Mariscos", "Pastas", "Arroz", "Pan", "Lácteos",
-  "Quesos", "Yogurt", "Jugos naturales", "Agua simple", "Té", "Café", "Huevos", "Queso",
-  "Leche", "Frijoles/Legumbres", "Soja", "Tofu", "Nueces", "Cacahuates/Maní", "Semillas",
-  "Aceites", "Mantequilla", "Margarina", "Azúcar", "Endulzantes artificiales", "Sal",
-  "Comida grasosa", "Comida frita", "Comida procesada", "Bebidas carbonatadas", "Alcohol",
-  "Jugos embotellados",
-]);
-
-const opcionesAlimentos = () =>
-  Array.from(
-    new Map(
-      ALIMENTOS.map((a) => [a.nombre, { value: a.nombre, label: a.nombre }]),
-    ).values(),
-  ).filter((o) => !VALORES_GENERICOS_HABITOS.has(o.value));
+  PacienteHistoria,
+  CondicionMedicaKey,
+  Objetivo,
+  CondicionesMedicas,
+  Habitos,
+  Hidratacion,
+  AmbitoAtencion,
+  PoblacionObjetivo,
+} from "views/admin/pacientes/types";
+import SelectorAlimentosMaestra from "views/admin/pacientes/components/SelectorAlimentosMaestra";
+import SituacionClinicaPanel from "views/admin/pacientes/components/SituacionClinica";
+import AntecedentesMedicos from "views/admin/pacientes/components/AntecedentesMedicos";
+import AntecedentesFamiliares from "views/admin/pacientes/components/AntecedentesFamiliares";
+import RegistroMedicamentos from "views/admin/pacientes/components/RegistroMedicamentos";
+import RegistroSuplementos from "views/admin/pacientes/components/RegistroSuplementos";
+import ExamenBioquimicoPanel from "views/admin/pacientes/components/ExamenBioquimico";
+import ValoracionNutricionalPanel from "views/admin/pacientes/components/ValoracionNutricional";
+import EntrenamientosPanel from "views/admin/pacientes/components/EntrenamientosPanel";
+import RutinaDiariaPanel from "views/admin/pacientes/components/RutinaDiariaPanel";
+import DetallesCondicionesModal from "views/admin/pacientes/components/DetallesCondicionesModal";
+import ObjetivosPanel from "views/admin/pacientes/components/ObjetivosPanel";
+import EstiloVidaPanel from "views/admin/pacientes/components/EstiloVidaPanel";
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
@@ -62,34 +59,6 @@ const deepMerge = (base: any, incoming: any): any => {
 
 function getEditId(): string | null {
   return new URLSearchParams(window.location.search).get("editar");
-}
-
-function calcularEdadYMes(fechaNacimiento: string): { anios: number | null; meses: number } {
-  if (!fechaNacimiento) return { anios: null, meses: 0 };
-  const nac = new Date(fechaNacimiento + "T00:00:00");
-  if (isNaN(nac.getTime())) return { anios: null, meses: 0 };
-  const hoy = new Date();
-  if (nac > hoy) return { anios: null, meses: 0 };
-  let anios = hoy.getFullYear() - nac.getFullYear();
-  let meses = hoy.getMonth() - nac.getMonth();
-  if (hoy.getDate() < nac.getDate()) meses -= 1;
-  if (meses < 0) {
-    anios -= 1;
-    meses += 12;
-  }
-  return { anios, meses };
-}
-
-function textoAniosM(anios: number, meses: number): string {
-  const a = `${anios} ${anios === 1 ? "año" : "años"}`;
-  if (meses <= 0) return a;
-  const m = `${meses} ${meses === 1 ? "mes" : "meses"}`;
-  return `${a} y ${m}`;
-}
-
-function esErrorDeEspacio(error: unknown): boolean {
-  const nombre = error instanceof DOMException ? error.name : "";
-  return nombre === "QuotaExceededError" || /quota|storage|espacio/i.test(String(error || ""));
 }
 
 // Componente simple para email con selector de dominio
@@ -120,114 +89,108 @@ const EmailField: React.FC<{ onChange: (value: string) => void }> = ({ onChange 
   );
 };
 
+const CONDICIONES_DEFAULT: CondicionesMedicas = {
+  diabetes: false,
+  resistenciaInsulina: false,
+  hipertension: false,
+  dislipidemia: false,
+  artrosis: false,
+  hipoHipertiroidismo: false,
+  gastritis: false,
+  sindromeMetabolico: false,
+  reflujo: false,
+  colitisUlceroas: false,
+  enfermedadRenal: false,
+  tca: false,
+  somp: false,
+  enfermedadHepatica: false,
+  enfermedadCardiovascular: false,
+  anemia: false,
+  cancer: false,
+  insuficienciaCardiaca: false,
+  enfermedadesCronicasAvanzadas: false,
+  otra: false,
+  pendientePrecisar: false,
+};
+
+const PACIENTE_DEFAULT: PacienteHistoria = {
+  id: 0,
+  nombre: "",
+  cedula: "",
+  edad: "",
+  sexo: "",
+  telefono: "",
+  email: "",
+  ocupacion: "",
+  motivoConsulta: "",
+  comentariosExtra: "",
+  antecedentesQuirurgicos: "",
+  antecedentesMedicos: [],
+  antecedentesFamiliares: [],
+  fechaNacimiento: "",
+  representante: "",
+  tipoPaciente: "privado",
+  convenio: "",
+  entrenamientos: [],
+  rutinaDiaria: {
+    horaDespertar: "",
+    horaDesayuno: "",
+    horaAlmuerzo: "",
+    horaMerienda: "",
+    horaCena: "",
+    horaDormir: "",
+    actividades: "",
+  },
+  app: { ...CONDICIONES_DEFAULT },
+  apf: { ...CONDICIONES_DEFAULT },
+  condicionesActivas: {},
+  detallesCondiciones: {},
+  medicamentos: "",
+  medicamentosRegistro: [],
+  suplementos: [],
+  alergias: "",
+  intolerancias: "",
+  preferencias: "",
+  preferenciasAlimentos: [],
+  aversiones: "",
+  aversionesAlimentos: [],
+  habitos: {
+    tabaco: { activo: false, frecuencia: "" },
+    alcohol: { activo: false, frecuencia: "" },
+    ejercicio: { activo: false, frecuencia: "" },
+    agua: { activo: true, frecuencia: "" },
+  },
+  objetivos: [],
+  proximaConsulta: "",
+  sintomas: { reflujo: false, cefalea: false },
+  colorOrina: "",
+  ansiedadAlimentaria: { activo: false, momentos: [], vecesSemana: 0 },
+  calidadSueno: { horas: "", calidad: "" },
+  hidratacion: { cantidad: "", unidad: "", tipoBebida: "", estimacionTotal: "" },
+  detallesSintomas: "",
+  escalaBristol: "",
+  frecuenciaEvacuaciones: "",
+  examenesBioquimicos: { disponibilidad: "no", examenes: [], historial: [] },
+  valoracionNutricional: { evaluado: "no_evaluado", factores: {} },
+  situacionClinicaActual: [],
+  ambitoAtencion: [],
+  poblacionObjetivo: [],
+  camposPoblacion: {},
+  fechaCreacion: "",
+  horaCreacion: "",
+  escalaBristolObs: "",
+  antecedentesClinicos: { condiciones: [], otras: "" },
+  situacionClinica: { situaciones: [], otras: "", valoraciones: [] },
+  parametrosBioquimicos: [],
+  evaluarProtVisceral: false,
+  objetivoHbA1c: "",
+};
+
 const NFTMarketplace = () => {
   const navigate = useNavigate();
   const { id: paramId } = useParams<{ id?: string }>();
   const editandoId = paramId || getEditId() || null;
-  const [paciente, setPaciente] = useState({
-    nombre: "",
-    cedula: "",
-    edad: "",
-    sexo: "" as "masculino" | "femenino" | "",
-    telefono: "",
-    email: "",
-    ocupacion: "",
-    motivoConsulta: "",
-    comentariosExtra: "",
-    antecedentesQuirurgicos: "",
-    fechaNacimiento: "",
-    representante: "",
-    tipoPaciente: "privado" as "sitssa" | "privado",
-    convenio: "",
-    entrenamientos: [] as { id: string; tipo: string; duracionMin: string; diasSemana: string }[],
-    rutinaDiaria: {
-      horaDespertar: "",
-      horaDesayuno: "",
-      horaAlmuerzo: "",
-      horaMerienda: "",
-      horaCena: "",
-      horaDormir: "",
-      actividades: "",
-    },
-    app: {
-      diabetes: false,
-      resistenciaInsulina: false,
-      hipertension: false,
-      dislipidemia: false,
-      artrosis: false,
-      hipoHipertiroidismo: false,
-      gastritis: false,
-      sindromeMetabolico: false,
-      reflujo: false,
-      colitisUlceroas: false,
-      enfermedadRenal: false,
-      tca: false,
-      somp: false,
-      enfermedadHepatica: false,
-      enfermedadCardiovascular: false,
-      anemia: false,
-      cancer: false,
-      insuficienciaCardiaca: false,
-      enfermedadesCronicasAvanzadas: false,
-    },
-    apf: {
-      diabetes: false,
-      resistenciaInsulina: false,
-      hipertension: false,
-      dislipidemia: false,
-      artrosis: false,
-      hipoHipertiroidismo: false,
-      gastritis: false,
-      sindromeMetabolico: false,
-      reflujo: false,
-      colitisUlceroas: false,
-      enfermedadRenal: false,
-      tca: false,
-      somp: false,
-      enfermedadHepatica: false,
-      enfermedadCardiovascular: false,
-      anemia: false,
-      cancer: false,
-      insuficienciaCardiaca: false,
-      enfermedadesCronicasAvanzadas: false,
-    },
-    medicamentos: "",
-    alergias: "",
-    intolerancias: "",
-    preferencias: "",
-    aversiones: "",
-    habitos: {
-      tabaco: { activo: false, frecuencia: "" },
-      alcohol: { activo: false, frecuencia: "" },
-      ejercicio: { activo: false, frecuencia: "" },
-      agua: { activo: true, frecuencia: "" },
-    },
-    sintomas: {
-      reflujo: false,
-      cefalea: false,
-    },
-    colorOrina: "",
-      ansiedadAlimentaria: { activo: false, momentos: [], vecesSemana: 0 },
-    calidadSueno: { horas: "", calidad: "" },
-    detallesSintomas: "",
-    escalaBristol: "",
-    escalaBristolObs: "",
-    antecedentesClinicos: { condiciones: [] as string[], otras: "" },
-    situacionClinica: {
-      situaciones: [] as string[],
-      otras: "",
-      valoraciones: [] as string[],
-    },
-    parametrosBioquimicos: [] as {
-      id: string;
-      valor: string;
-      unidad: string;
-      fecha: string;
-    }[],
-    evaluarProtVisceral: false,
-    objetivoHbA1c: "",
-  });
-
+  const [paciente, setPaciente] = useState<PacienteHistoria>(PACIENTE_DEFAULT);
   const isDirty = paciente.nombre !== "" || paciente.cedula !== "";
   const confirm = useUnsavedChanges(isDirty, "Cambios sin guardar", "Tienes datos sin guardar en la historia clínica. Si sales ahora, perderás los cambios.");
 
@@ -238,35 +201,64 @@ const NFTMarketplace = () => {
         const list = JSON.parse(raw);
         const found = list.find((h: any) => String(h.id) === String(editandoId));
         if (found) {
-          setPaciente((prev) => {
-            const merged = deepMerge(prev, found);
-            // La edad se deriva de la fecha de nacimiento: recalcular al cargar
-            // para que no quede desactualizada respecto al tiempo transcurrido.
-            const detallada = calcularEdadDetallada(merged.fechaNacimiento);
-            if (detallada) merged.edad = String(detallada.anios);
-            return merged;
-          });
+          const draftKey = `historiaClinicaDraft_${editandoId}`;
+          const draftRaw = localStorage.getItem(draftKey);
+          if (draftRaw) {
+            try {
+              const draft = JSON.parse(draftRaw);
+              setPaciente(deepMerge(PACIENTE_DEFAULT, deepMerge(found, draft)));
+            } catch {
+              setPaciente(deepMerge(PACIENTE_DEFAULT, found));
+            }
+          } else {
+            setPaciente(deepMerge(PACIENTE_DEFAULT, found));
+          }
         } else {
           alert("No se encontró la historia para editar.");
           navigate("/admin/historias");
         }
       }
+    } else {
+      const draftRaw = localStorage.getItem("historiaClinicaDraft_nuevo");
+      if (draftRaw) {
+        try {
+          const draft = JSON.parse(draftRaw);
+          setPaciente(deepMerge(PACIENTE_DEFAULT, draft));
+        } catch {
+          // ignore
+        }
+      }
     }
   }, [editandoId, navigate]);
 
+  useEffect(() => {
+    if (isDirty) {
+      const draftKey = editandoId
+        ? `historiaClinicaDraft_${editandoId}`
+        : "historiaClinicaDraft_nuevo";
+      const timeout = setTimeout(() => {
+        localStorage.setItem(draftKey, JSON.stringify(paciente));
+      }, 1500);
+      return () => clearTimeout(timeout);
+    }
+  }, [paciente, editandoId, isDirty]);
+
   const handleInputChange = (field: string, value: string) => {
-    setPaciente((prev) => {
-      const actualizado = { ...prev, [field]: value };
-      if (field === "fechaNacimiento") {
-        const { anios } = calcularEdadYMes(value);
-        if (anios !== null) actualizado.edad = String(anios);
-      }
-      return actualizado;
-    });
+    setPaciente((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleCheckboxChange = (section: "app" | "apf", field: string, checked: boolean) => {
+  const handleCheckboxChange = (
+    section: "app" | "apf" | "condicionesActivas",
+    field: string,
+    checked: boolean,
+  ) => {
     setPaciente((prev) => {
+      if (section === "condicionesActivas") {
+        return {
+          ...prev,
+          condicionesActivas: { ...prev.condicionesActivas, [field]: checked },
+        };
+      }
       const sectionData = section === "app" ? prev.app : prev.apf;
       return {
         ...prev,
@@ -275,140 +267,117 @@ const NFTMarketplace = () => {
     });
   };
 
-  const toggleCondicionClinica = (clave: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      antecedentesClinicos: {
-        ...prev.antecedentesClinicos,
-        condiciones: prev.antecedentesClinicos.condiciones.includes(clave)
-          ? prev.antecedentesClinicos.condiciones.filter((c) => c !== clave)
-          : [...prev.antecedentesClinicos.condiciones, clave],
-      },
-    }));
-  };
-
-  const cambiarOtrasCondicionesClinicas = (valor: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      antecedentesClinicos: { ...prev.antecedentesClinicos, otras: valor },
-    }));
-  };
-
-  const handleHabitoChange = (habito: string, field: string, value: string | boolean) => {
+  const handleHabitoChange = (
+    habito: keyof Habitos,
+    field: "activo" | "frecuencia" | "cantidad",
+    value: string | boolean,
+  ) => {
     setPaciente((prev) => ({
       ...prev,
       habitos: {
         ...prev.habitos,
-        [habito]: { ...prev.habitos[habito as keyof typeof prev.habitos], [field]: value },
+        [habito]: { ...prev.habitos[habito], [field]: value },
       },
     }));
   };
 
-  const toggleCondicion = (clave: string) => {
-    setPaciente((prev) => {
-      const actual = prev.antecedentesClinicos.condiciones;
-      const nuevas = actual.includes(clave)
-        ? actual.filter((c) => c !== clave)
-        : [...actual, clave];
-      return {
-        ...prev,
-        antecedentesClinicos: { ...prev.antecedentesClinicos, condiciones: nuevas },
-      };
-    });
+  const handlePreferenciasAlimentosChange = (preferenciasAlimentos: string[]) => {
+    setPaciente((prev) => ({ ...prev, preferenciasAlimentos }));
   };
 
-  const cambiarOtrasCondiciones = (valor: string) => {
+  const handleAversionesAlimentosChange = (aversionesAlimentos: string[]) => {
+    setPaciente((prev) => ({ ...prev, aversionesAlimentos }));
+  };
+
+  const handleSituacionClinicaChange = (situacionClinicaActual: any[]) => {
+    setPaciente((prev) => ({ ...prev, situacionClinicaActual }));
+  };
+
+  const handleAntecedentesMedicosChange = (antecedentesMedicos: any[]) => {
+    setPaciente((prev) => ({ ...prev, antecedentesMedicos }));
+  };
+
+  const handleAntecedentesFamiliaresChange = (antecedentesFamiliares: any[]) => {
+    setPaciente((prev) => ({ ...prev, antecedentesFamiliares }));
+  };
+
+  const handleMedicamentosChange = (medicamentosRegistro: any[]) => {
+    setPaciente((prev) => ({ ...prev, medicamentosRegistro }));
+  };
+
+  const handleSuplementosChange = (suplementos: any[]) => {
+    setPaciente((prev) => ({ ...prev, suplementos }));
+  };
+
+  const handleHidratacionChange = (campo: keyof Hidratacion, valor: string) => {
     setPaciente((prev) => ({
       ...prev,
-      antecedentesClinicos: { ...prev.antecedentesClinicos, otras: valor },
+      hidratacion: { ...(prev.hidratacion || { cantidad: "", unidad: "", tipoBebida: "", estimacionTotal: "" }), [campo]: valor },
     }));
   };
 
-  const toggleSituacion = (clave: string) => {
-    setPaciente((prev) => {
-      const actual = prev.situacionClinica.situaciones;
-      const nuevas = actual.includes(clave)
-        ? actual.filter((s) => s !== clave)
-        : [...actual, clave];
-      return {
-        ...prev,
-        situacionClinica: { ...prev.situacionClinica, situaciones: nuevas },
-      };
-    });
-  };
+  function esErrorDeEspacio(error: unknown): boolean {
+    const nombre = error instanceof DOMException ? error.name : "";
+    return nombre === "QuotaExceededError" || /quota|storage|espacio/i.test(String(error || ""));
+  }
 
-  const cambiarOtrasSituaciones = (valor: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      situacionClinica: { ...prev.situacionClinica, otras: valor },
-    }));
-  };
-
-  const toggleValoracion = (clave: string) => {
-    setPaciente((prev) => {
-      const actual = prev.situacionClinica.valoraciones;
-      const nuevas = actual.includes(clave)
-        ? actual.filter((v) => v !== clave)
-        : [...actual, clave];
-      return {
-        ...prev,
-        situacionClinica: { ...prev.situacionClinica, valoraciones: nuevas },
-      };
-    });
-  };
-
-  
   const guardarHistoria = async () => {
     try {
-      // La edad siempre se deriva de la fecha de nacimiento antes de persistir.
-      const detallada = calcularEdadDetallada(paciente.fechaNacimiento);
-      const pacienteAguardar = detallada
-        ? { ...paciente, edad: String(detallada.anios) }
-        : paciente;
-
-      const raw = localStorage.getItem("historiasClinicas");
-      const parseado = raw ? JSON.parse(raw) : [];
-      const historiasGuardadas: any[] = Array.isArray(parseado)
-        ? parseado
-        : parseado && typeof parseado === "object"
-          ? [parseado]
-          : [];
-
-      if (editandoId) {
-        const idx = historiasGuardadas.findIndex(
-          (h: any) => String(h?.id) === String(editandoId),
-        );
-        if (idx < 0) {
-          alert("No se encontró la historia clínica para actualizar.");
-          return;
-        }
-
-        historiasGuardadas[idx] = {
-          ...historiasGuardadas[idx],
-          ...pacienteAguardar,
-          id: Number(editandoId),
-          fechaModificacion: new Date().toLocaleDateString(),
-          horaModificacion: new Date().toLocaleTimeString(),
-        };
-        localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
-        // La escritura local ya terminó; no bloquear la navegación con la protección.
-        try {
-          confirm.markSaved();
-        } catch (error) {
-          console.error("No se pudo desactivar la protección de salida:", error);
-        }
-        try {
-          await vaciarPendientesAsync();
-        } catch (error) {
-          console.error("No se pudo sincronizar la actualización con el escritorio:", error);
-        }
-        alert("Historia clínica actualizada!");
-        navigate(`/admin/paciente/${editandoId}`);
+      const faltantes: string[] = [];
+      if (!paciente.nombre.trim()) faltantes.push("Nombre");
+      if (!paciente.cedula.trim()) faltantes.push("Cédula");
+      if (!paciente.fechaNacimiento) faltantes.push("Fecha de nacimiento");
+      if (!paciente.sexo) faltantes.push("Sexo");
+      if (faltantes.length > 0) {
+        alert(`Por favor complete los datos mínimos requeridos para guardar:\n${faltantes.join("\n")}`);
         return;
       }
 
+      const historiasGuardadas = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
+
+      const snapshot: PacienteHistoria = { ...paciente, historialConsultas: undefined };
+      const entradaHistorial = {
+        id: generarId(),
+        fecha: new Date().toLocaleDateString(),
+        hora: new Date().toLocaleTimeString(),
+        paciente: snapshot,
+      };
+      const historialConsultas = [...(paciente.historialConsultas || []), entradaHistorial];
+
+      if (editandoId) {
+        const idx = historiasGuardadas.findIndex(
+          (h: any) => String(h.id) === String(editandoId),
+        );
+        if (idx >= 0) {
+          historiasGuardadas[idx] = {
+            ...historiasGuardadas[idx],
+            ...paciente,
+            historialConsultas,
+            id: Number(editandoId),
+            fechaModificacion: new Date().toLocaleDateString(),
+            horaModificacion: new Date().toLocaleTimeString(),
+          };
+          localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
+          localStorage.removeItem(`historiaClinicaDraft_${editandoId}`);
+          try {
+            confirm.skipOnce();
+          } catch (error) {
+            console.error("No se pudo desactivar la protección de salida:", error);
+          }
+          try {
+            await vaciarPendientesAsync();
+          } catch (error) {
+            console.error("No se pudo sincronizar la actualización con el escritorio:", error);
+          }
+          alert("Historia clínica actualizada!");
+          navigate(`/admin/paciente/${editandoId}`);
+          return;
+        }
+      }
+
+      // Crear nueva historia
       const nuevaHistoria = {
-        ...pacienteAguardar,
+        ...paciente,
         id: Date.now(),
         fechaCreacion: new Date().toLocaleDateString(),
         horaCreacion: new Date().toLocaleTimeString(),
@@ -416,10 +385,10 @@ const NFTMarketplace = () => {
 
       historiasGuardadas.push(nuevaHistoria);
       localStorage.setItem("historiasClinicas", JSON.stringify(historiasGuardadas));
+      localStorage.removeItem("historiaClinicaDraft_nuevo");
 
-      // La escritura local ya terminó; la sincronización Tauri se espera antes de salir.
       try {
-        confirm.markSaved();
+        confirm.skipOnce();
       } catch (error) {
         console.error("No se pudo desactivar la protección de salida:", error);
       }
@@ -428,9 +397,12 @@ const NFTMarketplace = () => {
       } catch (error) {
         console.error("No se pudo sincronizar la nueva historia con el escritorio:", error);
       }
+
       alert("Historia clínica guardada exitosamente!");
       navigate(`/admin/paciente/antropometria/nuevo/${nuevaHistoria.id}`);
-      return;
+
+      // Limpiar formulario después de guardar
+      setPaciente(PACIENTE_DEFAULT);
     } catch (error) {
       console.error("Error al guardar la historia clínica:", error);
       alert(
@@ -438,155 +410,12 @@ const NFTMarketplace = () => {
           ? "No hay suficiente espacio para guardar todos los pacientes en el almacenamiento local. Exporte un respaldo y libere espacio antes de continuar."
           : "No se pudo guardar la historia clínica. Revise los datos e inténtelo nuevamente.",
       );
-      return;
     }
-
-    // Limpiar formulario después de guardar
-    setPaciente({
-      nombre: "",
-      cedula: "",
-      edad: "",
-      sexo: "",
-      telefono: "",
-      email: "",
-      ocupacion: "",
-      motivoConsulta: "",
-      comentariosExtra: "",
-      antecedentesQuirurgicos: "",
-      fechaNacimiento: "",
-      representante: "",
-      tipoPaciente: "privado",
-      convenio: "",
-      entrenamientos: [],
-      rutinaDiaria: {
-        horaDespertar: "",
-        horaDesayuno: "",
-        horaAlmuerzo: "",
-        horaMerienda: "",
-        horaCena: "",
-        horaDormir: "",
-        actividades: "",
-      },
-      app: {
-        diabetes: false,
-        resistenciaInsulina: false,
-        hipertension: false,
-        dislipidemia: false,
-        artrosis: false,
-        hipoHipertiroidismo: false,
-        gastritis: false,
-        sindromeMetabolico: false,
-        reflujo: false,
-        colitisUlceroas: false,
-        enfermedadRenal: false,
-        tca: false,
-        somp: false,
-        enfermedadHepatica: false,
-        enfermedadCardiovascular: false,
-        anemia: false,
-        cancer: false,
-        insuficienciaCardiaca: false,
-        enfermedadesCronicasAvanzadas: false,
-      },
-      apf: {
-        diabetes: false,
-        resistenciaInsulina: false,
-        hipertension: false,
-        dislipidemia: false,
-        artrosis: false,
-        hipoHipertiroidismo: false,
-        gastritis: false,
-        sindromeMetabolico: false,
-        reflujo: false,
-        colitisUlceroas: false,
-        enfermedadRenal: false,
-        tca: false,
-        somp: false,
-        enfermedadHepatica: false,
-        enfermedadCardiovascular: false,
-        anemia: false,
-        cancer: false,
-        insuficienciaCardiaca: false,
-        enfermedadesCronicasAvanzadas: false,
-      },
-      medicamentos: "",
-      alergias: "",
-      intolerancias: "",
-      preferencias: "",
-      aversiones: "",
-      habitos: {
-        tabaco: { activo: false, frecuencia: "" },
-        alcohol: { activo: false, frecuencia: "" },
-        ejercicio: { activo: false, frecuencia: "" },
-        agua: { activo: true, frecuencia: "" },
-      },
-      sintomas: {
-        reflujo: false,
-        cefalea: false,
-      },
-      colorOrina: "",
-    ansiedadAlimentaria: { activo: false, momentos: [] as string[], vecesSemana: 0 },
-      calidadSueno: { horas: "", calidad: "" },
-      detallesSintomas: "",
-      escalaBristol: "",
-      escalaBristolObs: "",
-      antecedentesClinicos: { condiciones: [] as string[], otras: "" },
-      situacionClinica: {
-        situaciones: [] as string[],
-        otras: "",
-        valoraciones: [] as string[],
-      },
-      parametrosBioquimicos: [] as {
-        id: string;
-        valor: string;
-        unidad: string;
-        fecha: string;
-      }[],
-      evaluarProtVisceral: false,
-    objetivoHbA1c: "",
-    });
   };
 
-  const actualizarRutina = (campo: string, valor: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      rutinaDiaria: { ...(prev.rutinaDiaria as any), [campo]: valor },
-    } as any));
+  const handleObjetivosChange = (objetivos: Objetivo[]) => {
+    setPaciente((prev) => ({ ...prev, objetivos }));
   };
-
-  const agregarEntrenamiento = () => {
-    setPaciente((prev) => ({
-      ...prev,
-      entrenamientos: [
-        ...(prev.entrenamientos || []),
-        { id: generarId(), tipo: "", duracionMin: "", diasSemana: "" },
-      ],
-    }));
-  };
-
-  const actualizarEntrenamiento = (id: string, campo: string, valor: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      entrenamientos: (prev.entrenamientos || []).map((e) =>
-        e.id === id ? { ...e, [campo]: valor } : e,
-      ),
-    }));
-  };
-
-  const eliminarEntrenamiento = (id: string) => {
-    setPaciente((prev) => ({
-      ...prev,
-      entrenamientos: (prev.entrenamientos || []).filter((e) => e.id !== id),
-    }));
-  };
-
-  const TIPOS_ENTRENAMIENTO = [
-    "Caminata", "Trote", "Correr", "Ciclismo", "Natación", "Pesas/Musculación",
-    "Crossfit", "Funcional", "Yoga", "Pilates", "Baile/Zumba",
-    "Fútbol", "Básquetbol", "Voleibol", "Tenis", "Boxeo",
-    "Spinning", "Aeróbicos", "Elíptica", "Remo", "Senderismo",
-    "Artes marciales", "Gimnasia", "Powerlifting",
-  ];
 
   const condicionesMedicas = [
     { key: "diabetes", label: "Diabetes" },
@@ -602,12 +431,6 @@ const NFTMarketplace = () => {
     { key: "enfermedadRenal", label: "Enfermedad renal" },
     { key: "tca", label: "TCA" },
     { key: "somp", label: "Síndrome Ovárico Metabólico Poliendocrino (SOMP)" },
-    { key: "enfermedadHepatica", label: "Enfermedad hepática" },
-    { key: "enfermedadCardiovascular", label: "Enfermedad cardiovascular" },
-    { key: "anemia", label: "Anemia" },
-    { key: "cancer", label: "Cáncer" },
-    { key: "insuficienciaCardiaca", label: "Insuficiencia cardíaca" },
-    { key: "enfermedadesCronicasAvanzadas", label: "Enfermedades crónicas avanzadas" },
   ];
 
   const handleAnsiedadChange = (field: string, value: any) => {
@@ -646,6 +469,108 @@ const NFTMarketplace = () => {
     }));
   };
 
+  useEffect(() => {
+    const calculada = edadAnios({ fechaNacimiento: paciente.fechaNacimiento });
+    if (calculada > 0 && String(calculada) !== paciente.edad) {
+      setPaciente((prev) => ({ ...prev, edad: String(calculada) }));
+    }
+  }, [paciente.fechaNacimiento, paciente.edad]);
+
+  const secciones = [
+    {
+      id: "datos",
+      label: "Datos generales",
+      completa: () =>
+        !!paciente.nombre && !!paciente.cedula && !!paciente.fechaNacimiento && !!paciente.sexo,
+    },
+    {
+      id: "antecedentes",
+      label: "Antecedentes y clínica",
+      completa: () =>
+        Object.values(paciente.app || {}).some(Boolean) ||
+        Object.values(paciente.apf || {}).some(Boolean) ||
+        (paciente.condicionesActivas && Object.values(paciente.condicionesActivas).some(Boolean)) ||
+        !!paciente.medicamentos?.trim() ||
+        !!paciente.alergias?.trim() ||
+        !!paciente.intolerancias?.trim() ||
+        (paciente.preferenciasAlimentos || []).length > 0 ||
+        (paciente.aversionesAlimentos || []).length > 0,
+    },
+    {
+      id: "estilo",
+      label: "Síntomas y hábitos",
+      completa: () =>
+        Object.values(paciente.habitos || {}).some((h: any) => h.activo) ||
+        Object.values(paciente.sintomas || {}).some((v) => v === true || (typeof v === "string" && !!v)),
+    },
+    {
+      id: "rutina",
+      label: "Rutina y actividad",
+      completa: () =>
+        !!paciente.rutinaDiaria?.horaDespertar ||
+        (paciente.entrenamientos || []).length > 0,
+    },
+    {
+      id: "clinicos",
+      label: "Exámenes y valoración",
+      completa: () =>
+        paciente.examenesBioquimicos?.disponibilidad === "si" ||
+        (paciente.valoracionNutricional?.evaluado || "no_evaluado") !== "no_evaluado",
+    },
+    {
+      id: "objetivos",
+      label: "Objetivos",
+      completa: () =>
+        (Array.isArray(paciente.objetivos) ? paciente.objetivos.length > 0 : !!paciente.objetivos) ||
+        !!paciente.proximaConsulta,
+    },
+  ];
+
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const objetivosSugeridos = (): string[] => {
+    const sugerencias: string[] = [];
+    const condiciones = Object.entries(paciente.condicionesActivas || {})
+      .filter(([_, v]) => v)
+      .map(([k]) => k);
+    if (condiciones.includes("diabetes") || condiciones.includes("resistenciaInsulina")) {
+      sugerencias.push("Manejo de glucemia con distribución de carbohidratos y monitoreo");
+    }
+    if (condiciones.includes("hipertension")) {
+      sugerencias.push("Reducir sodio y mantener adecuado aporte de potasio/magnesio");
+    }
+    if (condiciones.includes("dislipidemia")) {
+      sugerencias.push("Ajustar perfil lipídico mediante grasas saludables y fibra");
+    }
+    if (condiciones.includes("enfermedadRenal")) {
+      sugerencias.push("Individualizar proteína, sodio, potasio y fósforo según función renal");
+    }
+    if (condiciones.includes("gastritis") || condiciones.includes("reflujo")) {
+      sugerencias.push("Evitar irritantes gastrointestinales y ajustar horarios de comidas");
+    }
+    if (paciente.medicamentosRegistro?.some((m) => m.principioActivo.toLowerCase().includes("metformina"))) {
+      sugerencias.push("Monitorear vitamina B12 por uso crónico de metformina");
+    }
+    if (paciente.medicamentosRegistro?.some((m) => m.principioActivo.toLowerCase().includes("warfarina"))) {
+      sugerencias.push("Mantener ingesta estable de vitamina K");
+    }
+    if (paciente.medicamentosRegistro?.some((m) => m.principioActivo.toLowerCase().includes("atorvastatina"))) {
+      sugerencias.push("Evitar toronja/pomelo por interacción con estatina");
+    }
+    if (paciente.suplementos && paciente.suplementos.length > 0) {
+      sugerencias.push("Revisar adherencia, dosis y justificación de suplementos");
+    }
+    if (Object.values(paciente.valoracionNutricional?.factores || {}).some((f) => f?.activo)) {
+      sugerencias.push("Intervenir factores de riesgo nutricional identificados");
+    }
+    if ((paciente.entrenamientos || []).length > 0) {
+      sugerencias.push("Alinear plan alimentario con cargas de entrenamiento");
+    }
+    return sugerencias;
+  };
+
   return (
     <div className="flex w-full flex-col gap-5 px-2 md:px-4 lg:px-6">
       <div className="mt-3 flex flex-col items-center gap-2">
@@ -655,30 +580,59 @@ const NFTMarketplace = () => {
         <p className="text-sm text-gray-500">Camila Espinoza - Nutrición y Dietética</p>
       </div>
 
+      {/* Navegación por secciones */}
+      <div className="sticky top-0 z-40 rounded-2xl border border-gray-200 bg-white/95 p-3 shadow-sm backdrop-blur dark:border-white/10 dark:bg-navy-800/95">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {secciones.map((s) => {
+            const completada = s.completa();
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => scrollToSection(s.id)}
+                className={`whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                  completada
+                    ? "border-green-200 bg-green-50 text-green-700 dark:border-green-500/30 dark:bg-green-900/20 dark:text-green-300"
+                    : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-gray-300"
+                }`}
+              >
+                {completada && "✓ "}{s.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div id="seccion-datos" style={{ scrollMarginTop: "7rem" }} />
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Datos del Paciente</h3>
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-100 text-xl">👤</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Datos del Paciente</h3>
+            <p className="text-xs text-gray-500">Información personal y de contacto</p>
+          </div>
+        </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <InputField id="nombre" label="Nombre*" extra="" placeholder="Nombre completo" variant="default" value={paciente.nombre} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("nombre", e.target.value)} />
           <InputField id="cedula" label="Cédula*" extra="" placeholder="Número de cédula" variant="default" value={paciente.cedula} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("cedula", e.target.value)} />
           <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
           <div>
-            <label htmlFor="edad" className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">Edad*</label>
+            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
+              Edad calculada
+            </label>
+            <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-navy-700 dark:border-white/10 dark:bg-navy-800 dark:text-white">
+              {edadParaPaciente(paciente)}
+              {!paciente.fechaNacimiento && (
+                <span className="ml-2 text-xs text-amber-600">
+                  (Ingrese fecha de nacimiento)
+                </span>
+              )}
+            </div>
             <input
-              id="edad"
-              type="number"
-              placeholder="Se calcula con la fecha de nacimiento"
+              type="hidden"
               value={paciente.edad}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("edad", e.target.value)}
-              className={`focus:shadow-md h-11 w-full rounded-xl border bg-white px-3 text-sm text-gray-700 outline-none transition focus:border-brand-500 dark:bg-navy-800 dark:text-white ${paciente.fechaNacimiento ? "border-brand-400" : "border-gray-300 dark:border-white/10"}`}
+              onChange={(e) => handleInputChange("edad", e.target.value)}
             />
-            {(() => {
-              const { anios, meses } = calcularEdadYMes(paciente.fechaNacimiento);
-              if (anios === null) return null;
-              if (anios < 20 && meses > 0) {
-                return <p className="mt-1 text-xs text-brand-600">Edad: {textoAniosM(anios, meses)}</p>;
-              }
-              return <p className="mt-1 text-xs text-gray-400">Calculada desde la fecha de nacimiento.</p>;
-            })()}
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">Sexo</label>
@@ -702,8 +656,8 @@ const NFTMarketplace = () => {
               ))}
             </div>
           </div>
-          {(edadAnios(paciente.fechaNacimiento, paciente.edad) ?? 0) > 0 &&
-            (edadAnios(paciente.fechaNacimiento, paciente.edad) ?? 0) < 20 && (
+          <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
+          {edadAnios(paciente) > 0 && edadAnios(paciente) < 20 && (
             <InputField id="representante" label="Nombre del representante" extra="" placeholder="Nombre del representante o tutor" variant="default" value={paciente.representante || ""} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("representante", e.target.value)} />
           )}
           <InputField id="telefono" label="Teléfono*" extra="" placeholder="Número de teléfono" variant="default" value={paciente.telefono} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("telefono", e.target.value)} />
@@ -781,23 +735,62 @@ const NFTMarketplace = () => {
         </div>
       </Card>
 
+      
+
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Motivo de Consulta</h3>
-        <textarea
-          placeholder="Describa el motivo por el cual el paciente acude a la consulta..."
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-xl">💬</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Motivo de Consulta</h3>
+            <p className="text-xs text-gray-500">¿Por qué acude el paciente?</p>
+          </div>
+        </div>
+        <ModalSelect
+          id="motivoConsulta"
+          label="Seleccione el motivo principal"
+          extra=""
+          placeholder="Motivo de consulta"
           value={paciente.motivoConsulta}
-          onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-            handleInputChange("motivoConsulta", e.target.value)
-          }
-          rows={3}
-          className="w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
+          onChange={(value: string) => handleInputChange("motivoConsulta", value === "Otro (especificar)" ? "" : value)}
+          allowOther={true}
+          multiple={false}
+          options={[
+            { value: "Control o reducción de peso", label: "Control o reducción de peso" },
+            { value: "Aumento de masa muscular", label: "Aumento de masa muscular" },
+            { value: "Aumento de peso / recuperación nutricional", label: "Aumento de peso / recuperación nutricional" },
+            { value: "Manejo de diabetes / glucemia", label: "Manejo de diabetes / glucemia" },
+            { value: "Manejo de hipertensión", label: "Manejo de hipertensión" },
+            { value: "Manejo de dislipidemia / colesterol", label: "Manejo de dislipidemia / colesterol" },
+            { value: "Manejo de enfermedad renal", label: "Manejo de enfermedad renal" },
+            { value: "Síntomas gastrointestinales", label: "Síntomas gastrointestinales" },
+            { value: "Mejorar hábitos alimentarios", label: "Mejorar hábitos alimentarios" },
+            { value: "Optimizar deporte / rendimiento", label: "Optimizar deporte / rendimiento" },
+            { value: "Embarazo / lactancia", label: "Embarazo / lactancia" },
+            { value: "Pediatría / crecimiento", label: "Pediatría / crecimiento" },
+            { value: "Control pre-operatorio", label: "Control pre-operatorio" },
+            { value: "Otro (especificar)", label: "Otro (especificar)" },
+          ]}
         />
+        {(!paciente.motivoConsulta || paciente.motivoConsulta === "Otro (especificar)") && (
+          <textarea
+            placeholder="Describa el motivo por el cual el paciente acude a la consulta..."
+            value={paciente.motivoConsulta === "Otro (especificar)" ? "" : paciente.motivoConsulta}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+              handleInputChange("motivoConsulta", e.target.value)
+            }
+            rows={3}
+            className="mt-3 w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
+          />
+        )}
       </Card>
 
       <Card extra="w-full p-4">
-        <div className="mb-4 flex items-center gap-2">
-          <MdLocalHospital className="h-6 w-6 text-red-500" />
-          <h3 className="text-xl font-bold text-brand-700">Antecedentes Médicos y Quirúrgicos</h3>
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-100 text-xl">🏥</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Antecedentes Médicos y Quirúrgicos</h3>
+            <p className="text-xs text-gray-500">Eventos médicos relevantes</p>
+          </div>
         </div>
         <p className="mb-3 text-xs text-gray-500">
           Registre operaciones, accidentes, hospitalizaciones, fracturas u otros eventos médicos
@@ -824,11 +817,100 @@ const NFTMarketplace = () => {
             ),
           )}
         </div>
+        
+      </Card>
+
+      <div id="seccion-antecedentes" style={{ scrollMarginTop: "7rem" }} />
+
+      {/* Ambito de Atencion */}
+      <Card extra="w-full p-4">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-100 text-xl">🏥</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Ambito de Atencion</h3>
+            <p className="text-xs text-gray-500">Contexto de atencion y poblacion objetivo</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div>
+            <p className="mb-2 text-sm font-semibold text-navy-700 dark:text-white">Ambito de atencion (puede seleccionar varios)</p>
+            <div className="flex flex-wrap gap-2">
+              {(["clinica_hospitalaria", "aps", "consulta_privada", "nutricion_deportiva", "otro"] as AmbitoAtencion[]).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => setPaciente((prev) => {
+                    const actuales = prev.ambitoAtencion || [];
+                    return { ...prev, ambitoAtencion: actuales.includes(a) ? actuales.filter((x) => x !== a) : [...actuales, a] };
+                  })}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    (paciente.ambitoAtencion || []).includes(a)
+                      ? "border-brand-500 bg-brand-500 text-white"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  }`}
+                >
+                  {a === "clinica_hospitalaria" ? "Clinica/Hospitalaria" : a === "aps" ? "APS" : a === "consulta_privada" ? "Consulta privada" : a === "nutricion_deportiva" ? "Nutricion deportiva" : "Otro"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-semibold text-navy-700 dark:text-white">Poblacion objetivo (puede seleccionar varios)</p>
+            <div className="flex flex-wrap gap-2">
+              {(["adulto", "pediatrico", "adolescente", "adulto_mayor", "embarazo", "lactancia"] as PoblacionObjetivo[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPaciente((prev) => {
+                    const actuales = prev.poblacionObjetivo || [];
+                    return { ...prev, poblacionObjetivo: actuales.includes(p) ? actuales.filter((x) => x !== p) : [...actuales, p] };
+                  })}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    (paciente.poblacionObjetivo || []).includes(p)
+                      ? "border-brand-500 bg-brand-500 text-white"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  }`}
+                >
+                  {p === "adulto" ? "Adulto" : p === "pediatrico" ? "Pediatrico" : p === "adolescente" ? "Adolescente" : p === "adulto_mayor" ? "Adulto mayor" : p === "embarazo" ? "Embarazo" : "Lactancia"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Situacion Clinica Actual */}
+      <Card extra="w-full p-4">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-100 text-xl">🚨</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Situacion Clinica Actual</h3>
+            <p className="text-xs text-gray-500">Estado clinico en el momento</p>
+          </div>
+        </div>
+        <SituacionClinicaPanel
+          value={paciente.situacionClinicaActual || []}
+          onChange={handleSituacionClinicaChange}
+        />
+      </Card>
+
+      {/* Antecedentes Medicos Estructurados */}
+      <Card extra="w-full p-4">
+        <AntecedentesMedicos
+          value={paciente.antecedentesMedicos || []}
+          onChange={handleAntecedentesMedicosChange}
+        />
       </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card extra="w-full p-4">
-          <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes Patológicos Personales</h3>
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-sm">📋</span>
+            <div>
+              <h3 className="text-lg font-bold text-brand-700">Antecedentes Patológicos Personales</h3>
+              <p className="text-xs text-gray-500">Condiciones diagnosticadas</p>
+            </div>
+          </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {condicionesMedicas.map((cond) => (
               <label key={cond.key} className="flex items-center gap-2 cursor-pointer">
@@ -837,10 +919,33 @@ const NFTMarketplace = () => {
               </label>
             ))}
           </div>
+          {condicionesMedicas.some((cond) => paciente.app[cond.key as keyof typeof paciente.app]) && (
+            <div className="mt-4">
+              <DetallesCondicionesModal
+                condiciones={condicionesMedicas
+                  .filter((cond) => paciente.app[cond.key as keyof typeof paciente.app])
+                  .map((cond) => ({ key: cond.key as CondicionMedicaKey, label: cond.label }))}
+                detalles={paciente.detallesCondiciones}
+                onChange={(detalles) => setPaciente((prev) => ({ ...prev, detallesCondiciones: detalles }))}
+              />
+            </div>
+          )}
         </Card>
 
         <Card extra="w-full p-4">
-          <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes Patológicos Familiares</h3>
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-sm">👨‍👩‍👧</span>
+            <div>
+              <h3 className="text-lg font-bold text-brand-700">Antecedentes Familiares</h3>
+              <p className="text-xs text-gray-500">Condiciones en la familia</p>
+            </div>
+          </div>
+          <div className="mt-4 border-t border-gray-100 pt-4 dark:border-gray-700">
+            <AntecedentesFamiliares
+              value={paciente.antecedentesFamiliares || []}
+              onChange={handleAntecedentesFamiliaresChange}
+            />
+          </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {condicionesMedicas.map((cond) => (
               <label key={cond.key} className="flex items-center gap-2 cursor-pointer">
@@ -849,85 +954,65 @@ const NFTMarketplace = () => {
               </label>
             ))}
           </div>
+          
         </Card>
       </div>
 
-      {/* Situación clínica actual */}
       <Card extra="w-full p-4">
-        <div className="mb-4 flex items-center gap-2">
-          <MdAssignment className="h-6 w-6 text-brand-500" />
-          <h3 className="text-xl font-bold text-brand-700">Situación clínica actual</h3>
-        </div>
-        <div className="space-y-4">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-100 text-sm">✅</span>
           <div>
-            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Situaciones clínicas</p>
-            <div className="flex flex-wrap gap-2">
-              {SITUACIONES_CLINICAS.map((s) => {
-                const activa = paciente.situacionClinica.situaciones.includes(s.clave);
-                return (
-                  <button
-                    key={s.clave}
-                    type="button"
-                    onClick={() => toggleSituacion(s.clave)}
-                    className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-                  >
-                    {s.etiqueta}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <input
-            value={paciente.situacionClinica.otras}
-            onChange={(e) => cambiarOtrasSituaciones(e.target.value)}
-            placeholder="Otras situaciones clínicas relevantes..."
-            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-          />
-          <div>
-            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Valoración nutricional</p>
-            <div className="flex flex-wrap gap-2">
-              {VALORACIONES_NUTRICIONALES.map((v) => {
-                const activa = paciente.situacionClinica.valoraciones.includes(v.clave);
-                return (
-                  <button
-                    key={v.clave}
-                    type="button"
-                    onClick={() => toggleValoracion(v.clave)}
-                    className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-                  >
-                    {v.etiqueta}
-                  </button>
-                );
-              })}
-            </div>
+            <h3 className="text-lg font-bold text-brand-700">Condiciones Activas</h3>
+            <p className="text-xs text-gray-500">Patologías vigentes en esta consulta</p>
           </div>
         </div>
+        <p className="mb-3 text-xs text-gray-500">
+          Seleccione las condiciones que están activas en esta consulta. Esto no duplica el diagnóstico original registrado en antecedentes.
+        </p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {condicionesMedicas.map((cond) => (
+            <label key={`activa-${cond.key}`} className="flex items-center gap-2 cursor-pointer">
+              <Checkbox
+                checked={!!paciente.condicionesActivas?.[cond.key as CondicionMedicaKey]}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  handleCheckboxChange("condicionesActivas", cond.key, e.target.checked)
+                }
+              />
+              <span className="text-sm text-navy-700">{cond.label}</span>
+            </label>
+          ))}
+        </div>
+        {condicionesMedicas.some((cond) => paciente.condicionesActivas?.[cond.key as CondicionMedicaKey]) && (
+          <div className="mt-4">
+            <DetallesCondicionesModal
+              condiciones={condicionesMedicas
+                .filter((cond) => paciente.condicionesActivas?.[cond.key as CondicionMedicaKey])
+                .map((cond) => ({ key: cond.key as CondicionMedicaKey, label: cond.label }))}
+              detalles={paciente.detallesCondiciones}
+              onChange={(detalles) => setPaciente((prev) => ({ ...prev, detallesCondiciones: detalles }))}
+            />
+          </div>
+        )}
+      </Card>
+
+      {/* Medicamentos Estructurados y Suplementos (comentado: se usa el campo "Medicamentos y suplementos" más abajo) */}
+      {/*
+      <Card extra="w-full p-4">
+        <RegistroMedicamentos
+          value={paciente.medicamentosRegistro || []}
+          onChange={handleMedicamentosChange}
+          label="Medicamentos"
+        />
       </Card>
 
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-lg font-bold text-brand-700">Antecedentes / condiciones clínicas</h3>
-        <div className="mb-3 flex flex-wrap gap-2">
-          {CONDICIONES_CLINICAS.map((c) => {
-            const activa = paciente.antecedentesClinicos.condiciones.includes(c.clave);
-            return (
-              <button
-                key={c.clave}
-                type="button"
-                onClick={() => toggleCondicionClinica(c.clave)}
-                className={"rounded-xl border px-3 py-1.5 text-sm font-semibold transition " + (activa ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-400 dark:border-white/10 dark:bg-navy-800 dark:text-white")}
-              >
-                {c.etiqueta}
-              </button>
-            );
-          })}
-        </div>
-        <input
-          value={paciente.antecedentesClinicos.otras}
-          onChange={(e) => cambiarOtrasCondicionesClinicas(e.target.value)}
-          placeholder="Otras condiciones clínicas relevantes..."
-          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+        <RegistroSuplementos
+          value={paciente.suplementos || []}
+          onChange={handleSuplementosChange}
+          label="Suplementos"
         />
       </Card>
+      */}
 
       <Card extra="w-full p-4">
         <div className="grid grid-cols-1 gap-4">
@@ -1005,107 +1090,47 @@ const NFTMarketplace = () => {
             />
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <ModalSelect
-              id="preferencias"
-              label="Preferencias:"
-              extra=""
-              placeholder="Seleccione preferencias"
-              value={paciente.preferencias}
-              onChange={(value: string) => handleInputChange("preferencias", value)}
-              allowOther={true}
-              multiple={true}
-              options={[
-                { value: "Ninguna en particular", label: "Ninguna en particular" },
-                { value: "Vegetariana", label: "Vegetariana" },
-                { value: "Vegana", label: "Vegana" },
-                { value: "Pescetariana", label: "Pescetariana" },
-                { value: "Flexitariana", label: "Flexitariana" },
-                { value: "Mediterránea", label: "Mediterránea" },
-                { value: "Keto/Cetogénica", label: "Keto/Cetogénica" },
-                { value: "Paleo", label: "Paleo" },
-                { value: "Low carb", label: "Low carb" },
-                { value: "DASH", label: "DASH" },
-                { value: "Comida casera", label: "Comida casera" },
-                { value: "Comida rápida", label: "Comida rápida" },
-                { value: "Comida picante", label: "Comida picante" },
-                { value: "Comida dulce", label: "Comida dulce" },
-                { value: "Comida salada", label: "Comida salada" },
-                { value: "Frutas", label: "Frutas" },
-                { value: "Verduras", label: "Verduras" },
-                { value: "Carnes rojas", label: "Carnes rojas" },
-                { value: "Pollo", label: "Pollo" },
-                { value: "Pescado", label: "Pescado" },
-                { value: "Mariscos", label: "Mariscos" },
-                { value: "Pastas", label: "Pastas" },
-                { value: "Arroz", label: "Arroz" },
-                { value: "Pan", label: "Pan" },
-                { value: "Lácteos", label: "Lácteos" },
-                { value: "Quesos", label: "Quesos" },
-                { value: "Yogurt", label: "Yogurt" },
-                { value: "Jugos naturales", label: "Jugos naturales" },
-                { value: "Agua simple", label: "Agua simple" },
-                { value: "Té", label: "Té" },
-                { value: "Café", label: "Café" },
-                ...opcionesAlimentos(),
-              ]}
+            <SelectorAlimentosMaestra
+              label="Preferencias alimentarias"
+              value={paciente.preferenciasAlimentos || []}
+              onChange={handlePreferenciasAlimentosChange}
             />
-            <ModalSelect
-              id="aversiones"
-              label="Aversiones:"
-              extra=""
-              placeholder="Seleccione aversiones"
-              value={paciente.aversiones}
-              onChange={(value: string) => handleInputChange("aversiones", value)}
-              allowOther={true}
-              multiple={true}
-              options={[
-                { value: "Ninguna en particular", label: "Ninguna en particular" },
-                { value: "Verduras", label: "Verduras" },
-                { value: "Frutas", label: "Frutas" },
-                { value: "Carnes rojas", label: "Carnes rojas" },
-                { value: "Pollo", label: "Pollo" },
-                { value: "Pescado", label: "Pescado" },
-                { value: "Mariscos", label: "Mariscos" },
-                { value: "Huevos", label: "Huevos" },
-                { value: "Lácteos", label: "Lácteos" },
-                { value: "Queso", label: "Queso" },
-                { value: "Yogurt", label: "Yogurt" },
-                { value: "Leche", label: "Leche" },
-                { value: "Pan", label: "Pan" },
-                { value: "Pastas", label: "Pastas" },
-                { value: "Arroz", label: "Arroz" },
-                { value: "Frijoles/Legumbres", label: "Frijoles/Legumbres" },
-                { value: "Soja", label: "Soja" },
-                { value: "Tofu", label: "Tofu" },
-                { value: "Nueces", label: "Nueces" },
-                { value: "Cacahuates/Maní", label: "Cacahuates/Maní" },
-                { value: "Semillas", label: "Semillas" },
-                { value: "Aceites", label: "Aceites" },
-                { value: "Mantequilla", label: "Mantequilla" },
-                { value: "Margarina", label: "Margarina" },
-                { value: "Azúcar", label: "Azúcar" },
-                { value: "Endulzantes artificiales", label: "Endulzantes artificiales" },
-                { value: "Sal", label: "Sal" },
-                { value: "Comida picante", label: "Comida picante" },
-                { value: "Comida grasosa", label: "Comida grasosa" },
-                { value: "Comida frita", label: "Comida frita" },
-                { value: "Comida procesada", label: "Comida procesada" },
-                { value: "Comida rápida", label: "Comida rápida" },
-                { value: "Bebidas carbonatadas", label: "Bebidas carbonatadas" },
-                { value: "Alcohol", label: "Alcohol" },
-                { value: "Café", label: "Café" },
-                { value: "Té", label: "Té" },
-                { value: "Jugos embotellados", label: "Jugos embotellados" },
-                ...opcionesAlimentos(),
-              ]}
+            <SelectorAlimentosMaestra
+              label="Aversiones alimentarias"
+              value={paciente.aversionesAlimentos || []}
+              onChange={handleAversionesAlimentosChange}
+              advertencias={paciente.preferenciasAlimentos || []}
             />
           </div>
         </div>
       </Card>
 
+      <div id="seccion-rutina" style={{ scrollMarginTop: "7rem" }} />
+      {/* Rutina Diaria */}
+      <Card extra="w-full p-4">
+        <RutinaDiariaPanel
+          value={paciente.rutinaDiaria}
+          onChange={(rutina) => setPaciente((prev) => ({ ...prev, rutinaDiaria: rutina }))}
+        />
+      </Card>
+
+      {/* Entrenamientos */}
+      <Card extra="w-full p-4">
+        <EntrenamientosPanel
+          value={paciente.entrenamientos}
+          onChange={(entrenamientos) => setPaciente((prev) => ({ ...prev, entrenamientos }))}
+        />
+      </Card>
+
       {/* Tipo de Paciente */}
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Tipo de Paciente</h3>
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-xl">💳</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Tipo de Paciente</h3>
+            <p className="text-xs text-gray-500">Esquema de atención y convenio</p>
+          </div>
+        </div>
         <div className="flex flex-wrap gap-4">
           {[
             { value: "sitssa", label: "SITSSA" },
@@ -1132,132 +1157,79 @@ const NFTMarketplace = () => {
         )}
       </Card>
 
-      {/* Rutina Diaria */}
-      <Card extra="w-full p-4">
-        <h3 className="mb-2 text-xl font-bold text-brand-700">Rutina Diaria</h3>
-        <p className="mb-3 text-sm text-gray-500">
-          Registre los horarios habituales del paciente. Se usa para calcular el Gasto Energético Total (GET).
-        </p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-          {[
-            { id: "horaDespertar", label: "Se despierta" },
-            { id: "horaDesayuno", label: "Desayuna" },
-            { id: "horaAlmuerzo", label: "Almuerza" },
-            { id: "horaMerienda", label: "Merienda" },
-            { id: "horaCena", label: "Cena" },
-            { id: "horaDormir", label: "Se acuesta" },
-          ].map((h) => (
-            <div key={h.id}>
-              <label className="mb-1 block text-xs font-medium text-gray-600">{h.label}</label>
-              <input
-                type="time"
-                value={(paciente.rutinaDiaria as any)?.[h.id] || ""}
-                onChange={(e) => actualizarRutina(h.id, e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-              />
-            </div>
-          ))}
-        </div>
-        <div className="mt-3">
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">Actividades del día</label>
-          <textarea
-            value={paciente.rutinaDiaria?.actividades || ""}
-            onChange={(e) => actualizarRutina("actividades", e.target.value)}
-            rows={3}
-            placeholder="Ej: Trabaja en oficina de 8am a 5pm, camina 20 min al trabajo..."
-            className="w-full rounded-xl border border-gray-200 bg-white/0 px-4 py-3 text-sm text-navy-700 outline-none dark:border-white/10 dark:text-white resize-none"
-          />
-        </div>
-      </Card>
+      
 
-      {/* Entrenamientos */}
       <Card extra="w-full p-4">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-xl font-bold text-brand-700">Actividad Física / Entrenamientos</h3>
-          <button type="button" onClick={agregarEntrenamiento} className="flex items-center gap-1 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600">
-            <MdAdd className="h-4 w-4" /> Agregar
-          </button>
-        </div>
-        {(paciente.entrenamientos || []).length === 0 ? (
-          <p className="text-sm italic text-gray-400">No se registraron entrenamientos.</p>
-        ) : (
-          <div className="space-y-3">
-            {paciente.entrenamientos.map((e) => (
-              <div key={e.id} className="grid grid-cols-1 items-end gap-3 rounded-xl border border-gray-200 p-3 md:grid-cols-4">
-                <ModalSelect id={`tipo-${e.id}`} label="Tipo" extra="mb-0" placeholder="Deporte" value={e.tipo} onChange={(v) => actualizarEntrenamiento(e.id, "tipo", v)} allowOther={true} options={TIPOS_ENTRENAMIENTO.map((t) => ({ value: t, label: t }))} />
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
-                  <input type="number" placeholder="60" value={e.duracionMin} onChange={(ev) => actualizarEntrenamiento(e.id, "duracionMin", ev.target.value)} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white" />
-                </div>
-                <ModalSelect id={`dias-${e.id}`} label="Días/semana" extra="mb-0" placeholder="Días" value={e.diasSemana} onChange={(v) => actualizarEntrenamiento(e.id, "diasSemana", v)} options={[{ value: "1", label: "1" },{ value: "2", label: "2" },{ value: "3", label: "3" },{ value: "4", label: "4" },{ value: "5", label: "5" },{ value: "6", label: "6" },{ value: "7", label: "7" }]} />
-                <button type="button" onClick={() => eliminarEntrenamiento(e.id)} className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50 text-red-500 transition hover:bg-red-100 dark:bg-red-500/10">
-                  <MdDelete className="h-5 w-5" />
-                </button>
-              </div>
-            ))}
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 text-xl">🌿</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Hábitos y Síntomas</h3>
+            <p className="text-xs text-gray-500">Estilo de vida y síntomas recurrentes</p>
           </div>
-        )}
-      </Card>
-
-      <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Hábitos (✓/✗)</h3>
+        </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {[
-            { key: "tabaco", label: "Tabaco" },
-            { key: "alcohol", label: "Alcohol" },
-            { key: "ejercicio", label: "Ejercicio físico" },
-            { key: "agua", label: "Consumo de agua" },
-          ].map((habito) => {
-            const hab = paciente.habitos[habito.key as keyof typeof paciente.habitos];
-
-            if (habito.key === "agua") {
-              const match = (hab.frecuencia || "").match(/^([\d.,]+)\s*(vasos?|ml)/i);
-              const cantidad = match ? match[1] : "";
-              const unidad = match && /ml/i.test(match[2]) ? "ml" : "vasos";
-              const setAgua = (cant: string, uni: string) => {
-                handleHabitoChange("agua", "frecuencia", cant ? `${cant} ${uni}/día` : "");
-              };
-              return (
-                <div key={habito.key} className="flex items-center gap-4 rounded-lg border border-gray-200 p-3">
-                  <label className="flex items-center gap-2">
-                    <Checkbox checked={hab.activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key, "activo", e.target.checked)} />
-                    <span className="font-medium text-navy-700">{habito.label}</span>
-                  </label>
-                  <div className="flex flex-1 items-center gap-2">
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      placeholder="Cantidad"
-                      value={cantidad}
-                      onChange={(e) => setAgua(e.target.value, unidad)}
-                      className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                    />
-                    <select
-                      value={unidad}
-                      onChange={(e) => setAgua(cantidad, e.target.value)}
-                      className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                    >
-                      <option value="vasos">Vasos/día</option>
-                      <option value="ml">ml/día</option>
-                    </select>
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div key={habito.key} className="flex items-center gap-4 rounded-lg border border-gray-200 p-3">
+            {
+              key: "tabaco",
+              label: "Tabaco",
+              cantidadLabel: "Cantidad aproximada",
+              cantidadOpciones: [
+                { value: "", label: "Seleccionar" },
+                { value: "Menos de 5 cigarrillos/día", label: "Menos de 5 cigarrillos/día" },
+                { value: "5-10 cigarrillos/día", label: "5-10 cigarrillos/día" },
+                { value: "10-20 cigarrillos/día", label: "10-20 cigarrillos/día" },
+                { value: "Más de 20 cigarrillos/día", label: "Más de 20 cigarrillos/día" },
+              ],
+            },
+            {
+              key: "alcohol",
+              label: "Alcohol",
+              cantidadLabel: "Cantidad aproximada",
+              cantidadOpciones: [
+                { value: "", label: "Seleccionar" },
+                { value: "Ocasional (1 vez/semana)", label: "Ocasional (1 vez/semana)" },
+                { value: "1-2 unidades/día", label: "1-2 unidades/día" },
+                { value: "3-4 unidades/día", label: "3-4 unidades/día" },
+                { value: "5 o más unidades/día", label: "5 o más unidades/día" },
+              ],
+            },
+            {
+              key: "ejercicio",
+              label: "Ejercicio físico",
+              cantidadLabel: "Duración aproximada",
+              cantidadOpciones: [
+                { value: "", label: "Seleccionar" },
+                { value: "Menos de 30 min", label: "Menos de 30 min" },
+                { value: "30-60 min", label: "30-60 min" },
+                { value: "1-2 horas", label: "1-2 horas" },
+                { value: "Más de 2 horas", label: "Más de 2 horas" },
+              ],
+            },
+            {
+              key: "agua",
+              label: "Consumo de agua",
+              cantidadLabel: "Vasos aproximados",
+              cantidadOpciones: [
+                { value: "", label: "Seleccionar" },
+                { value: "Menos de 4 vasos", label: "Menos de 4 vasos" },
+                { value: "4-6 vasos", label: "4-6 vasos" },
+                { value: "7-9 vasos", label: "7-9 vasos" },
+                { value: "10 o más vasos", label: "10 o más vasos" },
+              ],
+            },
+          ].map((habito) => (
+            <div key={habito.key} className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3">
+              <div className="flex items-center gap-3">
                 <label className="flex items-center gap-2">
-                  <Checkbox checked={hab.activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key, "activo", e.target.checked)} />
+                  <Checkbox checked={paciente.habitos[habito.key as keyof Habitos].activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key as keyof Habitos, "activo", e.target.checked)} />
                   <span className="font-medium text-navy-700">{habito.label}</span>
                 </label>
                 <ModalSelect
                   id={`habito-${habito.key}`}
                   extra="mb-0 flex-1"
                   placeholder="Frecuencia"
-                  value={hab.frecuencia}
-                  onChange={(value: string) => handleHabitoChange(habito.key, "frecuencia", value)}
+                  value={paciente.habitos[habito.key as keyof Habitos].frecuencia}
+                  onChange={(value: string) => handleHabitoChange(habito.key as keyof Habitos, "frecuencia", value)}
                   options={[
                     { value: "Nunca", label: "Nunca" },
                     { value: "1 vez/semana", label: "1 vez por semana" },
@@ -1277,223 +1249,129 @@ const NFTMarketplace = () => {
                   ]}
                 />
               </div>
-            );
-          })}
+              <select
+                value={paciente.habitos[habito.key as keyof Habitos].cantidad || ""}
+                onChange={(e) => handleHabitoChange(habito.key as keyof Habitos, "cantidad", e.target.value)}
+                className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              >
+                {habito.cantidadOpciones.map((op) => (
+                  <option key={op.value} value={op.value}>{op.label}</option>
+                ))}
+              </select>
+            </div>
+          ))}
         </div>
       </Card>
 
+      
+      
+
+      
+
+      <div id="seccion-clinicos" style={{ scrollMarginTop: "7rem" }} />
+      {/* Examen Bioquimico */}
       <Card extra="w-full p-4">
-        <h3 className="mb-4 text-xl font-bold text-brand-700">Síntomas y Estilo de Vida</h3>
-
-        <div className="mb-4">
-          <p className="mb-2 text-sm font-semibold text-navy-700">Síntomas recurrentes</p>
-          <div className="flex flex-wrap gap-3">
-            {[
-              { key: "reflujo", label: "Reflujo" },
-              { key: "cefalea", label: "Cefalea" },
-            ].map((s) => (
-              <label key={s.key} className="flex items-center gap-2 cursor-pointer">
-                <Checkbox
-                  checked={(paciente.sintomas as any)?.[s.key]}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setPaciente((prev) => ({
-                      ...prev,
-                      sintomas: { ...prev.sintomas, [s.key]: e.target.checked },
-                    }))
-                  }
-                />
-                <span className="text-sm text-navy-700">{s.label}</span>
-              </label>
-            ))}
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 text-xl">🧪</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Examenes Bioquimicos</h3>
+            <p className="text-xs text-gray-500">Resultados de laboratorio</p>
           </div>
         </div>
+        <ExamenBioquimicoPanel
+          disponibilidad={paciente.examenesBioquimicos?.disponibilidad === "si" ? "si" : "no"}
+          examenes={paciente.examenesBioquimicos?.examenes || []}
+          historial={paciente.examenesBioquimicos?.historial || []}
+          onChange={(payload) => setPaciente((prev) => ({
+            ...prev,
+            examenesBioquimicos: { ...(prev.examenesBioquimicos || { disponibilidad: "no", examenes: [], historial: [] }), ...payload },
+          }))}
+          onArchivar={() => {
+            const actuales = paciente.examenesBioquimicos?.examenes || [];
+            if (actuales.length === 0) { alert("No hay examenes actuales para archivar."); return; }
+            const grupo = { id: generarId(), fecha: new Date().toISOString().split("T")[0], examenes: actuales, observaciones: "" };
+            setPaciente((prev) => ({
+              ...prev,
+              examenesBioquimicos: {
+                ...(prev.examenesBioquimicos || { disponibilidad: "si", examenes: [], historial: [] }),
+                examenes: [],
+                historial: [...(prev.examenesBioquimicos?.historial || []), grupo],
+              },
+            }));
+          }}
+        />
+      </Card>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      {/* Valoracion Nutricional */}
+      <Card extra="w-full p-4">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-xl">⚖️</span>
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
-              Color de orina
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { v: "transparente", l: "Transparente", c: "bg-blue-200" },
-                { v: "amarillo_claro", l: "Amarillo claro", c: "bg-yellow-200" },
-                { v: "amarillo_oscuro", l: "Amarillo oscuro", c: "bg-yellow-500" },
-                { v: "marron", l: "Marrón", c: "bg-amber-700" },
-                { v: "rojo", l: "Rojo", c: "bg-red-500" },
-              ].map((op) => (
-                <button
-                  key={op.v}
-                  type="button"
-                  onClick={() => handleInputChange("colorOrina", paciente.colorOrina === op.v ? "" : op.v)}
-                  className={`flex items-center gap-2 rounded-full border-2 px-3 py-1.5 text-xs font-semibold transition ${
-                    paciente.colorOrina === op.v
-                      ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20"
-                      : "border-gray-200 hover:border-gray-300 dark:border-white/10"
-                  }`}
-                >
-                  <div className={`h-4 w-4 rounded-full ${op.c} border border-gray-300`} />
-                  {op.l}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="md:col-span-3">
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
-              ¿Tiene ansiedad alimentaria?
-            </label>
-            <div className="flex flex-wrap items-center gap-3">
-              {[
-                { v: false, l: "No" },
-                { v: true, l: "Sí" },
-              ].map((op) => (
-                <button
-                  key={String(op.v)}
-                  type="button"
-                  onClick={() => handleAnsiedadChange("activo", op.v)}
-                  className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
-                    (paciente.ansiedadAlimentaria?.activo ?? false) === op.v
-                      ? op.v ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300" : "border-green-500 bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300"
-                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                  }`}
-                >
-                  {op.l}
-                </button>
-              ))}
-            </div>
-            {(paciente.ansiedadAlimentaria?.activo ?? false) && (
-              <div className="mt-3 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Horas:</span>
-                  {(paciente.ansiedadAlimentaria?.momentos ?? []).map((m, i) => (
-                    <div key={i} className="flex items-center gap-1">
-                      <input
-                        type="time"
-                        value={m}
-                        onChange={(e) => actualizarMomentoAnsiedad(i, e.target.value)}
-                        className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                      />
-                      <button type="button" onClick={() => eliminarMomentoAnsiedad(i)} className="text-red-400 hover:text-red-600 text-xs">✕</button>
-                    </div>
-                  ))}
-                  <button type="button" onClick={agregarMomentoAnsiedad} className="rounded-lg border border-dashed border-gray-300 px-2 py-1 text-xs text-gray-500 hover:border-brand-400 hover:text-brand-500 dark:border-white/10">
-                    + Hora
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">Veces/semana:</span>
-                  <select
-                    value={paciente.ansiedadAlimentaria?.vecesSemana ?? 0}
-                    onChange={(e) => handleAnsiedadChange("vecesSemana", parseInt(e.target.value))}
-                    className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                  >
-                    {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
-                      <option key={n} value={n}>{n} vez/veces</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
-              Horas de sueño
-            </label>
-            <input
-              type="number"
-              value={paciente.calidadSueno?.horas ?? ""}
-              onChange={(e) => handleSuenoChange("horas", e.target.value)}
-              placeholder="Ej: 7"
-              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
-              Calidad de sueño
-            </label>
-            <select
-              value={paciente.calidadSueno?.calidad ?? ""}
-              onChange={(e) => handleSuenoChange("calidad", e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            >
-              <option value="">Seleccionar</option>
-              <option value="buena">Buena</option>
-              <option value="regular">Regular</option>
-              <option value="mala">Mala</option>
-            </select>
-          </div>
-          <div className="md:col-span-3">
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
-              Detalles adicionales (ansiedad / sueño)
-            </label>
-            <textarea
-              value={paciente.detallesSintomas}
-              onChange={(e) => handleInputChange("detallesSintomas", e.target.value)}
-              rows={2}
-              placeholder="Detalles sobre la ansiedad alimentaria o calidad de sueño..."
-              className="w-full resize-none rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            />
+            <h3 className="text-xl font-bold text-brand-700">Valoracion Nutricional</h3>
+            <p className="text-xs text-gray-500">Factores de riesgo y evaluacion</p>
           </div>
         </div>
+        <ValoracionNutricionalPanel
+          value={paciente.valoracionNutricional || { evaluado: "no_evaluado", factores: {} }}
+          onChange={(valoracionNutricional) => setPaciente((prev) => ({ ...prev, valoracionNutricional }))}
+        />
+      </Card>
 
-        <div className="mt-4 border-t border-gray-100 pt-4 dark:border-gray-700">
-          <p className="mb-3 text-sm font-semibold text-navy-700 dark:text-white">
-            Escala de Bristol (tipo de heces)
-          </p>
-          <img
-            src="/escala de bristol.jpeg"
-            alt="Escala de Bristol"
-            className="mb-3 w-full rounded-lg border border-gray-200 max-w-md dark:border-white/10"
-          />
-          <div className="flex flex-wrap gap-2">
-            {[
-              { t: 1, d: "Bolas duras separadas" },
-              { t: 2, d: "Salchicha con grumos" },
-              { t: 3, d: "Salchicha con grietas" },
-              { t: 4, d: "Salchicha lisa y suave" },
-              { t: 5, d: "Trozos blandos definidos" },
-              { t: 6, d: "Trozos blandos/pastosos" },
-              { t: 7, d: "Líquido sin trozos sólidos" },
-            ].map((item) => (
-              <button
-                key={item.t}
-                type="button"
-                onClick={() => handleInputChange("escalaBristol", paciente.escalaBristol === String(item.t) ? "" : String(item.t))}
-                className={`rounded-lg border-2 px-3 py-1.5 text-xs font-semibold transition ${
-                  paciente.escalaBristol === String(item.t)
-                    ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20"
-                    : "border-gray-200 hover:border-gray-300 dark:border-white/10"
-                }`}
-              >
-                Tipo {item.t}
-              </button>
-            ))}
+      <div id="seccion-estilo" style={{ scrollMarginTop: "7rem" }} />
+      <Card extra="w-full p-4">
+        <EstiloVidaPanel
+          hidratacion={paciente.hidratacion}
+          onChangeHidratacion={handleHidratacionChange}
+          ansiedadAlimentaria={paciente.ansiedadAlimentaria}
+          onChangeAnsiedad={handleAnsiedadChange}
+          actualizarMomentoAnsiedad={actualizarMomentoAnsiedad}
+          eliminarMomentoAnsiedad={eliminarMomentoAnsiedad}
+          agregarMomentoAnsiedad={agregarMomentoAnsiedad}
+          calidadSueno={paciente.calidadSueno}
+          onChangeSueno={handleSuenoChange}
+          colorOrina={paciente.colorOrina}
+          onChangeColorOrina={(v) => handleInputChange("colorOrina", v)}
+          frecuenciaEvacuaciones={paciente.frecuenciaEvacuaciones}
+          onChangeFrecuencia={(v) => handleInputChange("frecuenciaEvacuaciones", v)}
+          escalaBristol={paciente.escalaBristol}
+          onChangeEscala={(v) => handleInputChange("escalaBristol", v)}
+          detallesSintomas={paciente.detallesSintomas}
+          onChangeDetalles={(v) => handleInputChange("detallesSintomas", v)}
+        />
+      </Card>
+
+      <div id="seccion-objetivos" style={{ scrollMarginTop: "7rem" }} />
+      <Card extra="w-full p-4">
+        <ObjetivosPanel
+          value={Array.isArray(paciente.objetivos) ? paciente.objetivos : []}
+          onChange={handleObjetivosChange}
+          sugerencias={objetivosSugeridos()}
+        />
+      </Card>
+
+      <Card extra="w-full p-4">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-xl">📅</span>
+          <div>
+            <h3 className="text-xl font-bold text-brand-700">Próxima Consulta</h3>
+            <p className="text-xs text-gray-500">Programa el siguiente control</p>
           </div>
-          <div className="mt-4">
-            <label className="mb-1 block text-sm font-semibold text-navy-700 dark:text-white">
-              Observaciones de la Escala de Bristol
-            </label>
-            <textarea
-              value={paciente.escalaBristolObs || ""}
-              onChange={(e) => handleInputChange("escalaBristolObs", e.target.value)}
-              rows={3}
-              placeholder="Describa observaciones sobre el tipo de heces, frecuencia, consistencia u otros detalles..."
-              className="w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-            />
-          </div>
+        </div>
+        <div className="max-w-md">
+          <InputField id="proximaConsulta" label="Fecha de próxima consulta" extra="" type="date" variant="default" value={paciente.proximaConsulta} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("proximaConsulta", e.target.value)} />
         </div>
       </Card>
 
       <div className="flex justify-end gap-4">
         {editandoId && (
           <button
-            type="button"
             onClick={() => navigate(`/admin/paciente/${editandoId}`)}
             className="px-6 py-3 rounded-xl bg-gray-200 text-gray-700 font-medium hover:bg-gray-300 transition"
           >
             Cancelar
           </button>
         )}
-        <button type="button" onClick={guardarHistoria} className="px-6 py-3 rounded-xl bg-brand-500 text-white font-medium hover:bg-brand-600 transition">
+        <button onClick={guardarHistoria} className="px-6 py-3 rounded-xl bg-brand-500 text-white font-medium hover:bg-brand-600 transition">
           {editandoId ? "Actualizar Historia" : "Guardar Historia Clínica"}
         </button>
       </div>

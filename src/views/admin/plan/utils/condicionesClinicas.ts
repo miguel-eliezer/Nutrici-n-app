@@ -2,6 +2,7 @@ import {
   CONDICIONES_CLINICAS,
   SITUACIONES_CLINICAS,
 } from "data/condicionesClinicas";
+import { normalizarMedicamento } from "data/medicamentosComunes";
 import {
   MARCADORES_PROTEICOS_VISCERALES,
   PCR_DEF,
@@ -306,4 +307,163 @@ export function interpretarBioquimicosProteicos(
 
 export function esParametroDefinido(id: string): boolean {
   return !!getParametroDef(id);
+}
+
+export interface ClinicaLegacy {
+  antecedentesClinicos: { condiciones: string[]; otras: string };
+  situacionClinica: { situaciones: string[]; otras: string; valoraciones: string[] };
+  parametrosBioquimicos: ParametroBioquimico[];
+  evaluarProtVisceral: boolean;
+  objetivoHbA1c: string;
+}
+
+function claveEnCondicionesClinicas(clave: string): boolean {
+  return CONDICIONES_CLINICAS.some((c) => c.clave === clave);
+}
+
+const MAPA_SITUACION_NUEVA_A_LEGACY: Record<string, string> = {
+  hospitalizacion: "hospitalizacion",
+  cirugia_reciente: "cirugia",
+  cirugia_programada: "cirugia",
+  infeccion_activa: "infeccion",
+  sepsis: "sepsis",
+  traumatismo: "trauma",
+  quemaduras: "quemaduras",
+  estres_metabolico: "estresMetabolico",
+  enfermedad_aguda_descompensada: "estresMetabolico",
+  otra: "",
+};
+
+const MAPA_FACTOR_A_VALORACION_LEGACY: Record<string, string> = {
+  perdidaPeso: "perdidaPesoSignificativa",
+  disminucionIngesta: "ingestaInsuficienteProlongada",
+  perdidaMuscular: "perdidaMasaMuscular",
+  edemasAscitis: "edemasAscitis",
+  riesgoCribado: "riesgoNutricionalElevado",
+  sospechaDesnutricion: "sospechaDesnutricion",
+};
+
+function derivarCondicionesDesdeNuevos(pc: any): string[] {
+  const resultado: string[] = [];
+  if (pc?.app || pc?.apf) {
+    precargarCondicionesDesdeAppApf(pc.app, pc.apf).forEach((c) => {
+      if (!resultado.includes(c)) resultado.push(c);
+    });
+  }
+  (pc?.antecedentesMedicos || []).forEach((a: any) => {
+    if (a?.tipo === "enfermedad_cronica" && a?.descripcion) {
+      const clave = CONDICIONES_CLINICAS.find((c) =>
+        normalizarMedicamento(c.etiqueta) === normalizarMedicamento(a.descripcion)
+      )?.clave;
+      if (clave && !resultado.includes(clave)) resultado.push(clave);
+    }
+  });
+  (pc?.antecedentesFamiliares || []).forEach((a: any) => {
+    const clave = a?.condicion;
+    if (clave && claveEnCondicionesClinicas(clave) && !resultado.includes(clave)) {
+      resultado.push(clave);
+    }
+  });
+  return resultado;
+}
+
+function derivarSituacionesDesdeNuevos(pc: any): string[] {
+  const resultado: string[] = [];
+  (pc?.situacionClinicaActual || []).forEach((s: any) => {
+    const legacy = MAPA_SITUACION_NUEVA_A_LEGACY[s?.tipo];
+    if (legacy && !resultado.includes(legacy)) resultado.push(legacy);
+  });
+  return resultado;
+}
+
+function derivarValoracionesDesdeNuevos(pc: any): string[] {
+  const resultado: string[] = [];
+  const factores = pc?.valoracionNutricional?.factores || {};
+  Object.entries(factores).forEach(([k, v]: [string, any]) => {
+    if (v?.activo) {
+      const legacy = MAPA_FACTOR_A_VALORACION_LEGACY[k];
+      if (legacy && !resultado.includes(legacy)) resultado.push(legacy);
+    }
+  });
+  return resultado;
+}
+
+function derivarOtrasCondiciones(pc: any): string {
+  const partes: string[] = [];
+  if (pc?.antecedentesQuirurgicos) partes.push(pc.antecedentesQuirurgicos);
+  (pc?.antecedentesMedicos || []).forEach((a: any) => {
+    if (a?.tipo !== "enfermedad_cronica" && a?.descripcion) {
+      partes.push(`${a.descripcion} (${a.tipo || "otro"})`);
+    }
+  });
+  return partes.join("; ");
+}
+
+export function normalizarClinicaDesdeHistoria(pc: any): ClinicaLegacy {
+  const condicionesLegacy: string[] = Array.isArray(pc?.antecedentesClinicos?.condiciones)
+    ? pc.antecedentesClinicos.condiciones
+    : [];
+  const situacionesLegacy: string[] = Array.isArray(pc?.situacionClinica?.situaciones)
+    ? pc.situacionClinica.situaciones
+    : [];
+  const valoracionesLegacy: string[] = Array.isArray(pc?.situacionClinica?.valoraciones)
+    ? pc.situacionClinica.valoraciones
+    : [];
+
+  const condiciones =
+    condicionesLegacy.length > 0
+      ? condicionesLegacy
+      : derivarCondicionesDesdeNuevos(pc);
+  const situaciones =
+    situacionesLegacy.length > 0
+      ? situacionesLegacy
+      : derivarSituacionesDesdeNuevos(pc);
+  const valoraciones =
+    valoracionesLegacy.length > 0
+      ? valoracionesLegacy
+      : derivarValoracionesDesdeNuevos(pc);
+
+  let parametros: ParametroBioquimico[] = Array.isArray(pc?.parametrosBioquimicos)
+    ? pc.parametrosBioquimicos
+    : [];
+  if (
+    parametros.length === 0 &&
+    pc?.examenesBioquimicos &&
+    (pc.examenesBioquimicos.disponibilidad === "si" || pc.examenesBioquimicos.disponibilidad === "pendientes")
+  ) {
+    const agregar = (e: any, fechaDefault: string) => {
+      const id = e.parametro || e.id;
+      if (!id) return;
+      parametros.push({
+        id,
+        valor: e.resultado || e.valor || "",
+        unidad: e.unidad || "",
+        fecha: e.fecha || fechaDefault || "",
+      });
+    };
+    (pc.examenesBioquimicos.examenes || []).forEach((e: any) => agregar(e, ""));
+    (pc.examenesBioquimicos.historial || []).forEach((h: any) => {
+      (h.examenes || []).forEach((e: any) => agregar(e, h.fecha || ""));
+    });
+  }
+
+  const evaluarProtVisceral =
+    typeof pc?.evaluarProtVisceral === "boolean"
+      ? pc.evaluarProtVisceral
+      : debeEvaluarEstadoProteico(condiciones, situaciones);
+
+  return {
+    antecedentesClinicos: {
+      condiciones,
+      otras: pc?.antecedentesClinicos?.otras || derivarOtrasCondiciones(pc),
+    },
+    situacionClinica: {
+      situaciones,
+      otras: pc?.situacionClinica?.otras || "",
+      valoraciones,
+    },
+    parametrosBioquimicos: parametros,
+    evaluarProtVisceral,
+    objetivoHbA1c: pc?.objetivoHbA1c || "",
+  };
 }
