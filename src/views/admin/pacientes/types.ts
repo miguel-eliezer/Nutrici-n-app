@@ -187,6 +187,8 @@ export interface MedicamentoRegistro {
   id: string;
   principioActivo: string;
   marca?: string;
+  /** Presentación / concentración referida (dato referido, no inferido). */
+  presentacion?: string;
   dosis?: string;
   unidad?: string;
   via: ViaAdministracion;
@@ -348,6 +350,8 @@ export interface PacienteHistoria {
   medicamentos: string;
   medicamentosRegistro?: MedicamentoRegistro[];
   suplementos?: SuplementoRegistro[];
+  /** Selección simple de suplementos del catálogo (campo propio). */
+  suplementosTexto?: string;
   alergias: string;
   intolerancias: string;
   preferencias: string;

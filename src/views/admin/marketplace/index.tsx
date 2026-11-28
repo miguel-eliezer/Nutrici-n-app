@@ -32,6 +32,7 @@ import RutinaDiariaPanel from "views/admin/pacientes/components/RutinaDiariaPane
 import DetallesCondicionesModal from "views/admin/pacientes/components/DetallesCondicionesModal";
 import ObjetivosPanel from "views/admin/pacientes/components/ObjetivosPanel";
 import EstiloVidaPanel from "views/admin/pacientes/components/EstiloVidaPanel";
+import { CATALOGO_MEDICAMENTOS } from "data/catalogoMedicamentos";
 
 const generarId = () => Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
@@ -59,6 +60,34 @@ const deepMerge = (base: any, incoming: any): any => {
 
 function getEditId(): string | null {
   return new URLSearchParams(window.location.search).get("editar");
+}
+
+/**
+ * Separa los suplementos que estaban guardados junto a los medicamentos en el
+ * campo único "medicamentos" (migración al crear campos independientes).
+ * Es idempotente: si no hay suplementos mezclados, no cambia nada.
+ */
+function separarSuplementos(p: any): any {
+  const texto = p?.medicamentos;
+  if (!texto || typeof texto !== "string") return p;
+  const items = texto.split(",").map((s: string) => s.trim()).filter(Boolean);
+  const nombresSuplementos = new Set(
+    CATALOGO_MEDICAMENTOS.filter((i) => i.tipo === "suplemento").map((i) =>
+      i.nombre.trim().toLowerCase(),
+    ),
+  );
+  const meds = items.filter((i) => !nombresSuplementos.has(i.toLowerCase()));
+  const sups = items.filter((i) => nombresSuplementos.has(i.toLowerCase()));
+  if (sups.length === 0) return p;
+  const supExistentes = (p.suplementosTexto || "")
+    .split(",")
+    .map((s: string) => s.trim())
+    .filter(Boolean);
+  return {
+    ...p,
+    medicamentos: meds.join(", "),
+    suplementosTexto: Array.from(new Set([...supExistentes, ...sups])).join(", "),
+  };
 }
 
 // Componente simple para email con selector de dominio
@@ -206,12 +235,14 @@ const NFTMarketplace = () => {
           if (draftRaw) {
             try {
               const draft = JSON.parse(draftRaw);
-              setPaciente(deepMerge(PACIENTE_DEFAULT, deepMerge(found, draft)));
+              setPaciente(
+                separarSuplementos(deepMerge(PACIENTE_DEFAULT, deepMerge(found, draft))),
+              );
             } catch {
-              setPaciente(deepMerge(PACIENTE_DEFAULT, found));
+              setPaciente(separarSuplementos(deepMerge(PACIENTE_DEFAULT, found)));
             }
           } else {
-            setPaciente(deepMerge(PACIENTE_DEFAULT, found));
+            setPaciente(separarSuplementos(deepMerge(PACIENTE_DEFAULT, found)));
           }
         } else {
           alert("No se encontró la historia para editar.");
@@ -223,7 +254,7 @@ const NFTMarketplace = () => {
       if (draftRaw) {
         try {
           const draft = JSON.parse(draftRaw);
-          setPaciente(deepMerge(PACIENTE_DEFAULT, draft));
+          setPaciente(separarSuplementos(deepMerge(PACIENTE_DEFAULT, draft)));
         } catch {
           // ignore
         }
@@ -476,60 +507,6 @@ const NFTMarketplace = () => {
     }
   }, [paciente.fechaNacimiento, paciente.edad]);
 
-  const secciones = [
-    {
-      id: "datos",
-      label: "Datos generales",
-      completa: () =>
-        !!paciente.nombre && !!paciente.cedula && !!paciente.fechaNacimiento && !!paciente.sexo,
-    },
-    {
-      id: "antecedentes",
-      label: "Antecedentes y clínica",
-      completa: () =>
-        Object.values(paciente.app || {}).some(Boolean) ||
-        Object.values(paciente.apf || {}).some(Boolean) ||
-        (paciente.condicionesActivas && Object.values(paciente.condicionesActivas).some(Boolean)) ||
-        !!paciente.medicamentos?.trim() ||
-        !!paciente.alergias?.trim() ||
-        !!paciente.intolerancias?.trim() ||
-        (paciente.preferenciasAlimentos || []).length > 0 ||
-        (paciente.aversionesAlimentos || []).length > 0,
-    },
-    {
-      id: "estilo",
-      label: "Síntomas y hábitos",
-      completa: () =>
-        Object.values(paciente.habitos || {}).some((h: any) => h.activo) ||
-        Object.values(paciente.sintomas || {}).some((v) => v === true || (typeof v === "string" && !!v)),
-    },
-    {
-      id: "rutina",
-      label: "Rutina y actividad",
-      completa: () =>
-        !!paciente.rutinaDiaria?.horaDespertar ||
-        (paciente.entrenamientos || []).length > 0,
-    },
-    {
-      id: "clinicos",
-      label: "Exámenes y valoración",
-      completa: () =>
-        paciente.examenesBioquimicos?.disponibilidad === "si" ||
-        (paciente.valoracionNutricional?.evaluado || "no_evaluado") !== "no_evaluado",
-    },
-    {
-      id: "objetivos",
-      label: "Objetivos",
-      completa: () =>
-        (Array.isArray(paciente.objetivos) ? paciente.objetivos.length > 0 : !!paciente.objetivos) ||
-        !!paciente.proximaConsulta,
-    },
-  ];
-
-  const scrollToSection = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
   const objetivosSugeridos = (): string[] => {
     const sugerencias: string[] = [];
     const condiciones = Object.entries(paciente.condicionesActivas || {})
@@ -578,29 +555,6 @@ const NFTMarketplace = () => {
           {editandoId ? "EDITAR HISTORIA CLÍNICA" : "HISTORIA CLÍNICA NUTRICIONAL"}
         </h2>
         <p className="text-sm text-gray-500">Camila Espinoza - Nutrición y Dietética</p>
-      </div>
-
-      {/* Navegación por secciones */}
-      <div className="sticky top-0 z-40 rounded-2xl border border-gray-200 bg-white/95 p-3 shadow-sm backdrop-blur dark:border-white/10 dark:bg-navy-800/95">
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {secciones.map((s) => {
-            const completada = s.completa();
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => scrollToSection(s.id)}
-                className={`whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  completada
-                    ? "border-green-200 bg-green-50 text-green-700 dark:border-green-500/30 dark:bg-green-900/20 dark:text-green-300"
-                    : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-gray-300"
-                }`}
-              >
-                {completada && "✓ "}{s.label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       <div id="seccion-datos" style={{ scrollMarginTop: "7rem" }} />
@@ -656,7 +610,6 @@ const NFTMarketplace = () => {
               ))}
             </div>
           </div>
-          <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
           {edadAnios(paciente) > 0 && edadAnios(paciente) < 20 && (
             <InputField id="representante" label="Nombre del representante" extra="" placeholder="Nombre del representante o tutor" variant="default" value={paciente.representante || ""} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("representante", e.target.value)} />
           )}
@@ -958,6 +911,9 @@ const NFTMarketplace = () => {
         </Card>
       </div>
 
+      {/* "Condiciones Activas" comentado: duplica el campo de patologías
+      (Antecedentes Patológicos Personales). Los datos siguen en
+      paciente.condicionesActivas y se siguen usando en el PDF y el plan.
       <Card extra="w-full p-4">
         <div className="mb-4 flex items-center gap-3">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-100 text-sm">✅</span>
@@ -994,6 +950,7 @@ const NFTMarketplace = () => {
           </div>
         )}
       </Card>
+      */}
 
       {/* Medicamentos Estructurados y Suplementos (comentado: se usa el campo "Medicamentos y suplementos" más abajo) */}
       {/*
@@ -1018,9 +975,19 @@ const NFTMarketplace = () => {
         <div className="grid grid-cols-1 gap-4">
           <ModalSelectMedicamentos
             id="medicamentos"
-            label="Medicamentos y suplementos:"
+            label="Medicamentos:"
             value={paciente.medicamentos}
             onChange={(value: string) => handleInputChange("medicamentos", value)}
+            filtroTipo="medicamento"
+            registros={paciente.medicamentosRegistro || []}
+            onRegistrosChange={handleMedicamentosChange}
+          />
+          <ModalSelectMedicamentos
+            id="suplementos"
+            label="Suplementos:"
+            value={paciente.suplementosTexto || ""}
+            onChange={(value: string) => handleInputChange("suplementosTexto", value)}
+            filtroTipo="suplemento"
           />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <ModalSelect

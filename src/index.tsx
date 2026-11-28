@@ -5,6 +5,7 @@ import "./index.css";
 import App from "./App";
 import { inicializarPersistencia } from "utils/persistencia";
 import { cargarAlimentos } from "data/alimentos";
+import { cargarCatalogoMedicamentos } from "data/catalogoMedicamentos";
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 
@@ -19,6 +20,9 @@ async function arrancar() {
 
   // Cargar la lista editable de alimentos (localStorage / alimentos.json).
   cargarAlimentos();
+
+  // Catálogo editable de medicamentos y suplementos (medicamentos.json).
+  cargarCatalogoMedicamentos();
 
   root.render(
     <BrowserRouter>

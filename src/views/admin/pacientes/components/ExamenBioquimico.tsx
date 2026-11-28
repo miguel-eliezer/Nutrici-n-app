@@ -25,6 +25,31 @@ const PARAMETROS_EJEMPLO = [
   "Folato", "Ferritina", "Hierro sérico",
 ];
 
+const UNIDADES_EJEMPLO = [
+  "mg/dL", "g/dL", "g/L", "mmol/L", "µmol/L", "nmol/L",
+  "U/L", "mUI/mL", "µUI/mL", "ng/mL", "pg/mL", "µg/mL", "µg/L",
+  "mEq/L", "%", "10³/µL", "10⁶/µL", "fL", "pg", "mmol/mol", "mg/24 h",
+];
+
+const INTERPRETACION_OPCIONES: { value: string; label: string }[] = [
+  { value: "normal", label: "Normal" },
+  { value: "alto", label: "Alto" },
+  { value: "bajo", label: "Bajo" },
+  { value: "revision", label: "Revisión profesional" },
+];
+
+const etiquetaInterpretacion = (valor?: string): string => {
+  if (!valor) return "";
+  const op = INTERPRETACION_OPCIONES.find((o) => o.value === valor.toLowerCase());
+  return op ? op.label : valor;
+};
+
+const valorInterpretacion = (texto: string): string => {
+  const t = texto.trim();
+  const op = INTERPRETACION_OPCIONES.find((o) => o.value === t.toLowerCase());
+  return op ? op.value : t;
+};
+
 const defaultExamen: ExamenBioquimico = {
   id: "",
   parametro: "",
@@ -43,6 +68,9 @@ const ExamenBioquimicoPanel: React.FC<Props> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [editando, setEditando] = useState<ExamenBioquimico | null>(null);
+  const [showParams, setShowParams] = useState(false);
+  const [showUnidad, setShowUnidad] = useState(false);
+  const [showInterp, setShowInterp] = useState(false);
 
   const actualizar = (payload: Partial<ExamenesBioquimicosState>) => {
     onChange?.(payload);
@@ -61,6 +89,9 @@ const ExamenBioquimicoPanel: React.FC<Props> = ({
   const cerrar = () => {
     setIsOpen(false);
     setEditando(null);
+    setShowParams(false);
+    setShowUnidad(false);
+    setShowInterp(false);
   };
 
   const guardar = () => {
@@ -251,16 +282,45 @@ const ExamenBioquimicoPanel: React.FC<Props> = ({
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-600">Parámetro</label>
               <input
-                list="parametros-ejemplo"
                 type="text"
                 placeholder="Parámetro"
                 value={editando.parametro}
                 onChange={(e) => actualizarCampo("parametro", e.target.value)}
+                onFocus={() => setShowParams(true)}
+                onBlur={() => setShowParams(false)}
+                autoComplete="off"
                 className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
               />
-              <datalist id="parametros-ejemplo">
-                {PARAMETROS_EJEMPLO.map((p) => <option key={p} value={p} />)}
-              </datalist>
+              {showParams &&
+                (() => {
+                  const texto = (editando.parametro || "").toLowerCase();
+                  const filtrados = PARAMETROS_EJEMPLO.filter((p) =>
+                    p.toLowerCase().includes(texto),
+                  );
+                  if (filtrados.length === 0) return null;
+                  return (
+                    <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-white/10 dark:bg-navy-900">
+                      {filtrados.map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            actualizarCampo("parametro", p);
+                            setShowParams(false);
+                          }}
+                          className={`block w-full rounded-md px-2.5 py-1.5 text-left text-sm transition ${
+                            editando.parametro === p
+                              ? "bg-brand-100 font-semibold text-brand-700"
+                              : "text-navy-700 hover:bg-brand-50 hover:text-brand-700 dark:text-gray-200 dark:hover:bg-navy-700"
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -280,24 +340,86 @@ const ExamenBioquimicoPanel: React.FC<Props> = ({
                   value={editando.unidad}
                   onChange={(e) => actualizarCampo("unidad", e.target.value)}
                   placeholder="Unidad"
+                  onFocus={() => setShowUnidad(true)}
+                  onBlur={() => setShowUnidad(false)}
+                  autoComplete="off"
                   className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
                 />
+                {showUnidad &&
+                  (() => {
+                    const texto = (editando.unidad || "").toLowerCase();
+                    const filtradas = UNIDADES_EJEMPLO.filter((u) =>
+                      u.toLowerCase().includes(texto),
+                    );
+                    if (filtradas.length === 0) return null;
+                    return (
+                      <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-white/10 dark:bg-navy-900">
+                        {filtradas.map((u) => (
+                          <button
+                            key={u}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              actualizarCampo("unidad", u);
+                              setShowUnidad(false);
+                            }}
+                            className={`block w-full rounded-md px-2.5 py-1.5 text-left text-sm transition ${
+                              (editando.unidad || "") === u
+                                ? "bg-brand-100 font-semibold text-brand-700"
+                                : "text-navy-700 hover:bg-brand-50 hover:text-brand-700 dark:text-gray-200 dark:hover:bg-navy-700"
+                            }`}
+                          >
+                            {u}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-600">Interpretación</label>
-                <select
-                  value={editando.interpretacion}
-                  onChange={(e) => actualizarCampo("interpretacion", e.target.value)}
+                <input
+                  type="text"
+                  placeholder="Interpretación"
+                  value={etiquetaInterpretacion(editando.interpretacion)}
+                  onChange={(e) => actualizarCampo("interpretacion", valorInterpretacion(e.target.value))}
+                  onFocus={() => setShowInterp(true)}
+                  onBlur={() => setShowInterp(false)}
+                  autoComplete="off"
                   className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                >
-                  <option value="">Interpretación</option>
-                  <option value="normal">Normal</option>
-                  <option value="alto">Alto</option>
-                  <option value="bajo">Bajo</option>
-                  <option value="revision">Revisión profesional</option>
-                </select>
+                />
+                {showInterp &&
+                  (() => {
+                    const texto = etiquetaInterpretacion(editando.interpretacion).toLowerCase();
+                    const filtrados = INTERPRETACION_OPCIONES.filter((o) =>
+                      o.label.toLowerCase().includes(texto),
+                    );
+                    if (filtrados.length === 0) return null;
+                    return (
+                      <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-white/10 dark:bg-navy-900">
+                        {filtrados.map((o) => (
+                          <button
+                            key={o.value}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              actualizarCampo("interpretacion", o.value);
+                              setShowInterp(false);
+                            }}
+                            className={`block w-full rounded-md px-2.5 py-1.5 text-left text-sm transition ${
+                              (editando.interpretacion || "") === o.value
+                                ? "bg-brand-100 font-semibold text-brand-700"
+                                : "text-navy-700 hover:bg-brand-50 hover:text-brand-700 dark:text-gray-200 dark:hover:bg-navy-700"
+                            }`}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-600">Fecha</label>

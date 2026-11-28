@@ -358,7 +358,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
       y = lineaConSalto(doc, margin, y, `• ${partes.join(" — ")}`, contentW, pageW);
     }
   } else {
-    y = lineaConSalto(doc, margin, y, "Suplementos: No registrados", contentW, pageW);
+    y = lineaConSalto(doc, margin, y, `Suplementos: ${textoSi(paciente.suplementosTexto)}`, contentW, pageW);
   }
   y += 4;
 

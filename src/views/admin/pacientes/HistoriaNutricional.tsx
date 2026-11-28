@@ -1022,6 +1022,7 @@ const HistoriaNutricional = () => {
                       )}
                     </p>
                     <p className="text-gray-600">
+                      {m.presentacion && <span className="mr-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs">{m.presentacion}</span>}
                       {m.dosis} {m.unidad} · {VIA_ADMINISTRACION_LABELS[m.via]} · {m.frecuencia} · {m.horario}
                     </p>
                     <p className="text-xs text-gray-500">
@@ -1039,9 +1040,14 @@ const HistoriaNutricional = () => {
           </Card>
 
           {/* Suplementos */}
-          {paciente.suplementos && paciente.suplementos.length > 0 && (
+          {((paciente.suplementos || []).length > 0 || !!paciente.suplementosTexto) && (
             <Card extra="p-6">
               <h4 className="mb-4 text-lg font-bold text-navy-700">Suplementos</h4>
+              {(paciente.suplementos || []).length === 0 ? (
+                <div className="rounded-xl border border-gray-200 p-4">
+                  <p className="text-sm text-navy-700">{paciente.suplementosTexto}</p>
+                </div>
+              ) : (
               <div className="space-y-2">
                 {paciente.suplementos.map((s) => {
                   const catalogo = s.catalogoId ? obtenerSuplementoCatalogoPorId(s.catalogoId) : undefined;
@@ -1070,6 +1076,7 @@ const HistoriaNutricional = () => {
                   );
                 })}
               </div>
+              )}
             </Card>
           )}
 

@@ -231,6 +231,10 @@ export async function escribirClave(key: string, value: string): Promise<void> {
     await escribirArchivo("alimentos.json", value);
     return;
   }
+  if (key === "medicamentos") {
+    await escribirArchivo("medicamentos.json", value);
+    return;
+  }
 
   let m = key.match(new RegExp(`^${PREFIJO_ANAMNESIS}(.+)$`));
   if (m) {
@@ -288,6 +292,14 @@ async function eliminarClave(key: string): Promise<void> {
   if (key === "alimentos") {
     try {
       await eliminarArchivo("alimentos.json");
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+  if (key === "medicamentos") {
+    try {
+      await eliminarArchivo("medicamentos.json");
     } catch {
       /* ignore */
     }
@@ -575,6 +587,11 @@ function hidratarDesdeArchivos(archivos: Record<string, string>) {
       localStorage.setItem("alimentos", archivos["alimentos.json"]);
     }
 
+    // Catálogo de medicamentos y suplementos
+    if (archivos["medicamentos.json"]) {
+      localStorage.setItem("medicamentos", archivos["medicamentos.json"]);
+    }
+
     // 3) Anamnesis / planes / notas / consultas
     asignarPorCarpeta(archivos, CARPETA_ANAMNESIS, PREFIJO_ANAMNESIS);
     asignarPorCarpeta(archivos, CARPETA_PLANES, PREFIJO_PLANES);
@@ -758,6 +775,12 @@ export async function recargarDesdeArchivo(): Promise<void> {
   try {
     const { cargarAlimentos } = await import("data/alimentos");
     cargarAlimentos();
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { cargarCatalogoMedicamentos } = await import("data/catalogoMedicamentos");
+    cargarCatalogoMedicamentos();
   } catch {
     /* ignore */
   }

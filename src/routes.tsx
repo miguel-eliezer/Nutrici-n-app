@@ -19,6 +19,7 @@ import Calendario from "views/admin/calendario";
 import Consultas from "views/admin/consultas";
 import FichasPatologias from "views/admin/fichas";
 import AlimentosPage from "views/admin/alimentos";
+import MedicamentosPage from "views/admin/medicamentos";
 // Auth Imports
 import SignIn from "views/auth/SignIn";
 
@@ -37,6 +38,7 @@ import {
   MdEvent,
   MdMenuBook,
   MdLocalDining,
+  MdLocalPharmacy,
 } from "react-icons/md";
 
 const routes = [
@@ -86,6 +88,14 @@ const routes = [
     path: "alimentos",
     icon: <MdLocalDining className="h-6 w-6" />,
     component: <AlimentosPage />,
+    secondary: true,
+  },
+  {
+    name: "Medicamentos",
+    layout: "/admin",
+    path: "medicamentos",
+    icon: <MdLocalPharmacy className="h-6 w-6" />,
+    component: <MedicamentosPage />,
     secondary: true,
   },
 
