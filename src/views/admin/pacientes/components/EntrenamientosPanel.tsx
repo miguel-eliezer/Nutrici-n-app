@@ -12,11 +12,28 @@ const generarId = () =>
   Date.now().toString() + Math.random().toString(36).slice(2, 8);
 
 const TIPOS_ENTRENAMIENTO = [
-  "Caminata", "Trote", "Correr", "Ciclismo", "Natación", "Pesas/Musculación",
+  // Categorías generales (según el documento de referencia)
+  "Fuerza", "Cardiovascular", "Deporte", "Caminata", "Actividad laboral",
+  // Modalidades específicas
+  "Trote", "Correr", "Ciclismo", "Natación", "Pesas/Musculación",
   "Crossfit", "Funcional", "Yoga", "Pilates", "Baile/Zumba",
   "Fútbol", "Básquetbol", "Voleibol", "Tenis", "Boxeo",
   "Spinning", "Aeróbicos", "Elíptica", "Remo", "Senderismo",
   "Artes marciales", "Gimnasia", "Powerlifting", "Otra",
+];
+
+/** Escala de esfuerzo percibido (RPE) del1 al10. */
+const RPE_OPCIONES: { value: string; label: string }[] = [
+  { value: "1", label: "1 - Muy ligero" },
+  { value: "2", label: "2 - Muy ligero" },
+  { value: "3", label: "3 - Ligero" },
+  { value: "4", label: "4 - Ligero" },
+  { value: "5", label: "5 - Moderado" },
+  { value: "6", label: "6 - Moderado" },
+  { value: "7", label: "7 - Duro" },
+  { value: "8", label: "8 - Muy duro" },
+  { value: "9", label: "9 - Muy duro" },
+  { value: "10", label: "10 - Máximo" },
 ];
 
 const defaultEntrenamiento: Entrenamiento = {
@@ -98,7 +115,7 @@ const EntrenamientosPanel: React.FC<Props> = ({ value = [], onChange }) => {
                   )}
                 </p>
                 <p className="text-xs text-gray-500 truncate">
-                  {[e.duracionMin && `${e.duracionMin} min`, e.diasSemana && `${e.diasSemana} días/semana`, e.intensidad, e.horario].filter(Boolean).join(" · ")}
+                  {[e.duracionMin && `${e.duracionMin} min`, e.diasSemana && `${e.diasSemana} días/semana`, e.intensidad, e.rpe && `RPE ${e.rpe}/10`, e.horario].filter(Boolean).join(" · ")}
                 </p>
               </div>
               <div className="flex items-center gap-1">
@@ -184,7 +201,7 @@ const EntrenamientosPanel: React.FC<Props> = ({ value = [], onChange }) => {
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-600">Intensidad</label>
                 <select
@@ -196,6 +213,21 @@ const EntrenamientosPanel: React.FC<Props> = ({ value = [], onChange }) => {
                   <option value="baja">Baja</option>
                   <option value="moderada">Moderada</option>
                   <option value="alta">Alta</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600">
+                  Esfuerzo percibido (RPE)
+                </label>
+                <select
+                  value={editando.rpe || ""}
+                  onChange={(e) => actualizar("rpe", e.target.value)}
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                >
+                  <option value="">Seleccionar (1-10)</option>
+                  {RPE_OPCIONES.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
+                  ))}
                 </select>
               </div>
               <div>

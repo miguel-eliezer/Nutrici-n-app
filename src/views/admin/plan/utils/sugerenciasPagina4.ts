@@ -54,18 +54,36 @@ function buscarTiempo(tiempos: TiempoComida[], nombre: string): TiempoComida | u
 }
 
 function parsearConsumoAgua(agua: any): { texto: string; mlDia: number | null } {
-  const frecuencia = String(agua?.frecuencia || "").trim();
-  if (!frecuencia) return { texto: "", mlDia: null };
-  const match = frecuencia.match(/([\d.,]+)\s*(vasos?|ml|litros?|l)\b/i);
-  if (!match) return { texto: frecuencia, mlDia: null };
-  const cantidad = parseFloat(match[1].replace(",", "."));
-  if (isNaN(cantidad)) return { texto: frecuencia, mlDia: null };
-  const u = match[2].toLowerCase();
-  let mlDia: number;
-  if (u.startsWith("ml")) mlDia = cantidad;
-  else if (u.startsWith("litro") || u === "l") mlDia = cantidad * 1000;
-  else mlDia = cantidad * 250; // 1 vaso ≈ 250 ml
-  return { texto: frecuencia, mlDia: Math.round(mlDia) };
+  const cantidad = String(agua?.cantidad ?? "").trim();
+  const unidad = String(agua?.unidad ?? "").trim();
+  const aLitros = (n: number, u: string): number => {
+    const norm = u.toLowerCase();
+    if (norm.startsWith("ml")) return n;
+    if (norm.startsWith("litro") || norm === "l") return n * 1000;
+    return n * 250; // 1 vaso ≈ 250 ml
+  };
+
+  // Formato actual: cantidad numérica + unidad (p. ej. "8" "vasos/día").
+  if (cantidad && unidad) {
+    const n = parseFloat(cantidad.replace(",", "."));
+    if (!isNaN(n)) {
+      return {
+        texto: `${cantidad} ${unidad}`,
+        mlDia: Math.round(aLitros(n, unidad)),
+      };
+    }
+  }
+
+  // Formato antiguo: texto libre en cantidad o frecuencia ("4-6 vasos", "7 vasos/día").
+  const texto = [cantidad, unidad, String(agua?.frecuencia || "").trim()]
+    .filter(Boolean)
+    .join(" ");
+  if (!texto) return { texto: "", mlDia: null };
+  const match = texto.match(/([\d.,]+)\s*(vasos?|ml|litros?|l)\b/i);
+  if (!match) return { texto, mlDia: null };
+  const n = parseFloat(match[1].replace(",", "."));
+  if (isNaN(n)) return { texto, mlDia: null };
+  return { texto, mlDia: Math.round(aLitros(n, match[2])) };
 }
 
 function contextoConsumoAgua(agua: any): string {

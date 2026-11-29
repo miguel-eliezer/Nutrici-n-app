@@ -9,11 +9,13 @@ interface ModalSelectProps {
   onChange?: (value: string) => void;
   options: { value: string; label: string }[];
   placeholder?: string;
+  /** Texto del campo "especificar una opción que no está en la lista". */
+  otherPlaceholder?: string;
   allowOther?: boolean;
   multiple?: boolean;
 }
 
-function ModalSelect({ id, label, extra, value = "", onChange, options, placeholder, allowOther = false, multiple = false }: ModalSelectProps) {
+function ModalSelect({ id, label, extra, value = "", onChange, options, placeholder, otherPlaceholder, allowOther = false, multiple = false }: ModalSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -155,7 +157,7 @@ function ModalSelect({ id, label, extra, value = "", onChange, options, placehol
                   <div className="flex-1 relative">
                     <input
                       type="text"
-                      placeholder="Especificar opción no listada..."
+                      placeholder={otherPlaceholder || "Especificar opción no listada..."}
                       value={otherValue}
                       onChange={(e) => setOtherValue(e.target.value)}
                       onKeyPress={(e) => e.key === 'Enter' && handleAddOther()}

@@ -8,6 +8,14 @@ import {
 import ModalSelect from "components/fields/ModalSelect";
 import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import {
+  AMBITO_ATENCION_LABELS,
+  AMBITOS_CON_FICHA,
+  POBLACION_OBJETIVO_LABELS,
+  POBLACIONES_CON_FICHA,
+  type AmbitoAtencion,
+  type PoblacionObjetivo,
+} from "views/admin/pacientes/types";
+import {
   actualizarFichaGuardada,
   eliminarFichaGuardada,
   guardarFichaGuardada,
@@ -51,6 +59,8 @@ const Fichas = () => {
     ANTECEDENTES_PERSONALES[0]?.clave || "",
   );
   const [medicamento, setMedicamento] = useState<string>("");
+  const [ambito, setAmbito] = useState<string>(AMBITOS_CON_FICHA[0] || "");
+  const [poblacion, setPoblacion] = useState<string>(POBLACIONES_CON_FICHA[0] || "");
   const [archivo, setArchivo] = useState<File | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -60,6 +70,8 @@ const Fichas = () => {
   const [edicionTipo, setEdicionTipo] = useState<TipoFicha>("patologia");
   const [edicionAppKey, setEdicionAppKey] = useState<string>("");
   const [edicionMedicamento, setEdicionMedicamento] = useState<string>("");
+  const [edicionAmbito, setEdicionAmbito] = useState<string>("");
+  const [edicionPoblacion, setEdicionPoblacion] = useState<string>("");
   const [edicionArchivo, setEdicionArchivo] = useState<File | null>(null);
 
   const cargar = async () => {
@@ -76,8 +88,20 @@ const Fichas = () => {
     void cargar();
   }, []);
 
-  const etiquetaPara = (t: TipoFicha, app: string, med: string) =>
-    t === "patologia" ? etiquetaAntecedente(app) : med;
+  const etiquetaPara = (
+    t: TipoFicha,
+    app: string,
+    med: string,
+    amb: string,
+    pob: string,
+  ) =>
+    t === "patologia"
+      ? etiquetaAntecedente(app)
+      : t === "ambito"
+        ? AMBITO_ATENCION_LABELS[amb as AmbitoAtencion] || amb
+        : t === "poblacion"
+          ? POBLACION_OBJETIVO_LABELS[pob as PoblacionObjetivo] || pob
+          : med;
 
   const agregar = async () => {
     if (!archivo) {
@@ -92,6 +116,14 @@ const Fichas = () => {
       setMensaje("Selecciona o escribe un medicamento.");
       return;
     }
+    if (tipo === "ambito" && !ambito) {
+      setMensaje("Selecciona un ámbito de atención.");
+      return;
+    }
+    if (tipo === "poblacion" && !poblacion) {
+      setMensaje("Selecciona un tipo de paciente.");
+      return;
+    }
     if (archivo.type && archivo.type !== "application/pdf") {
       setMensaje("El archivo debe ser un PDF.");
       return;
@@ -104,7 +136,9 @@ const Fichas = () => {
         tipo,
         appKey: tipo === "patologia" ? appKey : undefined,
         medicamento: tipo === "medicamento" ? medicamento.trim() : undefined,
-        etiqueta: etiquetaPara(tipo, appKey, medicamento.trim()),
+        ambito: tipo === "ambito" ? ambito : undefined,
+        poblacion: tipo === "poblacion" ? poblacion : undefined,
+        etiqueta: etiquetaPara(tipo, appKey, medicamento.trim(), ambito, poblacion),
         nombreArchivo: archivo.name,
         bytes,
       });
@@ -128,6 +162,12 @@ const Fichas = () => {
     setEdicionTipo(ficha.tipo || "patologia");
     setEdicionAppKey(ficha.appKey || ANTECEDENTES_PERSONALES[0]?.clave || "");
     setEdicionMedicamento(ficha.medicamento || "");
+    setEdicionAmbito(
+      ficha.ambito || AMBITOS_CON_FICHA[0] || "",
+    );
+    setEdicionPoblacion(
+      ficha.poblacion || POBLACIONES_CON_FICHA[0] || "",
+    );
     setEdicionArchivo(null);
     setMensaje("");
   };
@@ -146,10 +186,14 @@ const Fichas = () => {
           edicionTipo === "medicamento"
             ? edicionMedicamento.trim()
             : undefined,
+        ambito: edicionTipo === "ambito" ? edicionAmbito : undefined,
+        poblacion: edicionTipo === "poblacion" ? edicionPoblacion : undefined,
         etiqueta: etiquetaPara(
           edicionTipo,
           edicionAppKey,
           edicionMedicamento,
+          edicionAmbito,
+          edicionPoblacion,
         ),
         ...(edicionArchivo
           ? { nombreArchivo: edicionArchivo.name, bytes }
@@ -188,13 +232,29 @@ const Fichas = () => {
     >
       <option value="patologia">Por patología</option>
       <option value="medicamento">Por medicamento</option>
+      <option value="ambito">Por ámbito de atención</option>
+      <option value="poblacion">Por tipo de paciente</option>
     </select>
   );
 
   const asociacionTexto = (ficha: FichaGuardada) =>
     ficha.tipo === "medicamento"
       ? `Medicamento: ${ficha.medicamento || "—"}`
-      : `Patología: ${ficha.appKey ? etiquetaAntecedente(ficha.appKey) : "—"}`;
+      : ficha.tipo === "ambito"
+        ? `Ámbito: ${
+            ficha.ambito
+              ? AMBITO_ATENCION_LABELS[ficha.ambito as AmbitoAtencion] ||
+                ficha.ambito
+              : "—"
+          }`
+        : ficha.tipo === "poblacion"
+          ? `Tipo de paciente: ${
+              ficha.poblacion
+                ? POBLACION_OBJETIVO_LABELS[ficha.poblacion as PoblacionObjetivo] ||
+                  ficha.poblacion
+                : "—"
+            }`
+          : `Patología: ${ficha.appKey ? etiquetaAntecedente(ficha.appKey) : "—"}`;
 
   return (
     <div className="flex w-full flex-col gap-5 px-2 md:px-4 lg:px-6">
@@ -203,7 +263,8 @@ const Fichas = () => {
           FICHAS
         </h2>
         <p className="text-sm text-gray-500">
-          Agrega, edita o elimina fichas educativas y asócialas a una patología o a un medicamento
+          Agrega, edita o elimina fichas educativas y asócialas a una patología, a un
+          medicamento, a un ámbito de atención o a un tipo de paciente
         </p>
       </div>
 
@@ -228,6 +289,32 @@ const Fichas = () => {
                 options={ANTECEDENTES_PERSONALES.map((a) => ({
                   value: a.clave,
                   label: a.etiqueta,
+                }))}
+              />
+            </div>
+          ) : tipo === "ambito" ? (
+            <div>
+              <ModalSelect
+                id="ficha-ambito"
+                label="Ámbito de atención"
+                value={ambito}
+                onChange={(v) => setAmbito(v)}
+                options={AMBITOS_CON_FICHA.map((a) => ({
+                  value: a,
+                  label: AMBITO_ATENCION_LABELS[a],
+                }))}
+              />
+            </div>
+          ) : tipo === "poblacion" ? (
+            <div>
+              <ModalSelect
+                id="ficha-poblacion"
+                label="Tipo de paciente"
+                value={poblacion}
+                onChange={(v) => setPoblacion(v)}
+                options={POBLACIONES_CON_FICHA.map((p) => ({
+                  value: p,
+                  label: POBLACION_OBJETIVO_LABELS[p],
                 }))}
               />
             </div>
@@ -299,6 +386,28 @@ const Fichas = () => {
                         options={ANTECEDENTES_PERSONALES.map((a) => ({
                           value: a.clave,
                           label: a.etiqueta,
+                        }))}
+                      />
+                    ) : edicionTipo === "ambito" ? (
+                      <ModalSelect
+                        id="edicion-ficha-ambito"
+                        label="Ámbito de atención"
+                        value={edicionAmbito}
+                        onChange={(v) => setEdicionAmbito(v)}
+                        options={AMBITOS_CON_FICHA.map((a) => ({
+                          value: a,
+                          label: AMBITO_ATENCION_LABELS[a],
+                        }))}
+                      />
+                    ) : edicionTipo === "poblacion" ? (
+                      <ModalSelect
+                        id="edicion-ficha-poblacion"
+                        label="Tipo de paciente"
+                        value={edicionPoblacion}
+                        onChange={(v) => setEdicionPoblacion(v)}
+                        options={POBLACIONES_CON_FICHA.map((p) => ({
+                          value: p,
+                          label: POBLACION_OBJETIVO_LABELS[p],
                         }))}
                       />
                     ) : (

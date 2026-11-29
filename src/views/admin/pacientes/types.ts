@@ -36,7 +36,10 @@ export interface Objetivo {
 export interface Habito {
   activo: boolean;
   frecuencia: string;
+  /** Cantidad numérica (objetiva): cigarrillos/día, unidades/semana, min/sesión… */
   cantidad?: string;
+  /** Unidad concreta de la cantidad. */
+  unidad?: string;
 }
 
 export interface Habitos {
@@ -73,6 +76,8 @@ export interface Entrenamiento {
   duracionMin: string;
   diasSemana: string;
   intensidad?: "baja" | "moderada" | "alta" | "";
+  /** Esfuerzo percibido del1 al10 (escala de intensidad subjetiva). */
+  rpe?: string;
   horario?: string;
   observaciones?: string;
   esEstructurado?: boolean;
@@ -316,15 +321,32 @@ export type AmbitoAtencion =
   | "aps"
   | "consulta_privada"
   | "nutricion_deportiva"
-  | "otro";
+  | "otro"
+  | "teleconsulta"
+  | "visita_domiciliaria"
+  | "casa_reposo"
+  | "institucion_educativa"
+  | "programa_comunitario"
+  | "hospital_dia";
 
 export type PoblacionObjetivo =
+  | "bebe"
   | "adulto"
   | "pediatrico"
   | "adolescente"
   | "adulto_mayor"
   | "embarazo"
-  | "lactancia";
+  | "lactancia"
+  | "oncologico"
+  | "bariatrico"
+  | "ecnt"
+  | "digestivo"
+  | "tca"
+  | "hormonal_femenina"
+  | "deportista"
+  | "vegetariano_vegano"
+  | "alergias"
+  | "critico_hospitalizado";
 
 export interface DetalleCondicion {
   estadio?: string;
@@ -464,15 +486,72 @@ export const AMBITO_ATENCION_LABELS: Record<AmbitoAtencion, string> = {
   consulta_privada: "Consulta privada",
   nutricion_deportiva: "Nutrición deportiva",
   otro: "Otro",
+  teleconsulta: "Teleconsulta / Virtual",
+  visita_domiciliaria: "Visita domiciliaria",
+  casa_reposo: "Casa de reposo / Geriátrico",
+  institucion_educativa: "Institución educativa",
+  programa_comunitario: "Programa comunitario / CPS",
+  hospital_dia: "Hospital día / Urgencias",
 };
 
+/**
+ * Ámbitos de atención que pueden llevar ficha educativa asociada
+ * (son los que efectivamente puede tener un paciente en su historia).
+ */
+export const AMBITOS_CON_FICHA: AmbitoAtencion[] = [
+  "clinica_hospitalaria",
+  "aps",
+  "nutricion_deportiva",
+  "teleconsulta",
+  "visita_domiciliaria",
+  "casa_reposo",
+  "institucion_educativa",
+  "programa_comunitario",
+  "hospital_dia",
+];
+
+/**
+ * Poblaciones objetivo (tipo de paciente) que pueden llevar ficha educativa
+ * asociada (las5 por edad se calculan solas; el resto se elige a mano).
+ */
+export const POBLACIONES_CON_FICHA: PoblacionObjetivo[] = [
+  "bebe",
+  "adulto",
+  "pediatrico",
+  "adolescente",
+  "adulto_mayor",
+  "embarazo",
+  "lactancia",
+  "oncologico",
+  "bariatrico",
+  "ecnt",
+  "digestivo",
+  "tca",
+  "hormonal_femenina",
+  "deportista",
+  "vegetariano_vegano",
+  "alergias",
+  "critico_hospitalizado",
+];
+
 export const POBLACION_OBJETIVO_LABELS: Record<PoblacionObjetivo, string> = {
-  adulto: "Adulto",
-  pediatrico: "Pediátrico",
-  adolescente: "Adolescente",
-  adulto_mayor: "Adulto mayor",
+  bebe: "Bebé (menor de 1 año)",
+  adulto: "Adulto (20 a 59 años)",
+  pediatrico: "Pediátrico (1 a 11 años)",
+  adolescente: "Adolescente (12 a 19 años)",
+  adulto_mayor: "Adulto mayor (60 años o más)",
   embarazo: "Embarazo",
   lactancia: "Lactancia",
+  oncologico: "Paciente Oncológico",
+  bariatrico: "Paciente Bariátrico / Post-cirugía",
+  ecnt: "Enfermedades Crónicas No Transmisibles",
+  digestivo: "Salud Digestiva / Gastrointestinal",
+  tca: "Trastornos de la Conducta Alimentaria",
+  hormonal_femenina: "Salud Hormonal y Femenina",
+  deportista: "Deportista/Fitness",
+  vegetariano_vegano: "Alimentación Vegetariana / Vegana",
+  alergias: "Alergias e Intolerancias Alimentarias",
+  critico_hospitalizado: "Paciente Crítico / Hospitalizado",
 };
 
 export const VIA_ADMINISTRACION_LABELS: Record<ViaAdministracion, string> = {

@@ -7,7 +7,7 @@ import ModalSelectMedicamentos from "components/fields/ModalSelectMedicamentos";
 import Checkbox from "components/checkbox";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
-import { edadParaPaciente, edadAnios } from "utils/edad";
+import { edadParaPaciente, edadAnios, calcularEdad } from "utils/edad";
 import { vaciarPendientesAsync } from "utils/persistencia";
 import {
   PacienteHistoria,
@@ -18,6 +18,8 @@ import {
   Hidratacion,
   AmbitoAtencion,
   PoblacionObjetivo,
+  AMBITO_ATENCION_LABELS,
+  POBLACION_OBJETIVO_LABELS,
 } from "views/admin/pacientes/types";
 import SelectorAlimentosMaestra from "views/admin/pacientes/components/SelectorAlimentosMaestra";
 import SituacionClinicaPanel from "views/admin/pacientes/components/SituacionClinica";
@@ -88,6 +90,139 @@ function separarSuplementos(p: any): any {
     medicamentos: meds.join(", "),
     suplementosTexto: Array.from(new Set([...supExistentes, ...sups])).join(", "),
   };
+}
+
+/** Tipos de paciente que se calculan con la fecha de nacimiento. */
+const POBLACION_AUTO: PoblacionObjetivo[] = [
+  "bebe",
+  "pediatrico",
+  "adolescente",
+  "adulto",
+  "adulto_mayor",
+];
+
+/** Tipos de paciente que se eligen a mano. */
+const POBLACION_MANUAL: PoblacionObjetivo[] = [
+  "embarazo",
+  "lactancia",
+  "oncologico",
+  "bariatrico",
+  "ecnt",
+  "digestivo",
+  "tca",
+  "hormonal_femenina",
+  "deportista",
+  "vegetariano_vegano",
+  "alergias",
+  "critico_hospitalizado",
+];
+
+/**
+ * Asegura la estructura de los hábitos y que "Consumo de agua" venga marcado
+ * por defecto: se marca cuando no se ha definido nada para ese hábito
+ * (registro antiguo o sin tocar). Si el usuario lo desmarcó o ya hay datos
+ * de consumo, se respeta lo guardado.
+ */
+function normalizarHabitos(p: any): any {
+  if (!p) return p;
+  const originales = p.habitos && typeof p.habitos === "object" ? p.habitos : {};
+  const habitos: any = { ...originales };
+
+  for (const clave of ["tabaco", "alcohol", "ejercicio", "agua"]) {
+    const actual = habitos[clave] && typeof habitos[clave] === "object" ? habitos[clave] : {};
+    const sinDatos = !actual.frecuencia && !actual.cantidad;
+    const activo =
+      typeof actual.activo === "boolean"
+        ? clave === "agua" && actual.activo === false && sinDatos
+          ? true
+          : actual.activo
+        : clave === "agua";
+    habitos[clave] = { ...actual, activo, frecuencia: actual.frecuencia || "" };
+  }
+
+  return { ...p, habitos };
+}
+
+/** Valores de ámbito que se eligen a mano (los demás se deducen). */
+const AMBITO_MANUAL: AmbitoAtencion[] = [
+  "clinica_hospitalaria",
+  "aps",
+  "teleconsulta",
+  "visita_domiciliaria",
+  "casa_reposo",
+  "institucion_educativa",
+  "programa_comunitario",
+  "hospital_dia",
+];
+
+/** Opciones del modal de Ámbito de atención. */
+const AMBITO_OPCIONES: { value: string; label: string }[] = AMBITO_MANUAL.map(
+  (a) => ({ value: a, label: AMBITO_ATENCION_LABELS[a] }),
+);
+
+/** Todos los ámbitos que conoce el sistema (los de fuera se consideran propios). */
+const AMBITOS_CONOCIDOS: string[] = Object.keys(AMBITO_ATENCION_LABELS);
+
+/**
+ * Opciones del modal de Tipo de paciente (solo las manuales: las5 por edad
+ * no se listan porque se calculan con la fecha de nacimiento).
+ */
+const POBLACION_OPCIONES: { value: string; label: string }[] =
+  POBLACION_MANUAL.map((p) => ({
+    value: p,
+    label: POBLACION_OBJETIVO_LABELS[p],
+  }));
+
+/**
+ * Completa los datos que ya se pueden deducir de otros campos del formulario:
+ * - Tipo de paciente por la edad (fecha de nacimiento): <1 bebé, 1-11
+ *   pediátrico, 12-19 adolescente, 20-59 adulto, 60 o más adulto mayor.
+ *   El resto de tipos (embarazo, oncológico, TCA, deportista…) son manuales.
+ * - Ámbito de atención: "clínica/hospitalaria" cuando hay situación clínica
+ *   registrada (el resto se elige a mano).
+ * - Migra "Nutrición deportiva" (ámbito) a "Deportista" (tipo de paciente).
+ * Es idempotente: no cambia nada si no hay datos de los que deducir.
+ */
+function aplicarDerivados(p: any): any {
+  if (!p) return p;
+  const out = { ...p };
+
+  const manualPob: string[] = (
+    Array.isArray(out.poblacionObjetivo) ? out.poblacionObjetivo : []
+  ).filter((x: string) => !POBLACION_AUTO.includes(x as PoblacionObjetivo));
+
+  const ambitoPrevio: string[] = Array.isArray(out.ambitoAtencion)
+    ? out.ambitoAtencion
+    : [];
+  // Migración: "Nutrición deportiva" (ámbito) pasa a "Deportista" (tipo de paciente).
+  const deporteMovido = ambitoPrevio.includes("nutricion_deportiva");
+
+  const edad = calcularEdad(out.fechaNacimiento);
+  let autoPob: string[] = [];
+  if (edad) {
+    if (edad.anios < 1) autoPob = ["bebe"];
+    else if (edad.anios < 12) autoPob = ["pediatrico"];
+    else if (edad.anios < 20) autoPob = ["adolescente"];
+    else if (edad.anios < 60) autoPob = ["adulto"];
+    else autoPob = ["adulto_mayor"];
+  }
+  out.poblacionObjetivo = Array.from(
+    new Set([...autoPob, ...manualPob, ...(deporteMovido ? ["deportista"] : [])]),
+  );
+
+  // Se conservan los ámbitos seleccionados y también los escritos a mano
+  // (no listados); se descartan los que el sistema ya no ofrece.
+  const manualAmbito: string[] = ambitoPrevio.filter(
+    (a: string) =>
+      AMBITO_MANUAL.includes(a as AmbitoAtencion) ||
+      !AMBITOS_CONOCIDOS.includes(a),
+  );
+  const derivados: string[] = [];
+  if (Array.isArray(out.situacionClinicaActual) && out.situacionClinicaActual.length > 0) {
+    derivados.push("clinica_hospitalaria");
+  }
+  out.ambitoAtencion = Array.from(new Set([...manualAmbito, ...derivados]));
+  return out;
 }
 
 // Componente simple para email con selector de dominio
@@ -236,13 +371,25 @@ const NFTMarketplace = () => {
             try {
               const draft = JSON.parse(draftRaw);
               setPaciente(
-                separarSuplementos(deepMerge(PACIENTE_DEFAULT, deepMerge(found, draft))),
+                aplicarDerivados(
+                  normalizarHabitos(
+                    separarSuplementos(deepMerge(PACIENTE_DEFAULT, deepMerge(found, draft))),
+                  ),
+                ),
               );
             } catch {
-              setPaciente(separarSuplementos(deepMerge(PACIENTE_DEFAULT, found)));
+              setPaciente(
+                aplicarDerivados(
+                  normalizarHabitos(separarSuplementos(deepMerge(PACIENTE_DEFAULT, found))),
+                ),
+              );
             }
           } else {
-            setPaciente(separarSuplementos(deepMerge(PACIENTE_DEFAULT, found)));
+            setPaciente(
+              aplicarDerivados(
+                normalizarHabitos(separarSuplementos(deepMerge(PACIENTE_DEFAULT, found))),
+              ),
+            );
           }
         } else {
           alert("No se encontró la historia para editar.");
@@ -254,7 +401,11 @@ const NFTMarketplace = () => {
       if (draftRaw) {
         try {
           const draft = JSON.parse(draftRaw);
-          setPaciente(separarSuplementos(deepMerge(PACIENTE_DEFAULT, draft)));
+          setPaciente(
+            aplicarDerivados(
+              normalizarHabitos(separarSuplementos(deepMerge(PACIENTE_DEFAULT, draft))),
+            ),
+          );
         } catch {
           // ignore
         }
@@ -300,7 +451,7 @@ const NFTMarketplace = () => {
 
   const handleHabitoChange = (
     habito: keyof Habitos,
-    field: "activo" | "frecuencia" | "cantidad",
+    field: "activo" | "frecuencia" | "cantidad" | "unidad",
     value: string | boolean,
   ) => {
     setPaciente((prev) => ({
@@ -321,7 +472,7 @@ const NFTMarketplace = () => {
   };
 
   const handleSituacionClinicaChange = (situacionClinicaActual: any[]) => {
-    setPaciente((prev) => ({ ...prev, situacionClinicaActual }));
+    setPaciente((prev) => aplicarDerivados({ ...prev, situacionClinicaActual }));
   };
 
   const handleAntecedentesMedicosChange = (antecedentesMedicos: any[]) => {
@@ -501,10 +652,16 @@ const NFTMarketplace = () => {
   };
 
   useEffect(() => {
-    const calculada = edadAnios({ fechaNacimiento: paciente.fechaNacimiento });
-    if (calculada > 0 && String(calculada) !== paciente.edad) {
-      setPaciente((prev) => ({ ...prev, edad: String(calculada) }));
-    }
+    setPaciente((prev) => {
+      let base = prev;
+      const calculada = edadAnios({ fechaNacimiento: prev.fechaNacimiento });
+      if (calculada > 0 && String(calculada) !== prev.edad) {
+        base = { ...prev, edad: String(calculada) };
+      }
+      const siguiente = aplicarDerivados(base);
+      // Evita re-renders en cadena cuando nada cambió de verdad.
+      return JSON.stringify(siguiente) === JSON.stringify(base) ? base : siguiente;
+    });
   }, [paciente.fechaNacimiento, paciente.edad]);
 
   const objetivosSugeridos = (): string[] => {
@@ -571,13 +728,13 @@ const NFTMarketplace = () => {
           <InputField id="cedula" label="Cédula*" extra="" placeholder="Número de cédula" variant="default" value={paciente.cedula} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("cedula", e.target.value)} />
           <InputField id="fechaNacimiento" label="Fecha de nacimiento" extra="" placeholder="YYYY-MM-DD" variant="default" type="date" value={paciente.fechaNacimiento} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleInputChange("fechaNacimiento", e.target.value)} />
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-white">
+            <label className="text-sm text-navy-700 dark:text-white ml-3 font-bold">
               Edad calculada
             </label>
-            <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-navy-700 dark:border-white/10 dark:bg-navy-800 dark:text-white">
+            <div className="mt-2 flex h-12 w-full items-center rounded-xl border border-gray-200 bg-white/0 p-3 text-sm text-navy-700 outline-none dark:!border-white/10 dark:text-white">
               {edadParaPaciente(paciente)}
               {!paciente.fechaNacimiento && (
-                <span className="ml-2 text-xs text-amber-600">
+                <span className="ml-2 text-xs text-gray-400">
                   (Ingrese fecha de nacimiento)
                 </span>
               )}
@@ -781,53 +938,62 @@ const NFTMarketplace = () => {
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-100 text-xl">🏥</span>
           <div>
             <h3 className="text-xl font-bold text-brand-700">Ambito de Atencion</h3>
-            <p className="text-xs text-gray-500">Contexto de atencion y poblacion objetivo</p>
+            <p className="text-xs text-gray-500">Contexto de atencion y tipo de paciente</p>
           </div>
         </div>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <div>
-            <p className="mb-2 text-sm font-semibold text-navy-700 dark:text-white">Ambito de atencion (puede seleccionar varios)</p>
-            <div className="flex flex-wrap gap-2">
-              {(["clinica_hospitalaria", "aps", "consulta_privada", "nutricion_deportiva", "otro"] as AmbitoAtencion[]).map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  onClick={() => setPaciente((prev) => {
-                    const actuales = prev.ambitoAtencion || [];
-                    return { ...prev, ambitoAtencion: actuales.includes(a) ? actuales.filter((x) => x !== a) : [...actuales, a] };
-                  })}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                    (paciente.ambitoAtencion || []).includes(a)
-                      ? "border-brand-500 bg-brand-500 text-white"
-                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                  }`}
-                >
-                  {a === "clinica_hospitalaria" ? "Clinica/Hospitalaria" : a === "aps" ? "APS" : a === "consulta_privada" ? "Consulta privada" : a === "nutricion_deportiva" ? "Nutricion deportiva" : "Otro"}
-                </button>
-              ))}
-            </div>
+            <ModalSelect
+              id="ambito-atencion"
+              label="Ámbito de atención:"
+              value={(paciente.ambitoAtencion || []).join(", ")}
+              onChange={(v) =>
+                setPaciente((prev) =>
+                  aplicarDerivados({
+                    ...prev,
+                    ambitoAtencion: (v ? v.split(", ") : []) as AmbitoAtencion[],
+                  }),
+                )
+              }
+              options={AMBITO_OPCIONES}
+              multiple
+              allowOther
+              otherPlaceholder="Especificar ámbito no listado..."
+              placeholder="Seleccionar ámbito de atención..."
+            />
           </div>
           <div>
-            <p className="mb-2 text-sm font-semibold text-navy-700 dark:text-white">Poblacion objetivo (puede seleccionar varios)</p>
-            <div className="flex flex-wrap gap-2">
-              {(["adulto", "pediatrico", "adolescente", "adulto_mayor", "embarazo", "lactancia"] as PoblacionObjetivo[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPaciente((prev) => {
-                    const actuales = prev.poblacionObjetivo || [];
-                    return { ...prev, poblacionObjetivo: actuales.includes(p) ? actuales.filter((x) => x !== p) : [...actuales, p] };
-                  })}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                    (paciente.poblacionObjetivo || []).includes(p)
-                      ? "border-brand-500 bg-brand-500 text-white"
-                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                  }`}
-                >
-                  {p === "adulto" ? "Adulto" : p === "pediatrico" ? "Pediatrico" : p === "adolescente" ? "Adolescente" : p === "adulto_mayor" ? "Adulto mayor" : p === "embarazo" ? "Embarazo" : "Lactancia"}
-                </button>
-              ))}
-            </div>
+            <ModalSelect
+              id="tipo-paciente"
+              label="Tipo de paciente:"
+              value={(paciente.poblacionObjetivo || [])
+                .filter((p) => !POBLACION_AUTO.includes(p))
+                .join(", ")}
+              onChange={(v) =>
+                setPaciente((prev) =>
+                  aplicarDerivados({
+                    ...prev,
+                    poblacionObjetivo: (v ? v.split(", ") : []) as PoblacionObjetivo[],
+                  }),
+                )
+              }
+              options={POBLACION_OPCIONES}
+              multiple
+              allowOther
+              otherPlaceholder="Especificar tipo de paciente no listado..."
+              placeholder="Seleccionar tipo de paciente..."
+            />
+            {POBLACION_AUTO.filter((p) =>
+              (paciente.poblacionObjetivo || []).includes(p),
+            ).map((p) => (
+              <span
+                key={p}
+                className="ml-3 mt-3 inline-block rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700"
+                title="Calculado con la fecha de nacimiento"
+              >
+                {POBLACION_OBJETIVO_LABELS[p]} (calculado por edad)
+              </span>
+            ))}
           </div>
         </div>
       </Card>
@@ -1089,13 +1255,13 @@ const NFTMarketplace = () => {
         />
       </Card>
 
-      {/* Tipo de Paciente */}
+      {/* Convenio (antes "Tipo de Paciente") */}
       <Card extra="w-full p-4">
         <div className="mb-4 flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-xl">💳</span>
           <div>
-            <h3 className="text-xl font-bold text-brand-700">Tipo de Paciente</h3>
-            <p className="text-xs text-gray-500">Esquema de atención y convenio</p>
+            <h3 className="text-xl font-bold text-brand-700">Convenio</h3>
+            <p className="text-xs text-gray-500">Esquema de cobertura del paciente</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-4">
@@ -1106,7 +1272,7 @@ const NFTMarketplace = () => {
             <button
               key={op.value}
               type="button"
-              onClick={() => setPaciente((prev) => ({ ...prev, tipoPaciente: op.value as "sitssa" | "privado" }))}
+              onClick={() => setPaciente((prev) => aplicarDerivados({ ...prev, tipoPaciente: op.value as "sitssa" | "privado" }))}
               className={`rounded-lg border px-5 py-2.5 text-sm font-semibold transition ${
                 paciente.tipoPaciente === op.value
                   ? "border-brand-500 bg-brand-500 text-white"
@@ -1139,63 +1305,45 @@ const NFTMarketplace = () => {
             {
               key: "tabaco",
               label: "Tabaco",
-              cantidadLabel: "Cantidad aproximada",
-              cantidadOpciones: [
-                { value: "", label: "Seleccionar" },
-                { value: "Menos de 5 cigarrillos/día", label: "Menos de 5 cigarrillos/día" },
-                { value: "5-10 cigarrillos/día", label: "5-10 cigarrillos/día" },
-                { value: "10-20 cigarrillos/día", label: "10-20 cigarrillos/día" },
-                { value: "Más de 20 cigarrillos/día", label: "Más de 20 cigarrillos/día" },
-              ],
+              cantidadPlaceholder: "Cigarrillos por día",
+              unidades: ["cigarrillos/día", "cigarrillos/semana", "vape/día"],
+              nota: "Indique el número exacto (ej: 8).",
             },
             {
               key: "alcohol",
               label: "Alcohol",
-              cantidadLabel: "Cantidad aproximada",
-              cantidadOpciones: [
-                { value: "", label: "Seleccionar" },
-                { value: "Ocasional (1 vez/semana)", label: "Ocasional (1 vez/semana)" },
-                { value: "1-2 unidades/día", label: "1-2 unidades/día" },
-                { value: "3-4 unidades/día", label: "3-4 unidades/día" },
-                { value: "5 o más unidades/día", label: "5 o más unidades/día" },
-              ],
+              cantidadPlaceholder: "Unidades por semana",
+              unidades: ["unidades/semana", "unidades/día", "vasos/semana", "latas/semana"],
+              nota: "1 unidad ≈ cerveza 330 ml, vino 150 ml o destilado 40 ml.",
             },
             {
               key: "ejercicio",
               label: "Ejercicio físico",
-              cantidadLabel: "Duración aproximada",
-              cantidadOpciones: [
-                { value: "", label: "Seleccionar" },
-                { value: "Menos de 30 min", label: "Menos de 30 min" },
-                { value: "30-60 min", label: "30-60 min" },
-                { value: "1-2 horas", label: "1-2 horas" },
-                { value: "Más de 2 horas", label: "Más de 2 horas" },
-              ],
+              cantidadPlaceholder: "Minutos por sesión",
+              unidades: ["minutos/sesión", "horas/sesión", "minutos/semana", "horas/semana"],
+              nota: "Indique los minutos exactos de cada sesión (ej: 45).",
             },
             {
               key: "agua",
               label: "Consumo de agua",
-              cantidadLabel: "Vasos aproximados",
-              cantidadOpciones: [
-                { value: "", label: "Seleccionar" },
-                { value: "Menos de 4 vasos", label: "Menos de 4 vasos" },
-                { value: "4-6 vasos", label: "4-6 vasos" },
-                { value: "7-9 vasos", label: "7-9 vasos" },
-                { value: "10 o más vasos", label: "10 o más vasos" },
-              ],
+              cantidadPlaceholder: "Vasos por día",
+              unidades: ["vasos/día", "litros/día", "ml/día"],
+              nota: "1 vaso ≈ 250 ml.",
             },
-          ].map((habito) => (
+          ].map((habito) => {
+            const info = paciente.habitos[habito.key as keyof Habitos];
+            return (
             <div key={habito.key} className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3">
               <div className="flex items-center gap-3">
                 <label className="flex items-center gap-2">
-                  <Checkbox checked={paciente.habitos[habito.key as keyof Habitos].activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key as keyof Habitos, "activo", e.target.checked)} />
+                  <Checkbox checked={info.activo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHabitoChange(habito.key as keyof Habitos, "activo", e.target.checked)} />
                   <span className="font-medium text-navy-700">{habito.label}</span>
                 </label>
                 <ModalSelect
                   id={`habito-${habito.key}`}
                   extra="mb-0 flex-1"
                   placeholder="Frecuencia"
-                  value={paciente.habitos[habito.key as keyof Habitos].frecuencia}
+                  value={info.frecuencia}
                   onChange={(value: string) => handleHabitoChange(habito.key as keyof Habitos, "frecuencia", value)}
                   options={[
                     { value: "Nunca", label: "Nunca" },
@@ -1216,17 +1364,42 @@ const NFTMarketplace = () => {
                   ]}
                 />
               </div>
-              <select
-                value={paciente.habitos[habito.key as keyof Habitos].cantidad || ""}
-                onChange={(e) => handleHabitoChange(habito.key as keyof Habitos, "cantidad", e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-              >
-                {habito.cantidadOpciones.map((op) => (
-                  <option key={op.value} value={op.value}>{op.label}</option>
-                ))}
-              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-gray-500">
+                    Cantidad
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    inputMode="decimal"
+                    placeholder={habito.cantidadPlaceholder}
+                    value={info.cantidad || ""}
+                    onChange={(e) => handleHabitoChange(habito.key as keyof Habitos, "cantidad", e.target.value)}
+                    className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-gray-500">
+                    Unidad
+                  </label>
+                  <select
+                    value={info.unidad || ""}
+                    onChange={(e) => handleHabitoChange(habito.key as keyof Habitos, "unidad", e.target.value)}
+                    className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                  >
+                    <option value="">Unidad</option>
+                    {habito.unidades.map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <p className="text-[11px] text-gray-400">{habito.nota}</p>
             </div>
-          ))}
+            );
+          })}
         </div>
       </Card>
 

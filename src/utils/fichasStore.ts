@@ -7,7 +7,7 @@ import { FICHAS_PATOLOGIAS } from "data/fichasPatologias";
  * localStorage) y se asocia a un Antecedente Patológico Personal (`appKey`).
  */
 
-export type TipoFicha = "patologia" | "medicamento";
+export type TipoFicha = "patologia" | "medicamento" | "ambito" | "poblacion";
 
 export interface FichaGuardada {
   id: string;
@@ -17,6 +17,10 @@ export interface FichaGuardada {
   appKey?: string;
   /** Medicamento asociado (tipo medicamento). */
   medicamento?: string;
+  /** Ámbito de atención asociado (tipo ámbito). */
+  ambito?: string;
+  /** Tipo de paciente asociado (antes "población objetivo"). */
+  poblacion?: string;
   etiqueta: string;
   nombreArchivo: string;
   bytes: ArrayBuffer;
@@ -182,6 +186,8 @@ export async function guardarFichaGuardada(
     tipo: TipoFicha;
     appKey?: string;
     medicamento?: string;
+    ambito?: string;
+    poblacion?: string;
     etiqueta: string;
     nombreArchivo: string;
     bytes: ArrayBuffer;
@@ -202,6 +208,8 @@ export async function actualizarFichaGuardada(
     tipo?: TipoFicha;
     appKey?: string;
     medicamento?: string;
+    ambito?: string;
+    poblacion?: string;
     etiqueta?: string;
     nombreArchivo?: string;
     bytes?: ArrayBuffer;

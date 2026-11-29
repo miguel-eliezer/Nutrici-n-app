@@ -9,10 +9,18 @@ import {
   MdChildCare,
   MdViewModule,
   MdViewList,
+  // MdEmail,
+  // MdContentCopy,
+  // MdCheck,
 } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
 import { esPediatrico } from "config/antropometriaReglas";
 import { edadAnios, edadTexto } from "utils/edadPaciente";
+// import Modal from "components/Modal";
+import {
+  CONDICIONES_MEDICAS_LABELS,
+  type CondicionMedicaKey,
+} from "views/admin/pacientes/types";
 
 interface CondicionesMedicas {
   diabetes: boolean;
@@ -75,12 +83,31 @@ interface Paciente {
 
 type FiltroTipo = "todos" | "adulto" | "pediatrico";
 
+/** Claves de patología con al menos un paciente registrado. */
+const patologiasDePaciente = (p: any): string[] => {
+  const claves: string[] = [];
+  const revisar = (obj: any) => {
+    if (!obj || typeof obj !== "object") return;
+    Object.entries(obj).forEach(([k, v]) => {
+      if (v) claves.push(k);
+    });
+  };
+  revisar(p?.app);
+  revisar(p?.condicionesActivas);
+  return Array.from(new Set(claves));
+};
+
 const Pacientes = () => {
   const [pacientes, setPacientes] = useState<Paciente[]>([]);
   const [pacientesFiltrados, setPacientesFiltrados] = useState<Paciente[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>("todos");
   const [filtroConvenio, setFiltroConvenio] = useState<string>("todos");
+  const [filtroPatologia, setFiltroPatologia] = useState<string>("todas");
+  /* Listado de correos desactivado a pedido (no se usa por ahora):
+  const [modalCorreos, setModalCorreos] = useState(false);
+  const [copiado, setCopiado] = useState<string>("");
+  */
   const [vista, setVista] = useState<"grid" | "lista">("grid");
   const [modalEliminar, setModalEliminar] = useState<{ abierto: boolean; id: number | null }>({
     abierto: false,
@@ -104,18 +131,27 @@ const Pacientes = () => {
     let lista = pacientes;
     if (busqueda.trim() !== "") {
       const termino = busqueda.toLowerCase();
-      lista = lista.filter(
-        (p) =>
-          p.nombre.toLowerCase().includes(termino) ||
-          p.cedula.toLowerCase().includes(termino) ||
-          p.telefono.includes(termino),
-      );
+      lista = lista.filter((p) => {
+        const patologias = patologiasDePaciente(p)
+          .map((k) => CONDICIONES_MEDICAS_LABELS[k as CondicionMedicaKey] || k)
+          .join(" ");
+        return (
+          (p.nombre || "").toLowerCase().includes(termino) ||
+          (p.cedula || "").toLowerCase().includes(termino) ||
+          (p.telefono || "").includes(termino) ||
+          (p.email || "").toLowerCase().includes(termino) ||
+          patologias.toLowerCase().includes(termino)
+        );
+      });
     }
     if (filtroTipo !== "todos") {
       lista = lista.filter((p) => {
         const esPedi = esPediatrico(edadAnios(p.fechaNacimiento, p.edad) ?? NaN);
         return filtroTipo === "pediatrico" ? esPedi : !esPedi;
       });
+    }
+    if (filtroPatologia !== "todas") {
+      lista = lista.filter((p) => patologiasDePaciente(p).includes(filtroPatologia));
     }
     if (filtroConvenio !== "todos") {
       lista = lista.filter((p) => {
@@ -130,7 +166,7 @@ const Pacientes = () => {
       });
     }
     setPacientesFiltrados(lista);
-  }, [busqueda, pacientes, filtroTipo, filtroConvenio]);
+  }, [busqueda, pacientes, filtroTipo, filtroConvenio, filtroPatologia]);
 
   const eliminarPaciente = (id: number) => {
     setModalEliminar({ abierto: true, id });
@@ -170,6 +206,53 @@ const Pacientes = () => {
     }
   });
   nombresPrivados.sort((a, b) => a.localeCompare(b, "es"));
+
+  // Patologías existentes entre los pacientes, con su conteo.
+  const patologiasDisponibles = Object.entries(CONDICIONES_MEDICAS_LABELS)
+    .map(([clave, etiqueta]) => ({
+      clave,
+      etiqueta,
+      count: pacientes.filter((p) => patologiasDePaciente(p).includes(clave)).length,
+    }))
+    .filter((p) => p.count > 0)
+    .sort((a, b) => b.count - a.count || a.etiqueta.localeCompare(b.etiqueta, "es"));
+
+  /* Listado de correos desactivado a pedido (no se usa por ahora):
+  const patologiaSeleccionada = filtroPatologia;
+  const etiquetaPatologia =
+    patologiaSeleccionada !== "todas"
+      ? CONDICIONES_MEDICAS_LABELS[patologiaSeleccionada as CondicionMedicaKey] ||
+        patologiaSeleccionada
+      : "";
+
+  // Correos de la lista filtrada (sin duplicados y sin vacíos).
+  const correos = Array.from(
+    new Set(
+      pacientesFiltrados
+        .map((p) => (p.email || "").trim())
+        .filter((e) => e !== ""),
+    ),
+  );
+  const sinCorreo = pacientesFiltrados.filter(
+    (p) => !(p.email || "").trim(),
+  );
+
+  const copiar = async (texto: string) => {
+    if (!texto) return;
+    try {
+      await navigator.clipboard.writeText(texto);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = texto;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopiado(texto);
+    window.setTimeout(() => setCopiado(""), 2000);
+  };
+  */
 
   return (
     <div className="flex w-full flex-col gap-5 px-2 md:px-4 lg:px-6">
@@ -283,6 +366,47 @@ const Pacientes = () => {
                 {nombre}
               </button>
             ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 dark:border-white/10">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Patología
+            </span>
+            <select
+              value={filtroPatologia}
+              onChange={(e) => setFiltroPatologia(e.target.value)}
+              className="rounded-full border border-gray-200 bg-white px-4 py-1.5 text-xs font-semibold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              <option value="todas">
+                Todas las patologías ({pacientes.length})
+              </option>
+              {patologiasDisponibles.map((p) => (
+                <option key={p.clave} value={p.clave}>
+                  {p.etiqueta} ({p.count})
+                </option>
+              ))}
+            </select>
+            {filtroPatologia !== "todas" && (
+              <button
+                type="button"
+                onClick={() => setFiltroPatologia("todas")}
+                className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-500 transition hover:bg-gray-200 dark:bg-navy-700 dark:text-white"
+                title="Quitar filtro de patología"
+              >
+                ✕ Limpiar
+              </button>
+            )}
+            {/* Botón de correos desactivado a pedido (no se usa por ahora):
+            <button
+              type="button"
+              onClick={() => setModalCorreos(true)}
+              disabled={pacientesFiltrados.length === 0}
+              className="ml-auto flex items-center gap-2 rounded-full bg-brand-500 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+              title="Ver y copiar los correos de la lista filtrada"
+            >
+              <MdEmail className="h-4 w-4" /> Correos ({correos.length})
+            </button>
+            */}
           </div>
         </div>
       </Card>
@@ -448,6 +572,111 @@ const Pacientes = () => {
           })}
         </div>
       )}
+
+      {/* Listado de correos desactivado a pedido (no se usa por ahora):
+      <Modal
+        isOpen={modalCorreos}
+        onClose={() => setModalCorreos(false)}
+        title="Correos de los pacientes filtrados"
+        size="lg"
+        footer={
+          <button
+            type="button"
+            onClick={() => setModalCorreos(false)}
+            className="rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600"
+          >
+            Cerrar
+          </button>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-white/10 dark:bg-navy-700">
+            <p className="text-sm font-bold text-navy-700 dark:text-white">
+              {etiquetaPatologia
+                ? `Pacientes con «${etiquetaPatologia}»`
+                : "Pacientes mostrados en la lista"}
+              : {pacientesFiltrados.length}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              {correos.length} con correo · {sinCorreo.length} sin correo
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => copiar(correos.join(", "))}
+              disabled={correos.length === 0}
+              className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {copiado === correos.join(", ") ? (
+                <MdCheck className="h-4 w-4" />
+              ) : (
+                <MdContentCopy className="h-4 w-4" />
+              )}
+              Copiar todos ({correos.length})
+            </button>
+            {correos.length > 0 && (
+              <a
+                href={`mailto:?bcc=${encodeURIComponent(correos.join(","))}`}
+                className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-navy-700 transition hover:border-brand-400 hover:text-brand-600 dark:border-white/10 dark:text-white"
+                title="Abre tu programa de correo con estos destinatarios en copia oculta"
+              >
+                <MdEmail className="h-4 w-4" /> Abrir en el correo (Cco)
+              </a>
+            )}
+          </div>
+
+          <p className="text-[11px] text-gray-400">
+            Formato copiado: a@correo.com, b@correo.com — pégalo en el campo
+            <span className="font-semibold text-gray-500"> Cco (Copia oculta) </span>
+            de tu correo para enviarles a todos a la vez.
+          </p>
+
+          <div className="max-h-72 divide-y overflow-y-auto rounded-xl border border-gray-100 dark:border-white/10">
+            {correos.length === 0 ? (
+              <p className="p-4 text-sm text-gray-500">
+                Ningún paciente de esta lista tiene correo registrado.
+              </p>
+            ) : (
+              correos.map((c) => (
+                <div
+                  key={c}
+                  className="flex items-center justify-between gap-2 px-3 py-2"
+                >
+                  <span className="truncate text-sm text-navy-700 dark:text-white">
+                    {c}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copiar(c)}
+                    className="rounded-lg p-1.5 transition hover:bg-gray-100 dark:hover:bg-navy-700"
+                    title="Copiar correo"
+                  >
+                    {copiado === c ? (
+                      <MdCheck className="h-4 w-4 text-green-500" />
+                    ) : (
+                      <MdContentCopy className="h-4 w-4 text-gray-400" />
+                    )}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          {sinCorreo.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold text-gray-500">
+                Sin correo registrado ({sinCorreo.length})
+              </p>
+              <p className="mt-1 text-xs text-gray-400">
+                {sinCorreo.map((p) => p.nombre).join(" · ")}
+              </p>
+            </div>
+          )}
+        </div>
+      </Modal>
+      */}
 
       <ConfirmModal
         abierto={modalEliminar.abierto}

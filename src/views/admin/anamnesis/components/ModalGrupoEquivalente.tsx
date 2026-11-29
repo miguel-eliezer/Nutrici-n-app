@@ -24,6 +24,15 @@ function formatearNum(valor: number): string {
   return Number.isInteger(valor) ? String(valor) : valor.toFixed(2).replace(".", ",");
 }
 
+/** Guarda las porciones como TEXTO mientras se editan (evita que se borren "0.5" o "1,"). */
+function aTexto(porciones?: Record<string, number>): Record<string, string> {
+  const out: Record<string, string> = {};
+  Object.entries(porciones || {}).forEach(([k, v]) => {
+    out[k] = typeof v === "number" ? formatearNum(v) : String(v ?? "");
+  });
+  return out;
+}
+
 export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
   alimentoId,
   cantidadValor,
@@ -36,8 +45,8 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [tempClaves, setTempClaves] = useState<string[]>(gruposEquivalentes);
-  const [tempPorciones, setTempPorciones] = useState<Record<string, number>>(
-    porcionesPorEquivalente
+  const [tempPorciones, setTempPorciones] = useState<Record<string, string>>(() =>
+    aTexto(porcionesPorEquivalente),
   );
 
   // Porciones automáticas según el alimento y la cantidad/medida.
@@ -54,10 +63,16 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
     return map;
   }, [alimentoId, cantidadValor, medida]);
 
+  // Se sincroniza SÓLO al abrir el modal. Antes dependía también de los props,
+  // y como el padre crea arrays/objetos nuevos en cada render (o el prop llega
+  // como `{}` por el valor por defecto), el efecto se disparaba mientras se
+  // escribía y borraba las porciones: no dejaba editarlas.
   useEffect(() => {
+    if (!isOpen) return;
     setTempClaves(gruposEquivalentes);
-    setTempPorciones(porcionesPorEquivalente);
-  }, [gruposEquivalentes, porcionesPorEquivalente, isOpen]);
+    setTempPorciones(aTexto(porcionesPorEquivalente));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   const opciones = useMemo(() => [...EQUIVALENTES_ANAMNESIS], []);
 
@@ -72,29 +87,20 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
     [opciones, busqueda]
   );
 
-  const porcionDeClave = (clave: string): number => {
+  const porcionDeClave = (clave: string): string => {
     if (tempPorciones[clave] !== undefined) return tempPorciones[clave];
-    if (automaticas[clave] !== undefined) return automaticas[clave];
-    return 0;
+    if (automaticas[clave] !== undefined) return formatearNum(automaticas[clave]);
+    return "";
   };
 
   const toggle = (clave: string) => {
-    setTempClaves((prev) => {
-      const nuevo = prev.includes(clave)
-        ? prev.filter((c) => c !== clave)
-        : [...prev, clave];
-      // Al seleccionar, inicializamos la porción con la automática si no tiene manual.
-      if (!prev.includes(clave) && automaticas[clave] !== undefined) {
-        setTempPorciones((p) =>
-          p[clave] === undefined ? { ...p, [clave]: automaticas[clave] } : p
-        );
-      }
-      return nuevo;
-    });
+    setTempClaves((prev) =>
+      prev.includes(clave) ? prev.filter((c) => c !== clave) : [...prev, clave],
+    );
   };
 
-  const cambiarPorcion = (clave: string, valor: number) => {
-    setTempPorciones((prev) => ({ ...prev, [clave]: valor }));
+  const cambiarPorcion = (clave: string, texto: string) => {
+    setTempPorciones((prev) => ({ ...prev, [clave]: texto }));
   };
 
   const parsePorcionInput = (valor: string): number => {
@@ -111,10 +117,9 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
   const confirmar = () => {
     const porciones: Record<string, number> = {};
     tempClaves.forEach((clave) => {
+      const crudo = tempPorciones[clave];
       const valor =
-        tempPorciones[clave] !== undefined
-          ? tempPorciones[clave]
-          : automaticas[clave] ?? 0;
+        crudo !== undefined ? parsePorcionInput(crudo) : automaticas[clave] ?? 0;
       if (valor > 0) porciones[clave] = valor;
     });
     onChange({
@@ -127,7 +132,7 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
 
   const cancelar = () => {
     setTempClaves(gruposEquivalentes);
-    setTempPorciones(porcionesPorEquivalente);
+    setTempPorciones(aTexto(porcionesPorEquivalente));
     setIsOpen(false);
     setBusqueda("");
   };
@@ -256,17 +261,13 @@ export const ModalGrupoEquivalente: React.FC<ModalGrupoEquivalenteProps> = ({
                         <div className="mt-2 flex items-center gap-2 pl-7">
                           <span className="text-xs text-gray-500">Porciones</span>
                           <input
-                            type="number"
-                            min="0"
-                            step="0.25"
-                            value={porcion || ""}
+                            type="text"
+                            inputMode="decimal"
+                            value={porcion}
                             placeholder="0"
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) =>
-                              cambiarPorcion(
-                                opcion.clave,
-                                parsePorcionInput(e.target.value)
-                              )
+                              cambiarPorcion(opcion.clave, e.target.value)
                             }
                             className="w-20 rounded-lg border border-gray-200 bg-white px-2 py-1 text-center text-sm text-navy-700 outline-none focus:border-brand-500"
                           />

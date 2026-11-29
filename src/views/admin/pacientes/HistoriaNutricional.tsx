@@ -533,7 +533,7 @@ const HistoriaNutricional = () => {
               )}
               {paciente.poblacionObjetivo && paciente.poblacionObjetivo.length > 0 && (
                 <div>
-                  <p className="text-xs font-bold uppercase text-gray-500">Población objetivo</p>
+                  <p className="text-xs font-bold uppercase text-gray-500">Tipo de paciente</p>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {paciente.poblacionObjetivo.map((p) => (
                       <span key={p} className="rounded-full bg-purple-50 px-2 py-0.5 text-xs text-purple-700">
@@ -599,7 +599,9 @@ const HistoriaNutricional = () => {
                       {info.activo ? info.frecuencia || 'Activo' : 'No realiza'}
                     </span>
                     {info.activo && info.cantidad && (
-                      <p className="mt-1 text-xs text-gray-500">{info.cantidad}</p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        {info.cantidad}{info.unidad ? ` ${info.unidad}` : ""}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -630,7 +632,11 @@ const HistoriaNutricional = () => {
                 {paciente.hidratacion.estimacionTotal && (
                   <div className="flex justify-between border-b border-gray-100 pb-2">
                     <span className="text-gray-500">Estimación total/día</span>
-                    <span className="font-bold text-navy-700">{paciente.hidratacion.estimacionTotal}</span>
+                    <span className="font-bold text-navy-700">
+                      {/^\d+([.,]\d+)?$/.test(String(paciente.hidratacion.estimacionTotal).trim())
+                        ? `${paciente.hidratacion.estimacionTotal} litros`
+                        : paciente.hidratacion.estimacionTotal}
+                    </span>
                   </div>
                 )}
                 {!paciente.hidratacion.cantidad && !paciente.hidratacion.tipoBebida && !paciente.hidratacion.estimacionTotal && (
@@ -642,7 +648,7 @@ const HistoriaNutricional = () => {
 
           {paciente.tipoPaciente && (
             <Card extra="p-6">
-              <h4 className="mb-3 text-lg font-bold text-navy-700">Tipo de Paciente</h4>
+              <h4 className="mb-3 text-lg font-bold text-navy-700">Convenio</h4>
               <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold text-white ${
                 paciente.tipoPaciente === "sitssa" ? "bg-blue-500" : "bg-brand-500"}`}>
                 {paciente.tipoPaciente === "sitssa" ? "SITSSA" :
@@ -795,7 +801,11 @@ const HistoriaNutricional = () => {
                 {paciente.entrenamientos.map((e, i) => (
                   <div key={i} className="flex flex-wrap items-center justify-between rounded-lg border border-gray-200 p-2 text-xs">
                     <span className="font-bold text-navy-700">{e.tipo || "Sin especificar"}</span>
-                    <span className="text-gray-500">{e.duracionMin || "?"} min · {e.diasSemana || "?"} d/sem</span>
+                    <span className="text-gray-500">
+                      {e.duracionMin || "?"} min · {e.diasSemana || "?"} d/sem
+                      {e.intensidad ? ` · ${e.intensidad}` : ""}
+                      {e.rpe ? ` · RPE ${e.rpe}/10` : ""}
+                    </span>
                   </div>
                 ))}
               </div>

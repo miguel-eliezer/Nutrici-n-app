@@ -382,7 +382,11 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     for (const [k, v] of Object.entries(h) as any) {
       if (v.activo || (k === "agua" && v.activo !== false)) {
         hayHabitos = true;
-        y = lineaConSalto(doc, margin, y, `• ${labels[k] || k}: ${v.frecuencia || (k === "agua" ? "Sí" : "Activo")}`, contentW, pageW);
+        const detalle = [
+          v.frecuencia || (k === "agua" ? "Sí" : "Activo"),
+          v.cantidad ? `${v.cantidad}${v.unidad ? ` ${v.unidad}` : ""}` : "",
+        ].filter(Boolean).join(" · ");
+        y = lineaConSalto(doc, margin, y, `• ${labels[k] || k}: ${detalle}`, contentW, pageW);
       } else if (v.activo === false) {
         hayHabitos = true;
         y = lineaConSalto(doc, margin, y, `• ${labels[k] || k}: No realiza / No consume`, contentW, pageW);
@@ -439,7 +443,15 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
     for (const e of paciente.entrenamientos) {
-      const partes = [e.tipo, e.duracionMin && `${e.duracionMin} min`, e.diasSemana && `${e.diasSemana} d/sem`].filter(Boolean);
+      const partes = [
+        e.tipo,
+        e.duracionMin && `${e.duracionMin} min`,
+        e.diasSemana && `${e.diasSemana} d/sem`,
+        e.intensidad && `Intensidad ${e.intensidad.charAt(0).toUpperCase()}${e.intensidad.slice(1)}`,
+        e.rpe && `RPE ${e.rpe}/10`,
+        e.horario,
+        e.esEstructurado && "Estructurado",
+      ].filter(Boolean);
       y = lineaConSalto(doc, margin, y, `• ${partes.join(" — ")}`, contentW, pageW);
     }
     y += 4;
@@ -457,10 +469,15 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
+    const totalEstimado = String(hid.estimacionTotal || "").trim();
+    const totalTexto =
+      totalEstimado && /^\d+([.,]\d+)?$/.test(totalEstimado)
+        ? `${totalEstimado} litros`
+        : totalEstimado;
     const partes = [
       hid.cantidad && `${hid.cantidad} ${hid.unidad || ""}`,
       hid.tipoBebida && `Tipo: ${hid.tipoBebida}`,
-      hid.estimacionTotal && `Total estimado: ${hid.estimacionTotal}`,
+      totalTexto && `Total estimado: ${totalTexto}`,
     ].filter(Boolean);
     y = lineaConSalto(doc, margin, y, partes.join(" — "), contentW, pageW);
     y += 4;

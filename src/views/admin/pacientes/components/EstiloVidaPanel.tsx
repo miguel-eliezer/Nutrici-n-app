@@ -100,18 +100,31 @@ const EstiloVidaPanel: React.FC<Props> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">Vasos aproximados/día</label>
-              <select
-                value={hidratacion?.cantidad || ""}
-                onChange={(e) => onChangeHidratacion?.("cantidad", e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-              >
-                <option value="">Seleccionar</option>
-                <option value="Menos de 4 vasos">Menos de 4 vasos</option>
-                <option value="4-6 vasos">4-6 vasos</option>
-                <option value="7-9 vasos">7-9 vasos</option>
-                <option value="10 o más vasos">10 o más vasos</option>
-              </select>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Consumo por día</label>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  inputMode="decimal"
+                  placeholder="Ej: 8"
+                  value={hidratacion?.cantidad || ""}
+                  onChange={(e) => onChangeHidratacion?.("cantidad", e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                />
+                <select
+                  value={hidratacion?.unidad || ""}
+                  onChange={(e) => onChangeHidratacion?.("unidad", e.target.value)}
+                  className="w-28 rounded-xl border border-gray-200 bg-white px-2 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                >
+                  <option value="">Unidad</option>
+                  <option value="vasos">vasos</option>
+                  <option value="ml">ml</option>
+                  <option value="l">litros</option>
+                  <option value="botellas">botellas</option>
+                </select>
+              </div>
+              <p className="mt-1 text-[11px] text-gray-400">1 vaso ≈ 250 ml.</p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-600">Bebida principal</label>
@@ -132,19 +145,20 @@ const EstiloVidaPanel: React.FC<Props> = ({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">Estimación total/día</label>
-              <select
+              <label className="mb-1 block text-xs font-medium text-gray-600">
+                Estimación total/día (litros)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                inputMode="decimal"
+                placeholder="Ej: 2"
                 value={hidratacion?.estimacionTotal || ""}
                 onChange={(e) => onChangeHidratacion?.("estimacionTotal", e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
-              >
-                <option value="">Seleccionar</option>
-                <option value="Menos de 1 litro">Menos de 1 litro</option>
-                <option value="1-1.5 litros">1-1.5 litros</option>
-                <option value="1.5-2 litros">1.5-2 litros</option>
-                <option value="2-3 litros">2-3 litros</option>
-                <option value="Más de 3 litros">Más de 3 litros</option>
-              </select>
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+              />
+              <p className="mt-1 text-[11px] text-gray-400">Escriba el total en litros (ej: 1.5).</p>
             </div>
           </div>
 

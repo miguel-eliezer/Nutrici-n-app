@@ -203,7 +203,10 @@ const Recordatorio24h: React.FC<Recordatorio24hProps> = ({ tiempos, onChange, pa
           }
           return it;
         }
-        if (it.grupoAlimento && it.alimentoId && it.porciones) return it;
+        // El item ya está clasificado: no se toca. Así se respeta lo que la
+        // profesional escribió (incluido dejar la porción vacía a propósito);
+        // sólo se rellenan los registros viejos que no traían `porciones`.
+        if (it.grupoAlimento && it.alimentoId && it.porciones !== undefined) return it;
         const esp = equivalenciaPorAlimento(alim.id);
         const grupoAlim = grupoPrincipal(alim);
         const medida =

@@ -179,6 +179,8 @@ const PlanNutricional = () => {
   });
   const [appAntecedentes, setAppAntecedentes] = useState<Record<string, any>>({});
   const [medicamentosPaciente, setMedicamentosPaciente] = useState<string>("");
+  const [ambitoPaciente, setAmbitoPaciente] = useState<string[]>([]);
+  const [poblacionPaciente, setPoblacionPaciente] = useState<string[]>([]);
   const [rutinaPaciente, setRutinaPaciente] = useState<{
     horaDesayuno?: string;
     horaMerienda?: string;
@@ -191,6 +193,8 @@ const PlanNutricional = () => {
       tipo: TipoFicha;
       appKey?: string;
       medicamento?: string;
+      ambito?: string;
+      poblacion?: string;
     })[]
   >([]);
   const esPrimeraCreacion = useRef(false);
@@ -226,6 +230,8 @@ const PlanNutricional = () => {
             tipo: f.tipo || "patologia",
             appKey: f.appKey,
             medicamento: f.medicamento,
+            ambito: f.ambito,
+            poblacion: f.poblacion,
           }))
           .filter((f) => {
             if (vistos.has(f.id)) return false;
@@ -553,6 +559,14 @@ const PlanNutricional = () => {
       return partes.join(", ");
     };
     setMedicamentosPaciente(medicamentosTexto(pcPaciente));
+    setAmbitoPaciente(
+      Array.isArray(pcPaciente?.ambitoAtencion) ? pcPaciente.ambitoAtencion : [],
+    );
+    setPoblacionPaciente(
+      Array.isArray(pcPaciente?.poblacionObjetivo)
+        ? pcPaciente.poblacionObjetivo
+        : [],
+    );
     setRutinaPaciente(pcPaciente?.rutinaDiaria || {});
     // Migra selecciones antiguas (claves integradas) a los ids del almacén.
     const seleccionCruda: string[] = Array.isArray(pcPaciente?.fichasPatologias)
@@ -1925,6 +1939,15 @@ const PlanNutricional = () => {
               !!f.medicamento &&
               pacienteTomaMedicamento(medicamentosPaciente, f.medicamento)
             );
+          }
+          if (f.tipo === "ambito") {
+            // Ficha asociada al ámbito de atención del paciente.
+            return !!f.ambito && ambitoPaciente.includes(f.ambito);
+          }
+          if (f.tipo === "poblacion") {
+            // Ficha asociada al tipo de paciente (población) del paciente
+            // (la edad la calcula la historia clínica sola).
+            return !!f.poblacion && poblacionPaciente.includes(f.poblacion);
           }
           return !!f.appKey && appAntecedentes[f.appKey] === true;
         });

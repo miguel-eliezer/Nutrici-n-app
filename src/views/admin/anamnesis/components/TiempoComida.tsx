@@ -248,8 +248,8 @@ const TiempoComida: React.FC<TiempoComidaProps> = ({ tiempo, onChange, onElimina
                   <div className="flex items-center gap-1 sm:col-span-1">
                     <label className="text-xs font-semibold text-gray-500">=</label>
                     <input
-                      type="number"
-                      step="0.5"
+                      type="text"
+                      inputMode="decimal"
                       value={item.porciones ?? ""}
                       onChange={(e) => updateItem(item.id, { porciones: e.target.value })}
                       placeholder="Porc."
