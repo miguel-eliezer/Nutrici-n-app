@@ -36,7 +36,7 @@ const SidebarCard = () => {
   };
 
   return (
-    <div className="relative mt-14 flex w-[256px] flex-col items-center rounded-[20px] bg-white px-4 pb-4 pt-4 shadow-lg dark:!bg-navy-700">
+    <div className="relative mt-4 flex w-[256px] flex-col items-center rounded-[20px] bg-white px-4 pb-4 pt-4 shadow-lg dark:!bg-navy-700">
       {/* Toast notification */}
       {toast.tipo && (
         <div className={`absolute -top-16 left-2 right-2 z-10 flex items-start gap-2 rounded-xl px-3 py-2 text-xs shadow-lg animate-fade-in ${

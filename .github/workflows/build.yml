@@ -20,6 +20,11 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Leer versión de la app
+        id: version
+        shell: pwsh
+        run: echo "version=$((Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version)" >> $env:GITHUB_OUTPUT
+
       - name: Install dependencies
         # Forzamos la instalación por los conflictos de React 19 y react-scripts
         run: npm install --force
@@ -28,10 +33,15 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Claves de firmado: permiten que el actualizador verifique la origina del .exe
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           CI: false # <--- CRUCIAL: Esto evita que los warnings de ESLint aborten el proceso
         with:
-          tagName: v0.1.0
-          releaseName: "Nutrición App v0.1.0"
+          tagName: v${{ steps.version.outputs.version }}
+          releaseName: "Nutrición App v${{ steps.version.outputs.version }}"
           releaseBody: "Versión estable generada automáticamente desde GitHub Actions."
-          releaseDraft: true
+          releaseDraft: false # Publicada automáticamente para que el actualizador la detecte
           prerelease: false
+          uploadUpdaterJson: true # Genera el latest.json que consulta la app
+          updaterJsonPreferNsis: true # Usa el .exe (NSIS) para las actualizaciones

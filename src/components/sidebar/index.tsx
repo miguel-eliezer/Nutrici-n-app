@@ -3,6 +3,7 @@
 import { HiX } from "react-icons/hi";
 import Links from "./components/Links";
 import SidebarCard from "./components/SidebarCard";
+import BotonActualizacion from "components/UpdateButton";
 
 import routes from "routes";
 
@@ -35,6 +36,11 @@ const Sidebar = (props: {
       <ul className="mb-auto pt-1">
         <Links routes={routes} />
       </ul>
+
+      {/* Actualización de la aplicación */}
+      <div className="mt-6 mb-1 flex justify-start pl-10">
+        <BotonActualizacion />
+      </div>
 
       {/* Respaldo de Datos */}
       <div className="flex justify-center px-4">

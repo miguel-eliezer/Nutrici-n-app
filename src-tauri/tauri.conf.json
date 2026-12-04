@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Nutrición app",
-  "version": "0.1.0",
-  "identifier": "com.miguel.nutricion.app", 
+  "version": "0.2.0",
+  "identifier": "com.miguel.nutricion.app",
   "build": {
     "frontendDist": "../build",
     "devUrl": "http://localhost:3000",
@@ -25,6 +25,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -32,5 +33,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ2OTY0NTMxOEZGMTZDOTcKUldTWGJQR1BNVVdXMW9kVTFSUTkwZmN4NzR4b0xzRkU3N2pJRG50MVVadm5YL2IrbE14eUViTnQK",
+      "endpoints": [
+        "https://github.com/miguel-eliezer/Nutrici-n-app/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
