@@ -5,7 +5,11 @@ import {
   CONDICIONES_MEDICAS_LABELS,
   TIPOS_SITUACION_CLINICA_LABELS,
   FACTORES_RIESGO_LABELS,
+  TIPO_ANTECEDENTE_LABELS,
+  AMBITO_ATENCION_LABELS,
+  POBLACION_OBJETIVO_LABELS,
 } from "views/admin/pacientes/types";
+import { ALIMENTOS } from "data/alimentos";
 
 applyPlugin(jsPDF);
 
@@ -86,6 +90,113 @@ function lineaConSalto(doc: jsPDF, x: number, y: number, texto: string, maxWidth
     y = verificarSalto(doc, y, pageW);
     doc.text(linea, x, y);
     y += 5;
+  }
+  return y;
+}
+
+/** ¿El adjunto es una imagen que jsPDF sabe insertar (PNG/JPEG)? */
+function formatoImagen(src: string): "PNG" | "JPEG" | null {
+  const m = /^data:image\/(png|jpe?g|jpg);base64,/i.exec(src || "");
+  if (m) return m[1].toLowerCase() === "png" ? "PNG" : "JPEG";
+  const ext = (src || "").split("?")[0];
+  if (/\.png$/i.test(ext)) return "PNG";
+  if (/\.(jpe?g)$/i.test(ext)) return "JPEG";
+  return null;
+}
+
+async function cargarHtmlImagen(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Imagen no cargable"));
+    img.src = src;
+  });
+}
+
+function dimensionesImagen(src: string): Promise<{ ancho: number; alto: number }> {
+  return cargarHtmlImagen(src).then((img) => ({
+    ancho: img.naturalWidth || 0,
+    alto: img.naturalHeight || 0,
+  }));
+}
+
+/** Reencripta formatos que jsPDF no entiende (webp/gif/heic...) a JPEG. */
+async function reconvertirImagen(src: string): Promise<string | null> {
+  try {
+    const img = await cargarHtmlImagen(src);
+    let w = img.naturalWidth;
+    let h = img.naturalHeight;
+    if (!w || !h) return null;
+    const max = 1600;
+    if (w > max || h > max) {
+      const escala = Math.min(max / w, max / h);
+      w = Math.round(w * escala);
+      h = Math.round(h * escala);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dibuja un adjunto (foto/informe) en el PDF y devuelve la nueva posición Y.
+ * Si no es una imagen soportada, sólo deja el nombre del archivo.
+ */
+async function dibujarAdjunto(
+  doc: jsPDF,
+  archivo: string,
+  nombre: string | undefined,
+  x: number,
+  y: number,
+  maxW: number,
+  maxH: number,
+  pageW: number,
+): Promise<number> {
+  let fuente = archivo;
+  let formato = formatoImagen(archivo);
+  if (!formato && /^data:image\//i.test(archivo || "")) {
+    const convertido = await reconvertirImagen(archivo);
+    if (convertido) {
+      fuente = convertido;
+      formato = "JPEG";
+    }
+  }
+  if (formato) {
+    try {
+      const { ancho, alto } = await dimensionesImagen(fuente);
+      if (ancho > 0 && alto > 0) {
+        let w = maxW;
+        let h = (alto / ancho) * w;
+        if (h > maxH) {
+          h = maxH;
+          w = (ancho / alto) * h;
+        }
+        if (y + h > PAGE_BOTTOM - MARGIN_BOTTOM) {
+          doc.addPage();
+          y = 15;
+        }
+        doc.addImage(fuente, formato, x, y, w, h);
+        y += h + 3;
+      }
+    } catch {
+      /* si no se pudo decodificar, seguimos sólo con el nombre */
+    }
+  }
+  if (nombre) {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8);
+    doc.setTextColor(120, 120, 120);
+    y = lineaConSalto(doc, x, y, `📎 ${nombre}`, maxW, pageW);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
   }
   return y;
 }
@@ -219,11 +330,106 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     `Teléfono: ${paciente.telefono || "No registrado"}`,
     `Email: ${paciente.email || "No registrado"}`,
     `Ocupación: ${textoSi(paciente.ocupacion)}`,
+    ...(paciente.representante ? [`Representante: ${paciente.representante}`] : []),
     `Motivo de consulta: ${textoSi(paciente.motivoConsulta)}`,
+    ...((paciente as any).ambitoAtencion?.length
+      ? [`Ámbito de atención: ${(paciente as any).ambitoAtencion.map((a: string) => (AMBITO_ATENCION_LABELS as any)[a] || a).join(", ")}`]
+      : []),
+    ...((paciente as any).poblacionObjetivo?.length
+      ? [`Tipo de paciente: ${(paciente as any).poblacionObjetivo.map((p: string) => (POBLACION_OBJETIVO_LABELS as any)[p] || p).join(", ")}`]
+      : []),
+    ...(paciente.tipoPaciente
+      ? [`Convenio: ${paciente.tipoPaciente === "sitssa" ? "SITSSA" : `Privado${paciente.convenio ? ` — ${paciente.convenio}` : ""}`}`]
+      : []),
+    ...(paciente.comentariosExtra ? [`Comentarios extra: ${paciente.comentariosExtra}`] : []),
   ];
 
   for (const d of datosGen) {
     y = lineaConSalto(doc, margin, y, d, contentW, pageW);
+  }
+
+  // Sección 1b: Datos por población (campos específicos)
+  const camposPob = (paciente as any).camposPoblacion;
+  if (camposPob) {
+    const bloques: { etiqueta: string; campos: any[][] }[] = [
+      {
+        etiqueta: "Pediátrico",
+        campos: camposPob.pediatrico
+          ? [
+              ["Peso al nacimiento", camposPob.pediatrico.pesoNacimiento],
+              ["Talla al nacimiento", camposPob.pediatrico.tallaNacimiento],
+              ["Semanas de gestación", camposPob.pediatrico.semanasGestacion],
+              ["Prematuro", camposPob.pediatrico.prematuro ? "Sí" : ""],
+              ["Medición", camposPob.pediatrico.tipoMedicion === "longitud" ? "Longitud" : camposPob.pediatrico.tipoMedicion === "estatura" ? "Estatura" : ""],
+              ["Responsable", camposPob.pediatrico.responsableCuidado],
+            ]
+          : [],
+      },
+      {
+        etiqueta: "Adolescente",
+        campos: camposPob.adolescente
+          ? [
+              ["Etapa de desarrollo", camposPob.adolescente.etapaDesarrollo],
+              ["Observaciones", camposPob.adolescente.observaciones],
+            ]
+          : [],
+      },
+      {
+        etiqueta: "Adulto mayor",
+        campos: camposPob.adultoMayor
+          ? [
+              ["Polifarmacia", camposPob.adultoMayor.polifarmacia ? "Sí" : ""],
+              ["Riesgo de caídas", camposPob.adultoMayor.riesgoCaidas ? "Sí" : ""],
+              ["Dependencia funcional", camposPob.adultoMayor.dependenciaFuncional],
+              ["Observaciones", camposPob.adultoMayor.observaciones],
+            ]
+          : [],
+      },
+      {
+        etiqueta: "Embarazo",
+        campos: camposPob.embarazo
+          ? [
+              ["Semanas de gestación", camposPob.embarazo.semanasGestacion],
+              ["FUM", camposPob.embarazo.fechaUltimaMenstruacion],
+              ["Gestas", camposPob.embarazo.numeroGestas],
+              ["Partos", camposPob.embarazo.numeroPartos],
+              ["Observaciones", camposPob.embarazo.observaciones],
+            ]
+          : [],
+      },
+      {
+        etiqueta: "Lactancia",
+        campos: camposPob.lactancia
+          ? [
+              ["Meses de lactancia", camposPob.lactancia.mesesLactancia],
+              ["Tipo", camposPob.lactancia.tipoLactancia === "exclusiva" ? "Exclusiva" : camposPob.lactancia.tipoLactancia === "mixta" ? "Mixta" : camposPob.lactancia.tipoLactancia === "complementaria" ? "Complementaria" : ""],
+              ["Observaciones", camposPob.lactancia.observaciones],
+            ]
+          : [],
+      },
+    ].filter((b) => b.campos.some(([_, v]) => v));
+
+    if (bloques.length > 0) {
+      y += 2;
+      y = verificarSalto(doc, y, pageW);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(107, 0, 179);
+      doc.text("1b. Datos por población", margin, y);
+      y += 6;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(0, 0, 0);
+      for (const b of bloques) {
+        y = lineaConSalto(doc, margin, y, `${b.etiqueta}:`, contentW, pageW);
+        for (const [etiqueta, valor] of b.campos) {
+          if (valor) {
+            y = lineaConSalto(doc, margin, y, `  - ${etiqueta}: ${valor}`, contentW, pageW);
+          }
+        }
+      }
+      y += 2;
+    }
   }
   y += 4;
 
@@ -266,7 +472,8 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     if (antecedentesMedicos.length > 0) {
       y = lineaConSalto(doc, margin, y, "Antecedentes médicos/quirúrgicos:", contentW, pageW);
       for (const a of antecedentesMedicos) {
-        const partes = [a.tipo, a.descripcion, a.fecha, a.anio, a.complicaciones, a.secuelas].filter(Boolean);
+        const tipoLabel = (TIPO_ANTECEDENTE_LABELS as any)[a.tipo] || a.tipo;
+        const partes = [tipoLabel, a.descripcion, a.fecha, a.anio, a.complicaciones && `Complicaciones: ${a.complicaciones}`, a.secuelas && `Secuelas: ${a.secuelas}`].filter(Boolean);
         y = lineaConSalto(doc, margin, y, `• ${partes.join(" — ")}`, contentW, pageW);
       }
     }
@@ -411,7 +618,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
       r.horaCena && `Cena: ${r.horaCena}`,
       r.horaDormir && `Se acuesta: ${r.horaDormir}`,
     ].filter(Boolean);
-    if (horarios.length > 0 || r.actividades) {
+    if (horarios.length > 0 || r.actividades || r.intervaloEntreComidas || r.ingestaNocturna || r.relacionEntrenamiento || (r.otrasComidas || []).length > 0) {
       y = verificarSalto(doc, y, pageW);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(12);
@@ -426,6 +633,23 @@ export async function generarPDFConsulta(pacienteId: string | number) {
       }
       if (r.actividades) {
         y = lineaConSalto(doc, margin, y, `Actividades: ${r.actividades}`, contentW, pageW);
+      }
+      if (r.intervaloEntreComidas) {
+        y = lineaConSalto(doc, margin, y, `Intervalo aproximado entre comidas: ${r.intervaloEntreComidas}`, contentW, pageW);
+      }
+      if (r.ingestaNocturna) {
+        y = lineaConSalto(doc, margin, y, `Ingesta nocturna: ${r.ingestaNocturna}`, contentW, pageW);
+      }
+      if (r.relacionEntrenamiento) {
+        y = lineaConSalto(doc, margin, y, `Relación con entrenamiento: ${r.relacionEntrenamiento}`, contentW, pageW);
+      }
+      if ((r.otrasComidas || []).length > 0) {
+        y = lineaConSalto(doc, margin, y, "Otras comidas / meriendas:", contentW, pageW);
+        for (const c of r.otrasComidas) {
+          const reg = c.regularidad === "fijo" ? "Horario fijo" : c.regularidad === "variable" ? "Variable" : c.regularidad === "irregular" ? "Irregular" : "";
+          const partes = [c.nombre || "Sin nombre", c.hora, reg].filter(Boolean);
+          y = lineaConSalto(doc, margin, y, `• ${partes.join(" — ")}`, contentW, pageW);
+        }
       }
       y += 4;
     }
@@ -487,7 +711,9 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   const sint = (paciente as any).sintomas || {};
   const tieneSintomas = Object.values(sint).some((v: any) => v === true || (typeof v === "string" && v)) ||
     (paciente as any).colorOrina || (paciente as any).ansiedadAlimentaria?.activo ||
-    (paciente as any).calidadSueno?.calidad || (paciente as any).frecuenciaEvacuaciones || (paciente as any).escalaBristol;
+    (paciente as any).calidadSueno?.calidad || (paciente as any).calidadSueno?.horas ||
+    (paciente as any).frecuenciaEvacuaciones || (paciente as any).escalaBristol ||
+    (paciente as any).detallesSintomas || (paciente as any).ansiedadAlimentaria?.momentos?.length;
   if (tieneSintomas) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
@@ -528,10 +754,16 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     if ((paciente as any).ansiedadAlimentaria?.activo) {
       const ans = (paciente as any).ansiedadAlimentaria;
       y = lineaConSalto(doc, margin, y, `Ansiedad alimentaria: ${ans.vecesSemana || 0} vez/veces por semana`, contentW, pageW);
+      if ((ans.momentos || []).length > 0) {
+        y = lineaConSalto(doc, margin, y, `Momentos de ansiedad (horas): ${ans.momentos.join(", ")}`, contentW, pageW);
+      }
     }
-    if ((paciente as any).calidadSueno?.calidad) {
+    if ((paciente as any).calidadSueno?.calidad || (paciente as any).calidadSueno?.horas) {
       const sue = (paciente as any).calidadSueno;
-      y = lineaConSalto(doc, margin, y, `Sueño: ${sue.horas || ""} h — ${labels[sue.calidad] || sue.calidad}`, contentW, pageW);
+      y = lineaConSalto(doc, margin, y, `Sueño: ${sue.horas ? `${sue.horas} h` : ""}${sue.calidad ? ` — ${labels[sue.calidad] || sue.calidad}` : ""}`, contentW, pageW);
+    }
+    if ((paciente as any).detallesSintomas) {
+      y = lineaConSalto(doc, margin, y, `Detalles adicionales (ansiedad / sueño): ${(paciente as any).detallesSintomas}`, contentW, pageW);
     }
     y += 4;
   }
@@ -548,10 +780,18 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   doc.setFontSize(9);
   doc.setTextColor(0, 0, 0);
 
+  const nombreAlimento = (id: string) => ALIMENTOS.find((a) => a.id === id)?.nombre || id;
   const anamnesis = [
+    `Alergias: ${textoSi(paciente.alergias)}`,
     `Preferencias alimentarias: ${textoSi(paciente.preferencias)}`,
     `Intolerancias: ${textoSi(paciente.intolerancias)}`,
     `Aversiones: ${textoSi(paciente.aversiones)}`,
+    ...((paciente as any).preferenciasAlimentos?.length
+      ? [`Alimentos preferidos: ${(paciente as any).preferenciasAlimentos.map(nombreAlimento).join(", ")}`]
+      : []),
+    ...((paciente as any).aversionesAlimentos?.length
+      ? [`Alimentos evitados: ${(paciente as any).aversionesAlimentos.map(nombreAlimento).join(", ")}`]
+      : []),
   ];
   for (const a of anamnesis) {
     y = lineaConSalto(doc, margin, y, a, contentW, pageW);
@@ -731,7 +971,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
 
   // Sección 8b: Exámenes bioquímicos
   const examenesBioq = (paciente as any).examenesBioquimicos;
-  if (examenesBioq && examenesBioq.disponibilidad === "si" && (examenesBioq.examenes?.length > 0 || examenesBioq.historial?.length > 0)) {
+  if (examenesBioq && (examenesBioq.examenes?.length > 0 || examenesBioq.historial?.length > 0)) {
     y = verificarSalto(doc, y, pageW);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
@@ -744,15 +984,37 @@ export async function generarPDFConsulta(pacienteId: string | number) {
 
     if (examenesBioq.examenes?.length > 0) {
       for (const ex of examenesBioq.examenes) {
-        const partes = [ex.parametro, ex.resultado && `${ex.resultado} ${ex.unidad || ""}`, ex.interpretacion, ex.fecha].filter(Boolean);
+        const partes = [
+          ex.parametro,
+          ex.resultado && `${ex.resultado} ${ex.unidad || ""}`,
+          ex.interpretacion,
+          ex.fecha,
+          ex.laboratorio && `Laboratorio: ${ex.laboratorio}`,
+        ].filter(Boolean);
         y = lineaConSalto(doc, margin, y, `• ${partes.join(" — ")}`, contentW, pageW);
+        if (ex.observaciones) {
+          y = lineaConSalto(doc, margin, y, `   Observaciones: ${ex.observaciones}`, contentW, pageW);
+        }
+        if (ex.archivo) {
+          y = await dibujarAdjunto(doc, ex.archivo, ex.archivoNombre || "Adjunto del examen", margin, y + 1, contentW / 2, 70, pageW);
+          y += 2;
+        }
       }
     }
     if (examenesBioq.historial?.length > 0) {
       y = lineaConSalto(doc, margin, y, "Historial:", contentW, pageW);
       for (const h of examenesBioq.historial) {
-        const resumen = h.examenes.map((ex: any) => `${ex.parametro}${ex.resultado ? `=${ex.resultado}` : ""}`).join(", ");
+        const resumen = (h.examenes || []).map((ex: any) => `${ex.parametro}${ex.resultado ? `=${ex.resultado}` : ""}`).join(", ");
         y = lineaConSalto(doc, margin, y, `• ${h.fecha}: ${resumen}`, contentW, pageW);
+        if (h.observaciones) {
+          y = lineaConSalto(doc, margin, y, `   Observaciones: ${h.observaciones}`, contentW, pageW);
+        }
+        for (const ex of h.examenes || []) {
+          if (ex.archivo) {
+            y = await dibujarAdjunto(doc, ex.archivo, ex.archivoNombre || `${ex.parametro} — adjunto`, margin, y + 1, contentW / 2, 70, pageW);
+            y += 2;
+          }
+        }
       }
     }
     y += 4;
@@ -818,7 +1080,9 @@ export async function generarPDFConsulta(pacienteId: string | number) {
   doc.setFontSize(9);
   doc.setTextColor(0, 0, 0);
 
-  if (paciente.objetivos && paciente.objetivos.length > 0) {
+  if (typeof (paciente as any).objetivos === "string" && (paciente as any).objetivos) {
+    y = lineaConSalto(doc, margin, y, limpiarTexto((paciente as any).objetivos), contentW, pageW);
+  } else if (paciente.objetivos && paciente.objetivos.length > 0) {
     for (const obj of paciente.objetivos) {
       if (obj.texto) {
         const txt = limpiarTexto(obj.texto);
@@ -859,6 +1123,47 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setTextColor(0, 0, 0);
     y = lineaConSalto(doc, margin, y, paciente.proximaConsulta, contentW, pageW);
     y += 4;
+  }
+
+  // Sección 11b: Historial de cierres de consulta
+  let registrosCierres: any[] = [];
+  try {
+    const rawRegistros = JSON.parse(localStorage.getItem("registrosAntropometria") || "[]");
+    if (Array.isArray(rawRegistros)) {
+      registrosCierres = rawRegistros
+        .filter(
+          (r: any) =>
+            String(r.pacienteId) === String(pacienteId) &&
+            (r.resumenConsulta || r.observacionesEnfoque),
+        )
+        .sort((a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+    }
+  } catch {
+    /* ignore */
+  }
+
+  if (registrosCierres.length > 0) {
+    y += 4;
+    y = verificarSalto(doc, y, pageW);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(107, 0, 179);
+    doc.text("11b. Historial de cierres de consulta", margin, y);
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(0, 0, 0);
+    for (const c of registrosCierres) {
+      const fecha = c.fecha ? new Date(c.fecha).toLocaleString("es-ES") : "";
+      y = lineaConSalto(doc, margin, y, `${fecha || "Sin fecha"}`, contentW, pageW);
+      if (c.resumenConsulta) {
+        y = lineaConSalto(doc, margin, y, `  Resumen y material: ${limpiarTexto(c.resumenConsulta)}`, contentW, pageW);
+      }
+      if (c.observacionesEnfoque) {
+        y = lineaConSalto(doc, margin, y, `  Observaciones / enfoque: ${limpiarTexto(c.observacionesEnfoque)}`, contentW, pageW);
+      }
+      y += 2;
+    }
   }
 
   y += 2;

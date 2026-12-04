@@ -894,6 +894,7 @@ const NFTMarketplace = () => {
         )}
       </Card>
 
+      {/* [OCULTO] Campo duplicado: los antecedentes se registran en "Antecedentes médicos y quirúrgicos" de abajo.
       <Card extra="w-full p-4">
         <div className="mb-4 flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-100 text-xl">🏥</span>
@@ -927,10 +928,9 @@ const NFTMarketplace = () => {
             ),
           )}
         </div>
-        
-      </Card>
 
-      <div id="seccion-antecedentes" style={{ scrollMarginTop: "7rem" }} />
+      </Card>
+      */}
 
       {/* Ambito de Atencion */}
       <Card extra="w-full p-4">
@@ -983,6 +983,7 @@ const NFTMarketplace = () => {
               otherPlaceholder="Especificar tipo de paciente no listado..."
               placeholder="Seleccionar tipo de paciente..."
             />
+            {/* Etiquetas "calculado por edad" ocultas a pedido.
             {POBLACION_AUTO.filter((p) =>
               (paciente.poblacionObjetivo || []).includes(p),
             ).map((p) => (
@@ -994,6 +995,7 @@ const NFTMarketplace = () => {
                 {POBLACION_OBJETIVO_LABELS[p]} (calculado por edad)
               </span>
             ))}
+            */}
           </div>
         </div>
       </Card>
@@ -1012,6 +1014,8 @@ const NFTMarketplace = () => {
           onChange={handleSituacionClinicaChange}
         />
       </Card>
+
+      <div id="seccion-antecedentes" style={{ scrollMarginTop: "7rem" }} />
 
       {/* Antecedentes Medicos Estructurados */}
       <Card extra="w-full p-4">
@@ -1316,6 +1320,7 @@ const NFTMarketplace = () => {
               unidades: ["unidades/semana", "unidades/día", "vasos/semana", "latas/semana"],
               nota: "1 unidad ≈ cerveza 330 ml, vino 150 ml o destilado 40 ml.",
             },
+            /* [OCULTO] Duplicado con el panel "Actividad Física / Entrenamientos".
             {
               key: "ejercicio",
               label: "Ejercicio físico",
@@ -1323,6 +1328,7 @@ const NFTMarketplace = () => {
               unidades: ["minutos/sesión", "horas/sesión", "minutos/semana", "horas/semana"],
               nota: "Indique los minutos exactos de cada sesión (ej: 45).",
             },
+            */
             {
               key: "agua",
               label: "Consumo de agua",

@@ -40,6 +40,14 @@ import {
   POBLACION_OBJETIVO_LABELS,
 } from "views/admin/pacientes/types";
 
+/** ¿El adjunto de un examen es una imagen (foto subida) o un PDF/informe? */
+const esImagenAdjunta = (archivo?: string, nombre?: string): boolean => {
+  if (!archivo) return false;
+  if (archivo.startsWith("data:image/")) return true;
+  if (archivo.startsWith("data:")) return false;
+  return /\.(png|jpe?g|gif|webp|bmp|svg|heic|avif)$/i.test(nombre || "");
+};
+
 const renderObjetivos = (objetivos: string | Objetivo[] | undefined): string => {
   if (!objetivos) return "No se definieron objetivos específicos.";
   if (typeof objetivos === "string") return objetivos || "No se definieron objetivos específicos.";
@@ -505,6 +513,7 @@ const HistoriaNutricional = () => {
                 { label: "Sexo", value: paciente.sexo === "masculino" ? "Masculino" : paciente.sexo === "femenino" ? "Femenino" : "—" },
                 { label: "Fecha nacimiento", value: paciente.fechaNacimiento || "—" },
                 { label: "Ocupación", value: paciente.ocupacion },
+                { label: "Representante", value: paciente.representante || "—" },
                 { label: "Teléfono", value: paciente.telefono },
                 { label: "Email", value: paciente.email },
               ].map((item, i) => (
@@ -578,11 +587,28 @@ const HistoriaNutricional = () => {
             <h4 className="mb-4 flex items-center gap-2 text-lg font-bold text-red-500">
               <MdLocalHospital /> Antecedentes Médicos y Quirúrgicos
             </h4>
-            <div className="rounded-xl border border-gray-200 p-4">
-              <p className="whitespace-pre-line text-sm text-navy-700">
-                {paciente.antecedentesQuirurgicos || "No se registraron antecedentes."}
-              </p>
-            </div>
+            {(paciente.antecedentesMedicos || []).length > 0 ? (
+              <div className="space-y-2">
+                {paciente.antecedentesMedicos.map((a) => (
+                  <div key={a.id} className="rounded-xl border border-gray-200 p-3 text-sm">
+                    <p className="font-bold text-navy-700">
+                      {TIPO_ANTECEDENTE_LABELS[a.tipo]}: {a.descripcion}
+                    </p>
+                    {(a.fecha || a.anio) && (
+                      <p className="text-xs text-gray-500">{a.fecha || a.anio}</p>
+                    )}
+                    {a.complicaciones && <p className="text-xs text-gray-600">Complicaciones: {a.complicaciones}</p>}
+                    {a.secuelas && <p className="text-xs text-gray-600">Secuelas: {a.secuelas}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-gray-200 p-4">
+                <p className="whitespace-pre-line text-sm text-navy-700">
+                  {paciente.antecedentesQuirurgicos || "No se registraron antecedentes."}
+                </p>
+              </div>
+            )}
           </Card>
 
           {/* Hábitos */}
@@ -827,7 +853,7 @@ const HistoriaNutricional = () => {
 
           {(() => {
             const haySintomas = paciente.sintomas && Object.values(paciente.sintomas).some((v) => v === true || (typeof v === "string" && v));
-            return haySintomas || paciente.colorOrina || paciente.ansiedadAlimentaria?.activo || paciente.calidadSueno?.calidad || paciente.frecuenciaEvacuaciones || paciente.escalaBristol;
+            return haySintomas || paciente.colorOrina || paciente.ansiedadAlimentaria?.activo || paciente.calidadSueno?.calidad || paciente.calidadSueno?.horas || paciente.frecuenciaEvacuaciones || paciente.escalaBristol || paciente.detallesSintomas || (paciente.ansiedadAlimentaria?.momentos?.length ?? 0) > 0;
           })() && (
             <Card extra="p-6">
               <h4 className="mb-3 text-lg font-bold text-navy-700">Síntomas y Estilo de Vida</h4>
@@ -880,10 +906,28 @@ const HistoriaNutricional = () => {
                     <span className="font-bold text-navy-700">{paciente.ansiedadAlimentaria.vecesSemana} vez/veces por semana</span>
                   </div>
                 )}
+                {paciente.ansiedadAlimentaria?.activo && (paciente.ansiedadAlimentaria.momentos?.length ?? 0) > 0 && (
+                  <div className="flex justify-between border-b border-gray-100 pb-1">
+                    <span className="text-gray-500">Momentos de ansiedad (horas)</span>
+                    <span className="font-bold text-navy-700">{paciente.ansiedadAlimentaria.momentos.join(", ")}</span>
+                  </div>
+                )}
+                {paciente.calidadSueno?.horas && (
+                  <div className="flex justify-between border-b border-gray-100 pb-1">
+                    <span className="text-gray-500">Horas de sueño</span>
+                    <span className="font-bold text-navy-700">{paciente.calidadSueno.horas}</span>
+                  </div>
+                )}
                 {paciente.calidadSueno?.calidad && (
                   <div className="flex justify-between border-b border-gray-100 pb-1">
                     <span className="text-gray-500">Calidad de sueño</span>
                     <span className="font-bold text-navy-700">{paciente.calidadSueno.calidad === "buena" ? "Buena" : paciente.calidadSueno.calidad === "regular" ? "Regular" : paciente.calidadSueno.calidad === "mala" ? "Mala" : ""}</span>
+                  </div>
+                )}
+                {paciente.detallesSintomas && (
+                  <div>
+                    <p className="text-xs font-bold uppercase text-gray-500">Detalles adicionales (ansiedad / sueño)</p>
+                    <p className="mt-1 whitespace-pre-line text-sm text-navy-700">{paciente.detallesSintomas}</p>
                   </div>
                 )}
               </div>
@@ -910,7 +954,7 @@ const HistoriaNutricional = () => {
             </div>
           </Card>
 
-          {/* Antecedentes estructurados */}
+          {/* Duplicado: los antecedentes médicos/quirúrgicos ya se muestran en la tarjeta de la columna izquierda.
           {paciente.antecedentesMedicos && paciente.antecedentesMedicos.length > 0 && (
             <Card extra="p-6">
               <h4 className="mb-4 text-lg font-bold text-navy-700">Antecedentes Médicos y Quirúrgicos</h4>
@@ -930,7 +974,7 @@ const HistoriaNutricional = () => {
               </div>
             </Card>
           )}
-
+          */}
           {/* Antecedentes familiares estructurados */}
           {paciente.antecedentesFamiliares && paciente.antecedentesFamiliares.length > 0 && (
             <Card extra="p-6">
@@ -1145,7 +1189,10 @@ const HistoriaNutricional = () => {
           </div>
 
           {/* Exámenes bioquímicos */}
-          {paciente.examenesBioquimicos && paciente.examenesBioquimicos.disponibilidad === "si" && (
+          {paciente.examenesBioquimicos &&
+            (paciente.examenesBioquimicos.disponibilidad === "si" ||
+              (paciente.examenesBioquimicos.examenes || []).length > 0 ||
+              (paciente.examenesBioquimicos.historial || []).length > 0) && (
             <Card extra="p-6">
               <h4 className="mb-4 text-lg font-bold text-navy-700">Exámenes Bioquímicos</h4>
               {paciente.examenesBioquimicos.examenes.length > 0 && (
@@ -1161,14 +1208,29 @@ const HistoriaNutricional = () => {
                       {ex.observaciones && <p className="col-span-full text-xs text-gray-600">{ex.observaciones}</p>}
                       {ex.archivo && (
                         <div className="col-span-full">
-                          <a
-                            href={ex.archivo}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs font-semibold text-brand-600 underline"
-                          >
-                            {ex.archivoNombre || "Ver informe/foto"}
-                          </a>
+                          {esImagenAdjunta(ex.archivo, ex.archivoNombre) ? (
+                            <figure className="mt-1">
+                              <a href={ex.archivo} target="_blank" rel="noreferrer">
+                                <img
+                                  src={ex.archivo}
+                                  alt={ex.archivoNombre || "Imagen adjunta del examen"}
+                                  className="max-h-64 w-auto max-w-full rounded-lg border border-gray-200 object-contain dark:border-white/10"
+                                />
+                              </a>
+                              <figcaption className="mt-1 text-xs text-gray-500">
+                                📎 {ex.archivoNombre || "Imagen adjunta"}
+                              </figcaption>
+                            </figure>
+                          ) : (
+                            <a
+                              href={ex.archivo}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs font-semibold text-brand-600 underline"
+                            >
+                              📎 {ex.archivoNombre || "Ver informe/foto"}
+                            </a>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1194,6 +1256,33 @@ const HistoriaNutricional = () => {
                           ))}
                         </div>
                         {h.observaciones && <p className="mt-1 text-xs text-gray-600">{h.observaciones}</p>}
+                        {(h.examenes || []).some((ex) => ex.archivo) && (
+                          <div className="mt-2 flex flex-wrap gap-3">
+                            {(h.examenes || [])
+                              .filter((ex) => ex.archivo)
+                              .map((ex) =>
+                                esImagenAdjunta(ex.archivo, ex.archivoNombre) ? (
+                                  <a key={ex.id} href={ex.archivo} target="_blank" rel="noreferrer">
+                                    <img
+                                      src={ex.archivo}
+                                      alt={ex.archivoNombre || "Imagen adjunta"}
+                                      className="max-h-40 w-auto max-w-[12rem] rounded-lg border border-gray-200 object-contain dark:border-white/10"
+                                    />
+                                  </a>
+                                ) : (
+                                  <a
+                                    key={ex.id}
+                                    href={ex.archivo}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs font-semibold text-brand-600 underline"
+                                  >
+                                    📎 {ex.archivoNombre || `${ex.parametro} — ver informe`}
+                                  </a>
+                                )
+                              )}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

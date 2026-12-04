@@ -29,7 +29,7 @@ const TIPOS: TipoSituacionClinica[] = [
 ];
 
 const PLACEHOLDERS: Record<TipoSituacionClinica, { motivo?: string; servicio?: string; diagnostico?: string }> = {
-  hospitalizacion: { motivo: "Motivo de ingreso", servicio: "Servicio / unidad", diagnostico: "Diagnóstico principal" },
+  hospitalizacion: { motivo: "Motivo de ingreso", servicio: "Clínica / ubicación", diagnostico: "Diagnóstico principal" },
   cirugia_reciente: { motivo: "Tipo de cirugía", diagnostico: "Diagnóstico" },
   cirugia_programada: { motivo: "Tipo de cirugía", diagnostico: "Diagnóstico" },
   infeccion_activa: { motivo: "Tipo de infección", diagnostico: "Diagnóstico" },
@@ -192,12 +192,12 @@ const SituacionClinicaPanel: React.FC<Props> = ({ value = [], onChange }) => {
             </div>
             {editando.tipo === "hospitalizacion" && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-gray-600">{PLACEHOLDERS[editando.tipo].servicio || "Servicio / unidad"}</label>
+                <label className="mb-1 block text-xs font-medium text-gray-600">{PLACEHOLDERS[editando.tipo].servicio || "Clínica / ubicación"}</label>
                 <input
                   type="text"
                   value={editando.servicio || ""}
                   onChange={(e) => actualizar("servicio", e.target.value)}
-                  placeholder={PLACEHOLDERS[editando.tipo].servicio || "Servicio / unidad"}
+                  placeholder={PLACEHOLDERS[editando.tipo].servicio || "Clínica / ubicación"}
                   className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none dark:border-white/10 dark:bg-navy-800 dark:text-white"
                 />
               </div>
