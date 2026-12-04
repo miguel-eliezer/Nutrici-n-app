@@ -43,5 +43,5 @@ jobs:
           releaseBody: "Versión estable generada automáticamente desde GitHub Actions."
           releaseDraft: false # Publicada automáticamente para que el actualizador la detecte
           prerelease: false
-          uploadUpdaterJson: true # Genera el latest.json que consulta la app
+          includeUpdaterJson: true # Genera el latest.json que consulta la app
           updaterJsonPreferNsis: true # Usa el .exe (NSIS) para las actualizaciones
