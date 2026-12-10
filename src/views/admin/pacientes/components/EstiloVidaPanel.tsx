@@ -3,6 +3,8 @@ import {
   Hidratacion,
   AnsiedadAlimentaria,
 } from "views/admin/pacientes/types";
+import type { Sintomatologia } from "data/sintomatologia";
+import { FormularioSintomatologia } from "views/admin/pacientes/components/SintomatologiaPanel";
 import Modal from "components/Modal";
 
 interface Props {
@@ -23,6 +25,9 @@ interface Props {
   onChangeEscala?: (valor: string) => void;
   detallesSintomas?: string;
   onChangeDetalles?: (valor: string) => void;
+  /** Sintomatología y funciones fisiológicas (sección embebida). */
+  sintomatologia?: Sintomatologia;
+  onChangeSintomatologia?: (valor: Sintomatologia) => void;
 }
 
 const EstiloVidaPanel: React.FC<Props> = ({
@@ -43,6 +48,8 @@ const EstiloVidaPanel: React.FC<Props> = ({
   onChangeEscala,
   detallesSintomas = "",
   onChangeDetalles,
+  sintomatologia,
+  onChangeSintomatologia,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -53,6 +60,12 @@ const EstiloVidaPanel: React.FC<Props> = ({
   if (calidadSueno.horas) resumen.push(`Sueño: ${calidadSueno.horas}h (${calidadSueno.calidad || ""})`);
   if (frecuenciaEvacuaciones) resumen.push(`Evacuaciones: ${frecuenciaEvacuaciones}`);
   if (escalaBristol) resumen.push(`Bristol: ${escalaBristol}`);
+  const sintomasMarcados = Object.values(sintomatologia?.sintomas || {}).filter(
+    (r) => r?.marcado
+  ).length;
+  if (sintomasMarcados > 0) resumen.push(`${sintomasMarcados} síntoma(s)`);
+  if (sintomatologia?.esfuerzoEvacuar) resumen.push(`Esfuerzo: ${sintomatologia.esfuerzoEvacuar}`);
+  if (sintomatologia?.urgenciaEvacuatoria) resumen.push("Urgencia evacuatoria: Sí");
 
   return (
     <div className="space-y-4">
@@ -67,7 +80,7 @@ const EstiloVidaPanel: React.FC<Props> = ({
       >
         <span className="flex items-center gap-2">
           <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-100 text-xs font-bold text-amber-600">🌿</span>
-          Síntomas y estilo de vida (hidratación, ansiedad, sueño, evacuaciones, Bristol)
+          Síntomas y estilo de vida (hidratación, ansiedad, sueño, evacuaciones, Bristol y síntomas frecuentes)
           <span className="ml-auto text-xs text-gray-400">→</span>
         </span>
       </button>
@@ -85,8 +98,8 @@ const EstiloVidaPanel: React.FC<Props> = ({
       <Modal
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
-        title="Detalles de estilo de vida"
-        size="lg"
+        title="Síntomas, estilo de vida y sintomatología"
+        size="2xl"
         footer={
           <button
             type="button"
@@ -328,6 +341,14 @@ const EstiloVidaPanel: React.FC<Props> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* ── Sintomatología y funciones fisiológicas (PDF de propuesta) ── */}
+          <div className="border-t border-dashed border-gray-300 pt-4 dark:border-white/10">
+            <FormularioSintomatologia
+              value={sintomatologia}
+              onChange={onChangeSintomatologia}
+            />
           </div>
         </div>
       </Modal>

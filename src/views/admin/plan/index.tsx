@@ -54,6 +54,7 @@ import {
   resolverDatosClinicosCalculo,
 } from "./utils/requerimientos";
 import { sugerirPuntosMejorar } from "./utils/sugerenciasPagina4";
+import { sugerirPuntosSintomatologia } from "./utils/sintomatologiaReglas";
 import { calcularComparacion, consumoPorGrupos, energiaEstimada, ETIQUETA_CORTA } from "utils/comparacionPauta";
 import { calcularIngestaHabitual } from "utils/ingestaHabitual";
 import { generarPlanNutricional } from "utils/generarPlanNutricional";
@@ -162,6 +163,7 @@ const PlanNutricional = () => {
   const [generandoPDF, setGenerandoPDF] = useState(false);
   const [objetivosPlan, setObjetivosPlan] = useState<any[]>([]);
   const [proximaConsultaPlan, setProximaConsultaPlan] = useState("");
+  const [cucharaAmarilla, setCucharaAmarilla] = useState(false);
   const [resumenConsultaPlan, setResumenConsultaPlan] = useState("");
   const [fechaPlan, setFechaPlan] = useState("");
   const [clinica, setClinica] = useState<{
@@ -350,6 +352,20 @@ const PlanNutricional = () => {
       da.imc = Number(antropometria.imc);
       cambios = true;
     }
+    // Concordancia con Antropometría: los campos de composición corporal se
+    // refrescan con el registro vigente para que el plan nunca muestre
+    // números discordantes (pedido por la clienta).
+    const refrescar = (campo: keyof typeof da, valor: unknown) => {
+      const v = Number(valor);
+      if (Number.isFinite(v) && v > 0 && Number(da[campo]) !== v) {
+        (da as any)[campo] = v;
+        cambios = true;
+      }
+    };
+    refrescar("cintura", antropometria?.cintura);
+    refrescar("grasaCorporal", antropometria?.grasaCorporal);
+    refrescar("masaMagra", antropometria?.masaMagra);
+    refrescar("ffmi", antropometria?.ffmi);
     const responsableGuardado = String(localStorage.getItem("profesionalResponsable") || "").trim();
     const profesionalResponsable = String(p.profesionalResponsable || responsableGuardado).trim();
     const cambiaResponsable = !p.profesionalResponsable && !!profesionalResponsable;
@@ -615,6 +631,7 @@ const PlanNutricional = () => {
     if (pcPaciente) {
       setObjetivosPlan(Array.isArray(pcPaciente.objetivos) ? pcPaciente.objetivos : []);
       setProximaConsultaPlan(pcPaciente.proximaConsulta || "");
+      setCucharaAmarilla(!!pcPaciente.cucharaAmarilla);
     }
     const contextoClinico = {
       condiciones: cliCargada.antecedentesClinicos.condiciones,
@@ -870,6 +887,7 @@ const PlanNutricional = () => {
             ...historias[idx],
             objetivos: objetivosPlan,
             proximaConsulta: proximaConsultaPlan,
+            cucharaAmarilla,
             parametrosBioquimicos: clinica.parametrosBioquimicos,
             evaluarProtVisceral: clinica.evaluarProtVisceral,
             objetivoHbA1c: clinica.objetivoHbA1c,
@@ -1525,13 +1543,32 @@ const PlanNutricional = () => {
     setPlan((prev) => {
       if (!prev || !paciente) return prev;
       const sugerencias = sugerirPuntosMejorar(paciente, anamnesis);
+
+      // Puntos derivados de la sintomatología (PDF §2): son borradores con
+      // regla de seguridad; la nutricionista aprueba antes de incorporarlos.
+      const puntosSintoma = sugerirPuntosSintomatologia(
+        paciente.sintomatologia,
+        paciente.app,
+        paciente.escalaBristol
+      ).map((p) => ({
+        titulo: p.requierePersonalizacion
+          ? `${p.titulo} (requiere personalización profesional)`
+          : p.titulo,
+        descripcion: `${p.descripcion} [Regla de seguridad: ${p.reglaSeguridad}]${
+          p.sintomasOrigen.length
+            ? ` (Síntomas origen: ${p.sintomasOrigen.join(", ")})`
+            : ""
+        }`,
+      }));
+
+      const sugerenciasTotales = [...sugerencias.puntos, ...puntosSintoma];
       const existentes = prev.pagina4.puntos.filter(
         (p) => (p.titulo || "").trim() !== ""
       );
       const usados = new Set(
         existentes.map((p) => (p.titulo || "").trim().toLowerCase())
       );
-      const disponibles = sugerencias.puntos.filter(
+      const disponibles = sugerenciasTotales.filter(
         (s) =>
           (s.titulo || "").trim() !== "" &&
           !usados.has(s.titulo.trim().toLowerCase())
@@ -3388,6 +3425,17 @@ const PlanNutricional = () => {
                 className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
               />
             </div>
+            <label className="flex cursor-pointer items-center gap-2 pt-1">
+              <input
+                type="checkbox"
+                checked={cucharaAmarilla}
+                onChange={(e) => setCucharaAmarilla(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+              />
+              <span className="text-sm text-gray-600 dark:text-gray-400">
+                Se entreg&oacute; la cuchara amarilla (medici&oacute;n de porciones)
+              </span>
+            </label>
           </div>
         ) : proximaConsultaPlan ? (
           <p className="text-sm font-bold text-navy-700">
@@ -3397,6 +3445,11 @@ const PlanNutricional = () => {
           </p>
         ) : (
           <p className="text-sm italic text-gray-400">No se ha programado una pr&oacute;xima consulta.</p>
+        )}
+        {!modoEdicion && cucharaAmarilla && (
+          <p className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+            Cuchara amarilla entregada
+          </p>
         )}
       </Card>
 

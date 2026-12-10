@@ -319,6 +319,7 @@ const ABBREV_APP: Record<string, string> = {
   reflujo: "Reflujo",
   colitisUlceroas: "Colitis ulcerosa",
   enfermedadRenal: "ERC",
+  litiasisRenal: "Litiasis renal",
   tca: "TCA",
   somp: "SOPQ",
 };

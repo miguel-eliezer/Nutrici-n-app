@@ -2291,7 +2291,13 @@ function reemplazarPagina3ConBloqueLimpio(
   const grasaPct = Number(registro?.grasaCorporal) || 0;
   const masaMagra = Number(registro?.masaMagra) || 0;
   const grasaKg = (peso * grasaPct) / 100;
-  const fmi = talla > 0 ? grasaKg / Math.pow(talla / 100, 2) : 0;
+  // FFMI (índice de masa libre de grasa) = masa magra / talla². Antes se
+  // calculaba con la masa grasa —eso es el FMI, no el FFMI— y el PDF
+  // mostraba 8.20 en vez del 20.34 del registro de Antropometría.
+  const ffmiDirecto = Number(registro?.ffmi) || 0;
+  const ffmiCalculado =
+    masaMagra > 0 && talla > 0 ? masaMagra / Math.pow(talla / 100, 2) : 0;
+  const ffmi = ffmiDirecto > 0 ? ffmiDirecto : ffmiCalculado;
 
   // Layout
   const col1X = 355;
@@ -2299,9 +2305,11 @@ function reemplazarPagina3ConBloqueLimpio(
   // ── Párrafo narrativo: Estado nutricional actual ──
   const grasaFmt = grasaPct > 0 ? grasaPct.toFixed(2) : "0.00";
   const grasaKgFmt = grasaKg > 0 ? grasaKg.toFixed(2) : "0.00";
-  const ffmFmt = fmi > 0 ? fmi.toFixed(2) : "0.00";
-  const cinturaFmt = Number(registro?.cintura) > 0 ? Number(registro?.cintura).toFixed(0) : "0";
-  const pesoFmt = peso > 0 ? peso.toFixed(0) : "0";
+  const ffmFmt = ffmi > 0 ? ffmi.toFixed(2) : "0.00";
+  // 1 decimal para que coincida exactamente con Antropometría y el plan
+  // (97.7 kg y 90.3 cm, no 98 kg / 90 cm redondeados).
+  const cinturaFmt = Number(registro?.cintura) > 0 ? Number(registro?.cintura).toFixed(1) : "0";
+  const pesoFmt = peso > 0 ? peso.toFixed(1) : "0";
   const tallaFmt = talla > 0 ? talla.toFixed(0) : "0";
   const imcFmt = Number(registro?.imc) > 0 ? Number(registro?.imc).toFixed(2) : "0.00";
   const grasaObj = grasaPct > 0 ? Math.max(15, grasaPct - 3.6).toFixed(1) : "15.0";
@@ -2872,7 +2880,7 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
   const textos: PlanTextos = {
     nombrePaciente: `${ctx.nombre} `,
     fechaConsulta: `Fecha de consulta: ${ctx.fechaConsulta} `,
-    proximaConsulta: `Próxima consulta: ${ctx.fechaProxima} `,
+    proximaConsulta: `Próxima consulta: ${ctx.fechaProxima}${(paciente as any)?.cucharaAmarilla ? " · Cuchara amarilla de porciones entregada" : ""} `,
     resumenPagina3: generarLineasResumenDesdeTemplate(allPages, ctx),
     ...construirTextosDesdePlan(ultimoPlan),
   };
@@ -2967,7 +2975,13 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     }
   }
 
-  if (allPages[2]) reemplazarPagina3ConBloqueLimpio(allPages[2], { pagina2: pagina2Data }, r, (paciente.sexo || "").toLowerCase().startsWith("f"), paciente);
+  // ── Página 4 del plan: "Estado nutricional actual" ────────────────────────
+  // FUERA del PDF por pedido de la nutricionista. NO se elimina el código:
+  // el llenado queda comentado abajo. Para reactivar la página: descomentar
+  // la línea de llenado y borrar las 2 líneas del splice que la quitan.
+  // if (allPages[2]) reemplazarPagina3ConBloqueLimpio(allPages[2], { pagina2: pagina2Data }, r, (paciente.sexo || "").toLowerCase().startsWith("f"), paciente);
+  const idxEstadoNutricional = pagesList.indexOf(allPages[2]);
+  if (idxEstadoNutricional >= 0) pagesList.splice(idxEstadoNutricional, 1);
   let paginasExtraCount = 0;
   if (allPages[3]) {
     const puntosFiltrados = (pagina4Data?.puntos || []).filter(

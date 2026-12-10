@@ -19,6 +19,7 @@ import {
   MdAssignment,
   MdPerson,
   MdNote,
+  MdFlag,
 } from "react-icons/md";
 import { Consulta, consultaVacia, normalizarConsulta, nuevoObjetivo } from "./types";
 import type { PlanNutricionalData } from "views/admin/plan/types";
@@ -909,6 +910,24 @@ const Consultas = () => {
 
         {/* Columna derecha */}
         <div className="space-y-5">
+          {ultimaAntropometria?.metas && (
+            <Card extra="p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <h4 className="flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">
+                  <MdFlag className="text-brand-500" /> Metas del paciente
+                </h4>
+                {ultimaAntropometria.fecha && (
+                  <span className="ml-auto rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+                    {new Date(ultimaAntropometria.fecha).toLocaleDateString("es-ES")}
+                  </span>
+                )}
+              </div>
+              <p className="whitespace-pre-line rounded-xl bg-gray-50 p-3 text-sm text-navy-700 dark:bg-navy-700/50 dark:text-gray-300">
+                {ultimaAntropometria.metas}
+              </p>
+            </Card>
+          )}
+
           <Card extra="p-5">
             <div className="mb-4 flex items-center justify-between">
               <h4 className="flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">

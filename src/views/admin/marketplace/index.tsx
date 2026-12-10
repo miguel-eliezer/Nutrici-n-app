@@ -265,6 +265,7 @@ const CONDICIONES_DEFAULT: CondicionesMedicas = {
   reflujo: false,
   colitisUlceroas: false,
   enfermedadRenal: false,
+  litiasisRenal: false,
   tca: false,
   somp: false,
   enfermedadHepatica: false,
@@ -611,6 +612,7 @@ const NFTMarketplace = () => {
     { key: "reflujo", label: "Reflujo" },
     { key: "colitisUlceroas", label: "Colitis ulcerosa" },
     { key: "enfermedadRenal", label: "Enfermedad renal" },
+    { key: "litiasisRenal", label: "Litiasis renal" },
     { key: "tca", label: "TCA" },
     { key: "somp", label: "Síndrome Ovárico Metabólico Poliendocrino (SOMP)" },
   ];
@@ -1483,6 +1485,10 @@ const NFTMarketplace = () => {
           onChangeEscala={(v) => handleInputChange("escalaBristol", v)}
           detallesSintomas={paciente.detallesSintomas}
           onChangeDetalles={(v) => handleInputChange("detallesSintomas", v)}
+          sintomatologia={paciente.sintomatologia}
+          onChangeSintomatologia={(sintomatologia) =>
+            setPaciente((prev) => ({ ...prev, sintomatologia }))
+          }
         />
       </Card>
 

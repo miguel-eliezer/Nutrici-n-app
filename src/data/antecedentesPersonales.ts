@@ -19,6 +19,7 @@ export const ANTECEDENTES_PERSONALES: AntecedentePersonalDef[] = [
   { clave: "reflujo", etiqueta: "Reflujo" },
   { clave: "colitisUlceroas", etiqueta: "Colitis ulcerosa" },
   { clave: "enfermedadRenal", etiqueta: "Enfermedad renal" },
+  { clave: "litiasisRenal", etiqueta: "Litiasis renal" },
   { clave: "tca", etiqueta: "TCA" },
   {
     clave: "somp",

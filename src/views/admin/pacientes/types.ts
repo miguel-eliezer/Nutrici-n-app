@@ -12,6 +12,7 @@ export type CondicionMedicaKey =
   | "reflujo"
   | "colitisUlceroas"
   | "enfermedadRenal"
+  | "litiasisRenal"
   | "tca"
   | "somp"
   | "enfermedadHepatica"
@@ -395,6 +396,10 @@ export interface PacienteHistoria {
   fechaModificacion?: string;
   horaModificacion?: string;
   proximaConsulta?: string;
+  /** Se entregó la cuchara amarilla de porciones en la consulta. */
+  cucharaAmarilla?: boolean;
+  /** Sintomatología y funciones fisiológicas (ficha del PDF de propuesta). */
+  sintomatologia?: import("data/sintomatologia").Sintomatologia;
   rutinaDiaria?: RutinaDiaria;
   entrenamientos?: Entrenamiento[];
   sintomas?: Sintomas;
@@ -439,6 +444,7 @@ export const CONDICIONES_MEDICAS_LABELS: Record<CondicionMedicaKey, string> = {
   reflujo: "Reflujo",
   colitisUlceroas: "Colitis ulcerosa",
   enfermedadRenal: "Enfermedad renal",
+  litiasisRenal: "Litiasis renal",
   tca: "TCA",
   somp: "Síndrome Ovárico Metabólico Poliendocrino (SOMP)",
   enfermedadHepatica: "Enfermedad hepática",
@@ -501,6 +507,7 @@ export const AMBITO_ATENCION_LABELS: Record<AmbitoAtencion, string> = {
 export const AMBITOS_CON_FICHA: AmbitoAtencion[] = [
   "clinica_hospitalaria",
   "aps",
+  "consulta_privada",
   "nutricion_deportiva",
   "teleconsulta",
   "visita_domiciliaria",

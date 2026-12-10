@@ -10,6 +10,7 @@ import {
   POBLACION_OBJETIVO_LABELS,
 } from "views/admin/pacientes/types";
 import { ALIMENTOS } from "data/alimentos";
+import { etiquetaSintoma, SINTOMAS_ALERTA } from "data/sintomatologia";
 
 applyPlugin(jsPDF);
 
@@ -766,6 +767,69 @@ export async function generarPDFConsulta(pacienteId: string | number) {
       y = lineaConSalto(doc, margin, y, `Detalles adicionales (ansiedad / sueño): ${(paciente as any).detallesSintomas}`, contentW, pageW);
     }
     y += 4;
+  }
+
+  // Sección 4f: Sintomatología y funciones fisiológicas (ficha de propuesta)
+  {
+    const sin = (paciente as any).sintomatologia;
+    const marcadosSin: [string, any][] = sin?.sintomas
+      ? Object.entries(sin.sintomas as Record<string, any>).filter(([, r]) => r?.marcado)
+      : [];
+    const tieneSintomatologia =
+      !!sin &&
+      (!!sin.esfuerzoEvacuar ||
+        typeof sin.urgenciaEvacuatoria === "boolean" ||
+        typeof sin.evacuacionIncompleta === "boolean" ||
+        marcadosSin.length > 0);
+
+    if (tieneSintomatologia) {
+      y = verificarSalto(doc, y, pageW);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(107, 0, 179);
+      doc.text("4f. Sintomatología y funciones fisiológicas", margin, y);
+      y += 6;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(0, 0, 0);
+
+      if (sin.esfuerzoEvacuar) {
+        y = lineaConSalto(doc, margin, y, `Esfuerzo al evacuar: ${sin.esfuerzoEvacuar}`, contentW, pageW);
+      }
+      if (typeof sin.urgenciaEvacuatoria === "boolean") {
+        y = lineaConSalto(doc, margin, y, `Urgencia evacuatoria: ${sin.urgenciaEvacuatoria ? "Sí" : "No"}`, contentW, pageW);
+      }
+      if (typeof sin.evacuacionIncompleta === "boolean") {
+        y = lineaConSalto(doc, margin, y, `Evacuación incompleta: ${sin.evacuacionIncompleta ? "Sí" : "No"}`, contentW, pageW);
+      }
+
+      for (const [id, reg] of marcadosSin) {
+        const partes = [
+          reg.frecuencia && `Frec.: ${reg.frecuencia}`,
+          reg.intensidad && `Intensidad: ${reg.intensidad}`,
+          reg.tiempo && `Tiempo: ${reg.tiempo}`,
+        ].filter(Boolean);
+        y = lineaConSalto(
+          doc, margin, y,
+          `• ${etiquetaSintoma(id)}${partes.length ? ` — ${partes.join(" · ")}` : ""}`,
+          contentW, pageW
+        );
+        if (reg.observaciones) {
+          y = lineaConSalto(doc, margin, y, `   Observaciones: ${reg.observaciones}`, contentW, pageW);
+        }
+      }
+
+      // Alertas clínicas (PDF §5): nunca se resuelven con recomendación automática.
+      const alertas = marcadosSin.map(([id]) => SINTOMAS_ALERTA[id]).filter(Boolean);
+      if (alertas.length > 0) {
+        y = lineaConSalto(
+          doc, margin, y,
+          `⚠ Alerta clínica (requiere valoración profesional): ${alertas.join(", ")}`,
+          contentW, pageW
+        );
+      }
+      y += 4;
+    }
   }
 
   // Sección 5: Anamnesis alimentaria

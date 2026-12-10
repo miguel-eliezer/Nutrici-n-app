@@ -44,6 +44,7 @@ export const FICHAS_PATOLOGIAS: FichaPatologiaDef[] = [
     clave: "litiasisRenal",
     etiqueta: "Litiasis renal",
     archivo: "litiasis-renal.pdf.bin",
+    appFlag: "litiasisRenal",
   },
 ];
 

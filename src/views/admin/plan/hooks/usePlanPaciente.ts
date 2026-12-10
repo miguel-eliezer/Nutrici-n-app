@@ -16,6 +16,10 @@ interface PacienteInfo {
   habitos?: any;
   sintomas?: any;
   entrenamientos?: any[];
+  /** Antecedentes patológicos personales (para cruce clínico del PDF §3). */
+  app?: Record<string, boolean>;
+  /** Sintomatología y funciones fisiológicas (ficha del PDF). */
+  sintomatologia?: import("data/sintomatologia").Sintomatologia;
 }
 
 interface AntropometriaInfo {
@@ -87,6 +91,8 @@ export function usePlanPaciente(pacienteId: string | undefined): UsePlanPaciente
       habitos: historia.habitos || {},
       sintomas: historia.sintomas || {},
       entrenamientos: historia.entrenamientos || [],
+      app: historia.app || {},
+      sintomatologia: historia.sintomatologia || undefined,
     });
 
     const rawRegistros = localStorage.getItem("registrosAntropometria");
