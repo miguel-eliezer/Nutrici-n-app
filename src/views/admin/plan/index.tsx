@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
+import Modal from "components/Modal";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { esTauri, escribirClave } from "utils/persistencia";
@@ -69,6 +70,7 @@ import {
   MdEdit,
   MdPictureAsPdf,
   MdLightbulb,
+  MdChecklist,
   MdTrackChanges,
   MdCalendarToday,
   MdNote,
@@ -199,6 +201,15 @@ const PlanNutricional = () => {
       poblacion?: string;
     })[]
   >([]);
+  /** Vista ampliada de la tabla de distribución (pedido: verla completa). */
+  const [distAmpliada, setDistAmpliada] = useState(false);
+  /** Tiempos de comida ocultos en la tabla (se pueden quitar y volver a agregar). */
+  const [comidasOcultas, setComidasOcultas] = useState<string[]>([]);
+  const comidasActivas = comidasOrden.filter((c) => !comidasOcultas.includes(c));
+  /** Selector múltiple de sugerencias (pedido: elegir varias a la vez). */
+  const [modalSug, setModalSug] = useState(false);
+  const [listaSug, setListaSug] = useState<PuntoMejorar[]>([]);
+  const [selSug, setSelSug] = useState<number[]>([]);
   const esPrimeraCreacion = useRef(false);
   const planBaseRef = useRef<PlanNutricionalData | null>(null);
   const prescAnteriorRef = useRef("");
@@ -1539,6 +1550,73 @@ const PlanNutricional = () => {
     });
   };
 
+  /** Todas las sugerencias aún no incorporadas al plan (anamnesis + síntomas). */
+  const calcularSugerenciasDisponibles = (): PuntoMejorar[] => {
+    if (!plan || !paciente) return [];
+    const base = sugerirPuntosMejorar(paciente, anamnesis);
+    const sint = sugerirPuntosSintomatologia(
+      paciente.sintomatologia,
+      paciente.app,
+      paciente.escalaBristol
+    ).map((p) => ({
+      titulo: p.requierePersonalizacion
+        ? `${p.titulo} (requiere personalización profesional)`
+        : p.titulo,
+      descripcion: `${p.descripcion} [Regla de seguridad: ${p.reglaSeguridad}]${
+        p.sintomasOrigen.length
+          ? ` (Síntomas origen: ${p.sintomasOrigen.join(", ")})`
+          : ""
+      }`,
+    }));
+    const todas = [...base.puntos, ...sint].filter(
+      (s) => (s.titulo || "").trim() !== ""
+    );
+    const existentes = new Set(
+      (plan.pagina4?.puntos || []).map((p) => (p.titulo || "").trim().toLowerCase())
+    );
+    const vistas = new Set<string>();
+    return todas.filter((s) => {
+      const k = s.titulo.trim().toLowerCase();
+      if (existentes.has(k) || vistas.has(k)) return false;
+      vistas.add(k);
+      return true;
+    });
+  };
+
+  const abrirSelectorSugerencias = () => {
+    setSelSug([]);
+    setListaSug(calcularSugerenciasDisponibles());
+    setModalSug(true);
+  };
+
+  /** Agrega al plan solo las sugerencias marcadas (sin duplicados). */
+  const agregarSeleccionadas = () => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const nuevas = selSug
+        .map((i) => listaSug[i])
+        .filter((s): s is PuntoMejorar => !!s);
+      if (nuevas.length === 0) return prev;
+      const existentes = prev.pagina4.puntos.filter(
+        (p) => (p.titulo || "").trim() !== ""
+      );
+      const usados = new Set(
+        existentes.map((p) => p.titulo.trim().toLowerCase())
+      );
+      const agregadas = nuevas.filter(
+        (s) => !usados.has(s.titulo.trim().toLowerCase())
+      );
+      if (agregadas.length === 0) return prev;
+      return {
+        ...prev,
+        pagina4: { ...prev.pagina4, puntos: [...existentes, ...agregadas] },
+      };
+    });
+    setModalSug(false);
+    setSelSug([]);
+    setListaSug([]);
+  };
+
   const aplicarSugerencias = () => {
     setPlan((prev) => {
       if (!prev || !paciente) return prev;
@@ -1988,7 +2066,12 @@ const PlanNutricional = () => {
           }
           return !!f.appKey && appAntecedentes[f.appKey] === true;
         });
-        if (fichas.length === 0) return null;
+        // Fichas que la app NO sugiere para este paciente: se listan aparte
+        // para que se puedan agregar igualmente (pedido por la nutricionista).
+        const otrasFichas = fichasCustom.filter(
+          (f) => !fichas.some((s) => s.id === f.id)
+        );
+        if (fichas.length === 0 && otrasFichas.length === 0) return null;
         const seleccionadas = fichasSeleccionadas;
         return (
           <Card extra="p-6">
@@ -2021,9 +2104,112 @@ const PlanNutricional = () => {
                 );
               })}
             </div>
+            {otrasFichas.length > 0 && (
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-semibold uppercase text-gray-500">
+                  Otras fichas disponibles — también se pueden agregar
+                </p>
+                <div className="max-h-64 space-y-2 overflow-y-auto">
+                  {otrasFichas.map((ficha) => {
+                    const activa = seleccionadas.includes(ficha.id);
+                    return (
+                      <label
+                        key={ficha.id}
+                        className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 px-3 py-2"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={activa}
+                          onChange={(e) => {
+                            void alternarFicha(ficha.id, e.target.checked);
+                          }}
+                          className="h-4 w-4"
+                        />
+                        <span className="text-sm font-medium text-navy-700">
+                          Agregar ficha de {ficha.etiqueta}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </Card>
         );
       })()}
+
+      {/* Selector múltiple de sugerencias (elegir varias a la vez) */}
+      <Modal
+        isOpen={modalSug}
+        onClose={() => setModalSug(false)}
+        title="Elegir sugerencias de puntos a mejorar"
+        size="lg"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setModalSug(false)}
+              className="rounded-xl bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-200 dark:bg-navy-700 dark:text-white"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={agregarSeleccionadas}
+              disabled={selSug.length === 0}
+              className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Agregar seleccionadas ({selSug.length})
+            </button>
+          </>
+        }
+      >
+        {listaSug.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            No hay sugerencias pendientes: todas las disponibles ya están en el
+            plan.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-xs text-gray-500">
+              Marca las sugerencias que quieras incorporar al plan — puedes
+              seleccionar varias a la vez.
+            </p>
+            {listaSug.map((s, i) => {
+              const activa = selSug.includes(i);
+              return (
+                <label
+                  key={i}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                    activa
+                      ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20"
+                      : "border-gray-200 hover:border-brand-300 dark:border-white/10"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={activa}
+                    onChange={() =>
+                      setSelSug((prev) =>
+                        activa ? prev.filter((x) => x !== i) : [...prev, i]
+                      )
+                    }
+                    className="mt-0.5 h-4 w-4"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-navy-700 dark:text-white">
+                      {s.titulo}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+                      {s.descripcion}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </Modal>
 
       {!modoNuevoPlan && planesHistorial.length > 0 && (
             <Card extra="p-6">
@@ -2791,39 +2977,86 @@ const PlanNutricional = () => {
       </Card>
 
       {/* Distribución por tiempo de comida */}
+      <div
+        className={distAmpliada ? "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 backdrop-blur-md" : ""}
+        style={distAmpliada ? { backgroundColor: "rgba(0, 0, 0, 0.5)" } : undefined}
+      >
+      <div className={distAmpliada ? "mt-10 w-full max-w-[1500px] rounded-2xl bg-white shadow-2xl dark:bg-navy-800" : ""}>
       <Card extra="p-6">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
             <MdRestaurantMenu className="text-brand-500" /> Distribución por tiempo de comida
           </h3>
-          {modoEdicion && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={aplicarSugerenciaDistribucion}
-              className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+              onClick={() => setDistAmpliada((v) => !v)}
+              className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-200"
             >
-              <MdLightbulb className="h-4 w-4" /> Sugerir distribución
+              {distAmpliada ? "Cerrar vista ampliada" : "Ampliar"}
             </button>
-          )}
+            {modoEdicion && (
+              <button
+                onClick={aplicarSugerenciaDistribucion}
+                className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+              >
+                <MdLightbulb className="h-4 w-4" /> Sugerir distribución
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Tiempos de comida: se pueden quitar y volver a agregar */}
+        {modoEdicion && (
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <span className="text-xs font-semibold text-gray-500">Tiempos de comida:</span>
+            {comidasOrden.map((c) => (
+              <label
+                key={c}
+                className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-navy-700"
+              >
+                <input
+                  type="checkbox"
+                  checked={!comidasOcultas.includes(c)}
+                  onChange={(e) =>
+                    setComidasOcultas((prev) =>
+                      e.target.checked ? prev.filter((x) => x !== c) : [...prev, c]
+                    )
+                  }
+                  className="h-3.5 w-3.5"
+                />
+                {nombresComida[c]}
+              </label>
+            ))}
+          </div>
+        )}
+
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] text-sm">
+          <table className="w-full min-w-[900px] text-sm">
             <thead>
               <tr className="bg-brand-500 text-white text-xs uppercase tracking-wide">
                 <th className="px-3 py-2.5 text-left font-bold w-56">Grupo</th>
-                {comidasOrden.map((comida) => (
+                {comidasActivas.map((comida) => (
                   <th key={comida} className="px-3 py-2.5 text-center font-bold">
                     {nombresComida[comida]}
                   </th>
                 ))}
+                <th className="px-3 py-2.5 text-center font-bold">Total</th>
               </tr>
             </thead>
             <tbody>
-              {gruposDistribucion.map((grupo) => (
+              {gruposDistribucion.map((grupo) => {
+                // Total de porciones del grupo en los tiempos visibles.
+                const totalFila = comidasActivas.reduce((acc, c) => {
+                  const v = parseValorDistribucion(plan.distribucion[c]?.[grupo]).cantidad;
+                  const n = parseFloat(String(v).replace(",", "."));
+                  return acc + (Number.isFinite(n) ? n : 0);
+                }, 0);
+                return (
                 <tr key={grupo} className="border-b border-gray-100">
                   <td className="px-3 py-2.5 font-semibold text-navy-700 text-sm leading-snug w-56">
                     {nombresGrupoDistribucion[grupo]}
                   </td>
-                  {comidasOrden.map((comida) => {
+                  {comidasActivas.map((comida) => {
                     const parsed = parseValorDistribucion(plan.distribucion[comida]?.[grupo]);
                     const defaultTag = grupo === "carnesAG" ? "AG" : grupo === "carnesBG" ? "BG" : "";
                     const effectiveTag = parsed.tag || defaultTag;
@@ -2873,8 +3106,14 @@ const PlanNutricional = () => {
                     </td>
                     );
                   })}
+                  <td className="px-2 py-2 text-center">
+                    <span className="font-bold text-brand-600">
+                      {totalFila > 0 ? Math.round(totalFila * 100) / 100 : "—"}
+                    </span>
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -2882,6 +3121,8 @@ const PlanNutricional = () => {
           BG: Bajo en grasa · AG: Alto en grasa. Si no aplica, deja el selector en —.
         </p>
       </Card>
+      </div>
+      </div>
 
       {/* Diagnóstico nutricional */}
       <Card extra="p-6">
@@ -3015,6 +3256,12 @@ const PlanNutricional = () => {
                 className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
               >
                 <MdLightbulb className="h-4 w-4" /> Sugerir desde anamnesis
+              </button>
+              <button
+                onClick={abrirSelectorSugerencias}
+                className="flex items-center gap-1 rounded-lg bg-blue-100 px-3 py-1.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-200"
+              >
+                <MdChecklist className="h-4 w-4" /> Elegir sugerencias
               </button>
               <button
                 onClick={agregarPunto}

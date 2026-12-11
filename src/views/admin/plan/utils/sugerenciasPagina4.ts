@@ -308,9 +308,59 @@ export function sugerirPuntosMejorar(
     }
   }
 
+  // ── Sugerencias desde "Síntomas y Estilo de Vida" (pedido de la clienta) ──
+  // Se generan aunque no haya anamnesis cargada.
+  const puntosEstilo: { titulo: string; descripcion: string }[] = [];
+  if (String(paciente?.ansiedadAlimentaria || "").trim()) {
+    puntosEstilo.push({
+      titulo: "Manejo de la ansiedad alimentaria",
+      descripcion:
+        "Registrar los momentos de ansiedad y trabajar la regularidad de las tomas: programar horarios de comida, masticar despacio y usar técnicas de manejo (respiración, distracción) antes de recurrir a la alimentación.",
+    });
+  }
+  const suenoCalidad = String(paciente?.calidadSueno || "").trim().toLowerCase();
+  if (suenoCalidad === "regular" || suenoCalidad === "mala") {
+    puntosEstilo.push({
+      titulo: "Calidad del sueño",
+      descripcion:
+        "Revisar la higiene del sueño (horario estable, evitar pantallas y cafeína al final del día): un sueño irregular o insuficiente altera el apetito y la adherencia al plan.",
+    });
+  }
+  const colorOrina = String(paciente?.colorOrina || "").trim();
+  if (colorOrina === "amarillo_oscuro" || colorOrina === "marron") {
+    puntosEstilo.push({
+      titulo: "Hidratación según el color de orina",
+      descripcion:
+        "El color de orina oscuro indica hidratación baja: aumentar los líquidos de forma gradual (salvo restricción hídrica indicada) y reevaluar el color en la próxima consulta.",
+    });
+  } else if (colorOrina === "rojo") {
+    puntosEstilo.push({
+      titulo: "Color de orina rojo",
+      descripcion:
+        "Requiere valoración clínica antes de ajustar la alimentación: puede deberse a sangre, alimentos o medicación. Registrar el hallazgo y consultar al profesional.",
+    });
+  }
+  const frecEvac = String(paciente?.frecuenciaEvacuaciones || "")
+    .trim()
+    .toLowerCase();
+  if (frecEvac.includes("cada 3")) {
+    puntosEstilo.push({
+      titulo: "Evacuaciones poco frecuentes",
+      descripcion:
+        "Evacuar cada 3 días o más: revisar fibra dietética, líquidos y rutina de horarios; incorporar alimentos con fibra de forma gradual según tolerancia.",
+    });
+  } else if (frecEvac.includes("más de 3")) {
+    puntosEstilo.push({
+      titulo: "Evacuaciones frecuentes",
+      descripcion:
+        "Más de 3 evacuaciones al día: registrar duración, relación con comidas y posibles desencadenantes; si persiste o hay sangre o fiebre, derivar a valoración clínica.",
+    });
+  }
+
   if (!anamnesis || !Array.isArray(anamnesis.recordatorio24h)) {
+    const base = [...(puntoBristol ? [puntoBristol] : []), ...puntosEstilo];
     return {
-      puntos: puntoBristol ? [puntoBristol] : [{ titulo: "", descripcion: "" }],
+      puntos: base.length > 0 ? base : [{ titulo: "", descripcion: "" }],
       variabilidad: "",
     };
   }
@@ -318,6 +368,10 @@ export function sugerirPuntosMejorar(
   // El punto de Bristol siempre aparece primero
   if (puntoBristol) {
     agregarPunto(puntoBristol.titulo, puntoBristol.descripcion);
+  }
+  // Sugerencias desde "Síntomas y Estilo de Vida" (deduplicadas por título).
+  for (const p of puntosEstilo) {
+    agregarPunto(p.titulo, p.descripcion);
   }
 
   const tiempos = anamnesis.recordatorio24h.filter(

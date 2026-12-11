@@ -1046,14 +1046,56 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
 
+    // Etiqueta legible de la interpretación guardada.
+    const etiquetaInterp = (v?: string): string => {
+      const t = (v || "").trim().toLowerCase();
+      if (t === "normal") return "Normal";
+      if (t === "alto") return "Alto";
+      if (t === "bajo") return "Bajo";
+      if (t === "revision") return "Revisión profesional";
+      return v || "";
+    };
+
+    // Datos generales de la ficha (selector de perfil + cabecera)
+    const fichaEx = examenesBioq.ficha;
+    if (fichaEx && (fichaEx.perfilId || fichaEx.laboratorio || fichaEx.muestra)) {
+      const nombrePerfil =
+        fichaEx.perfilNombre ||
+        (fichaEx.perfilId ? `Perfil ${fichaEx.perfilId}` : "");
+      const cabecera = [
+        nombrePerfil,
+        fichaEx.fecha && `Fecha: ${fichaEx.fecha}`,
+        fichaEx.laboratorio && `Laboratorio: ${fichaEx.laboratorio}`,
+        fichaEx.muestra && `Muestra: ${fichaEx.muestra}`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      if (cabecera) {
+        doc.setFont("helvetica", "bold");
+        y = lineaConSalto(doc, margin, y, cabecera, contentW, pageW);
+        doc.setFont("helvetica", "normal");
+      }
+      if (fichaEx.observaciones) {
+        y = lineaConSalto(
+          doc,
+          margin,
+          y,
+          `Observaciones: ${fichaEx.observaciones}`,
+          contentW,
+          pageW,
+        );
+      }
+    }
+
     if (examenesBioq.examenes?.length > 0) {
       for (const ex of examenesBioq.examenes) {
         const partes = [
           ex.parametro,
           ex.resultado && `${ex.resultado} ${ex.unidad || ""}`,
-          ex.interpretacion,
-          ex.fecha,
-          ex.laboratorio && `Laboratorio: ${ex.laboratorio}`,
+          ex.interpretacion && etiquetaInterp(ex.interpretacion),
+          ex.referencia && `Ref.: ${ex.referencia}`,
+          !fichaEx && ex.fecha,
+          !fichaEx && ex.laboratorio && `Laboratorio: ${ex.laboratorio}`,
         ].filter(Boolean);
         y = lineaConSalto(doc, margin, y, `• ${partes.join(" — ")}`, contentW, pageW);
         if (ex.observaciones) {
@@ -1068,8 +1110,51 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     if (examenesBioq.historial?.length > 0) {
       y = lineaConSalto(doc, margin, y, "Historial:", contentW, pageW);
       for (const h of examenesBioq.historial) {
-        const resumen = (h.examenes || []).map((ex: any) => `${ex.parametro}${ex.resultado ? `=${ex.resultado}` : ""}`).join(", ");
-        y = lineaConSalto(doc, margin, y, `• ${h.fecha}: ${resumen}`, contentW, pageW);
+        const conResultado = (h.examenes || []).filter((x: any) =>
+          String(x.resultado || "").trim() !== "",
+        );
+        const total = (h.examenes || []).length;
+        const cab = [
+          h.fecha,
+          h.perfilNombre || (h.perfilId ? `Perfil ${h.perfilId}` : ""),
+          h.laboratorio && `Laboratorio: ${h.laboratorio}`,
+          h.muestra && `Muestra: ${h.muestra}`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        y = lineaConSalto(
+          doc,
+          margin,
+          y,
+          `• ${cab} — ${conResultado.length}/${total} parámetro(s) con resultado`,
+          contentW,
+          pageW,
+        );
+        if (conResultado.length === 0) {
+          y = lineaConSalto(
+            doc,
+            margin,
+            y,
+            "   Sin resultados cargados.",
+            contentW,
+            pageW,
+          );
+        }
+        for (const ex of conResultado) {
+          const partes = [
+            `${ex.parametro}: ${ex.resultado}${ex.unidad ? ` ${ex.unidad}` : ""}`,
+            ex.interpretacion && etiquetaInterp(ex.interpretacion),
+            ex.referencia && `Ref.: ${ex.referencia}`,
+          ].filter(Boolean);
+          y = lineaConSalto(
+            doc,
+            margin,
+            y,
+            `   ${partes.join(" · ")}`,
+            contentW,
+            pageW,
+          );
+        }
         if (h.observaciones) {
           y = lineaConSalto(doc, margin, y, `   Observaciones: ${h.observaciones}`, contentW, pageW);
         }

@@ -596,6 +596,44 @@ const NFTMarketplace = () => {
     }
   };
 
+  /** Guarda al instante la Valoración Nutricional en la historia clínica
+   *  (botón dedicado de la tarjeta, pedido por la nutricionista). */
+  const guardarValoracionNutricional = (): boolean => {
+    if (!editandoId) {
+      alert(
+        "Primero guarda la historia clínica con el botón principal para poder persistir la valoración."
+      );
+      return false;
+    }
+    try {
+      const historias = JSON.parse(localStorage.getItem("historiasClinicas") || "[]");
+      const idx = Array.isArray(historias)
+        ? historias.findIndex((h: any) => String(h.id) === String(editandoId))
+        : -1;
+      if (idx < 0) {
+        alert("No se encontró la historia para guardar.");
+        return false;
+      }
+      historias[idx] = {
+        ...historias[idx],
+        ...paciente,
+        // El historial de consultas vive solo en el registro guardado.
+        historialConsultas: historias[idx].historialConsultas,
+        id: Number(editandoId),
+        fechaModificacion: new Date().toLocaleDateString(),
+        horaModificacion: new Date().toLocaleTimeString(),
+      };
+      localStorage.setItem("historiasClinicas", JSON.stringify(historias));
+      // El shim de persistencia refleja el cambio en los archivos del escritorio.
+      void vaciarPendientesAsync().catch(() => undefined);
+      return true;
+    } catch (error) {
+      console.error("Error al guardar la valoración nutricional:", error);
+      alert("No se pudo guardar la valoración nutricional.");
+      return false;
+    }
+  };
+
   const handleObjetivosChange = (objetivos: Objetivo[]) => {
     setPaciente((prev) => ({ ...prev, objetivos }));
   };
@@ -1430,23 +1468,11 @@ const NFTMarketplace = () => {
           disponibilidad={paciente.examenesBioquimicos?.disponibilidad === "si" ? "si" : "no"}
           examenes={paciente.examenesBioquimicos?.examenes || []}
           historial={paciente.examenesBioquimicos?.historial || []}
+          ficha={paciente.examenesBioquimicos?.ficha}
           onChange={(payload) => setPaciente((prev) => ({
             ...prev,
             examenesBioquimicos: { ...(prev.examenesBioquimicos || { disponibilidad: "no", examenes: [], historial: [] }), ...payload },
           }))}
-          onArchivar={() => {
-            const actuales = paciente.examenesBioquimicos?.examenes || [];
-            if (actuales.length === 0) { alert("No hay examenes actuales para archivar."); return; }
-            const grupo = { id: generarId(), fecha: new Date().toISOString().split("T")[0], examenes: actuales, observaciones: "" };
-            setPaciente((prev) => ({
-              ...prev,
-              examenesBioquimicos: {
-                ...(prev.examenesBioquimicos || { disponibilidad: "si", examenes: [], historial: [] }),
-                examenes: [],
-                historial: [...(prev.examenesBioquimicos?.historial || []), grupo],
-              },
-            }));
-          }}
         />
       </Card>
 
@@ -1462,6 +1488,7 @@ const NFTMarketplace = () => {
         <ValoracionNutricionalPanel
           value={paciente.valoracionNutricional || { evaluado: "no_evaluado", factores: {} }}
           onChange={(valoracionNutricional) => setPaciente((prev) => ({ ...prev, valoracionNutricional }))}
+          onGuardar={guardarValoracionNutricional}
         />
       </Card>
 

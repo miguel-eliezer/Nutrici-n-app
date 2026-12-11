@@ -27,6 +27,7 @@ import {
   clasificarRiesgoNutricionalMayor,
   calcularDiagnosticoPediatricoWrapper as calcularDiagnosticoPediatrico,
 } from "config/antropometriaReglas";
+import { clasificarGrasaCorporal } from "utils/diagnosticoAntropometrico";
 import {
   calcularEdadMeses,
   calcularEdadMesesMinsal,
@@ -1053,21 +1054,6 @@ const Antropometria = () => {
       clasificacion: "Muy alto (límite natural sin esteroides)",
       color: "text-purple-500",
     };
-  };
-
-  const clasificarGrasaCorporal = (grasa: number, sexo: string) => {
-    if (sexo === "masculino") {
-      if (grasa < 10) return "Atlético";
-      if (grasa <= 14) return "Bueno";
-      if (grasa <= 20) return "Normal";
-      if (grasa <= 25) return "Alto";
-      return "Muy alto";
-    }
-    if (grasa < 18) return "Atlético";
-    if (grasa <= 22) return "Bueno";
-    if (grasa <= 30) return "Normal";
-    if (grasa <= 35) return "Alto";
-    return "Muy alto";
   };
 
   const handleChange = (

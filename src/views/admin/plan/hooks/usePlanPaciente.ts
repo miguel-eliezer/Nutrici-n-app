@@ -20,6 +20,10 @@ interface PacienteInfo {
   app?: Record<string, boolean>;
   /** Sintomatología y funciones fisiológicas (ficha del PDF). */
   sintomatologia?: import("data/sintomatologia").Sintomatologia;
+  /** Estilo de vida (para generar sugerencias de puntos a mejorar). */
+  colorOrina?: string;
+  frecuenciaEvacuaciones?: string;
+  detallesSintomas?: string;
 }
 
 interface AntropometriaInfo {
@@ -93,6 +97,9 @@ export function usePlanPaciente(pacienteId: string | undefined): UsePlanPaciente
       entrenamientos: historia.entrenamientos || [],
       app: historia.app || {},
       sintomatologia: historia.sintomatologia || undefined,
+      colorOrina: historia.colorOrina || "",
+      frecuenciaEvacuaciones: historia.frecuenciaEvacuaciones || "",
+      detallesSintomas: historia.detallesSintomas || "",
     });
 
     const rawRegistros = localStorage.getItem("registrosAntropometria");

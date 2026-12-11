@@ -11,6 +11,8 @@ import {
 interface Props {
   value?: ValoracionNutricionalType;
   onChange?: (value: ValoracionNutricionalType) => void;
+  /** Guarda los cambios en la historia clínica; devuelve true si fue exitoso. */
+  onGuardar?: () => boolean;
 }
 
 const OPCIONES: { value: EstadoValoracionNutricional; label: string }[] = [
@@ -50,6 +52,7 @@ function normalizarEvaluado(valor?: string): EstadoValoracionNutricional {
 const ValoracionNutricionalPanel: React.FC<Props> = ({
   value = { evaluado: "no_evaluado", factores: {} },
   onChange,
+  onGuardar,
 }) => {
   const evaluado = normalizarEvaluado(value.evaluado);
   const [isOpen, setIsOpen] = useState(false);
@@ -57,6 +60,7 @@ const ValoracionNutricionalPanel: React.FC<Props> = ({
   const [busqueda, setBusqueda] = useState("");
   const [customValue, setCustomValue] = useState("");
   const [customItems, setCustomItems] = useState<string[]>([]);
+  const [guardadoOk, setGuardadoOk] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -116,6 +120,16 @@ const ValoracionNutricionalPanel: React.FC<Props> = ({
       tieneRiesgo,
     });
     setIsOpen(false);
+  };
+
+  /** Guardado dedicado de esta tarjeta (pedido por la nutricionista). */
+  const manejarGuardado = () => {
+    if (!onGuardar) return;
+    const ok = onGuardar();
+    if (ok) {
+      setGuardadoOk(true);
+      window.setTimeout(() => setGuardadoOk(false), 2500);
+    }
   };
 
   const factoresActivos = FACTORES.filter((key) => value.factores?.[key]?.activo);
@@ -196,6 +210,22 @@ const ValoracionNutricionalPanel: React.FC<Props> = ({
             ? "No se dispone del dato de valoración nutricional."
             : "La valoración nutricional aún no se ha realizado."}
         </p>
+      )}
+
+      {/* Guardado dedicado (pedido por la nutricionista) */}
+      {onGuardar && (
+        <div className="flex items-center justify-end gap-3 pt-1">
+          {guardadoOk && (
+            <span className="text-xs font-bold text-green-600">✓ Guardado</span>
+          )}
+          <button
+            type="button"
+            onClick={manejarGuardado}
+            className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-600"
+          >
+            Guardar valoración
+          </button>
+        </div>
       )}
 
       {/* Modal estilo Medicamento con buscador */}

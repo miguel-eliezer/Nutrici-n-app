@@ -232,14 +232,48 @@ export interface SuplementoRegistro {
 export interface ExamenBioquimico {
   id: string;
   parametro: string;
+  /** ID estable del parámetro en el catálogo (cuando viene de una plantilla). */
+  clave?: string;
+  /** Perfil del que proviene el parámetro (HEM, REN, GLU…). */
+  perfilId?: string;
   resultado: string;
   unidad: string;
+  /** Referencia orientativa precargada desde el catálogo. */
+  referencia?: string;
+  /** Tipo de dato del catálogo (Numérico, Cualitativo, Texto, Calculado…). */
+  tipoDato?: string;
   interpretacion?: "normal" | "alto" | "bajo" | "revision" | "";
+  /** true si el profesional fijó la clasificación a mano (no se pisa sola). */
+  interpManual?: boolean;
+  /** Notas de configuración del catálogo. */
+  notas?: string;
   fecha?: string;
   laboratorio?: string;
   observaciones?: string;
   archivo?: string;
   archivoNombre?: string;
+}
+
+/** Datos generales de la ficha de examen en curso (cabecera del formulario). */
+export interface FichaExamenGeneral {
+  perfilId?: string;
+  perfilNombre?: string;
+  fecha: string;
+  laboratorio?: string;
+  muestra?: string;
+  observaciones?: string;
+}
+
+/** Ficha de examen guardada en el historial (agrupada por fecha y perfil). */
+export interface GrupoExamenesHistorial {
+  id: string;
+  fecha: string;
+  examenes: ExamenBioquimico[];
+  laboratorio?: string;
+  observaciones?: string;
+  perfilId?: string;
+  perfilNombre?: string;
+  muestra?: string;
 }
 
 export type TipoSituacionClinica =
@@ -308,13 +342,9 @@ export interface ValoracionNutricional {
 export interface ExamenesBioquimicosState {
   disponibilidad: "si" | "no" | "pendientes" | "no_dispone";
   examenes: ExamenBioquimico[];
-  historial?: {
-    id: string;
-    fecha: string;
-    examenes: ExamenBioquimico[];
-    laboratorio?: string;
-    observaciones?: string;
-  }[];
+  historial?: GrupoExamenesHistorial[];
+  /** Datos generales de la ficha que se está completando. */
+  ficha?: FichaExamenGeneral;
 }
 
 export type AmbitoAtencion =

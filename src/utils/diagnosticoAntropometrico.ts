@@ -41,6 +41,26 @@ const numero = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * Clasificación de % de grasa corporal por sexo.
+ * Es la MISMA tabla que usa la vista de Antropometría (se centralizó aquí
+ * para que plan y antropometría nunca muestren discordancia).
+ */
+export function clasificarGrasaCorporal(grasa: number, sexo: string): string {
+  if (sexo === "masculino") {
+    if (grasa < 10) return "Atlético";
+    if (grasa <= 14) return "Bueno";
+    if (grasa <= 20) return "Normal";
+    if (grasa <= 25) return "Alto";
+    return "Muy alto";
+  }
+  if (grasa < 18) return "Atlético";
+  if (grasa <= 22) return "Bueno";
+  if (grasa <= 30) return "Normal";
+  if (grasa <= 35) return "Alto";
+  return "Muy alto";
+}
+
 export function construirDiagnosticoAntropometrico(
   e: EntradaDiagnosticoAntropometrico,
 ): LineaDiagnostico[] {

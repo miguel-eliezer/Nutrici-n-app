@@ -14,6 +14,8 @@ export interface AntropometriaBase {
   peso?: number | string;
   talla?: number | string;
   imc?: number | string;
+  grasaCorporal?: number | string;
+  ffmi?: number | string;
 }
 
 export interface PacienteBase {
@@ -23,7 +25,13 @@ export interface PacienteBase {
 
 export interface DatosClinicosCalculo {
   paciente: { edad: string; sexo: string };
-  antropometria: { peso: number; talla: number; imc: number };
+  antropometria: {
+    peso: number;
+    talla: number;
+    imc: number;
+    grasaCorporal: number;
+    ffmi: number;
+  };
 }
 
 /**
@@ -50,6 +58,11 @@ export function resolverDatosClinicosCalculo(
     numero(antropometriaPlan?.imc) ||
     numero(antropometriaVigente?.imc) ||
     (peso > 0 && talla > 0 ? peso / Math.pow(talla / 100, 2) : 0);
+  const grasaCorporal =
+    numero(antropometriaPlan?.grasaCorporal) ||
+    numero(antropometriaVigente?.grasaCorporal);
+  const ffmi =
+    numero(antropometriaPlan?.ffmi) || numero(antropometriaVigente?.ffmi);
 
   return {
     paciente: {
@@ -61,6 +74,8 @@ export function resolverDatosClinicosCalculo(
       peso,
       talla,
       imc,
+      grasaCorporal,
+      ffmi,
     },
   };
 }

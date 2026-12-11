@@ -24,6 +24,7 @@ import {
 import { clasificarIMCPediatrico, fraseNutricionalAmable } from "utils/clasificacionIMC";
 import { buscarLMS, calcularEdadMeses, calcularZScore } from "utils/zScoreCalculator";
 import { edadAnios, edadTexto } from "utils/edadPaciente";
+import { clasificarGrasaCorporal } from "utils/diagnosticoAntropometrico";
 import {
   CONDICIONES_CLINICAS,
   SITUACIONES_CLINICAS,
@@ -161,6 +162,11 @@ function formatearNumero(valor: number, decimales = 1): string {
   });
 }
 
+/** Formato compacto: hasta 2 decimales sin ceros sobrantes (36 → "36"). */
+function fmtCorto(valor: number): string {
+  return Number(valor.toFixed(2)).toLocaleString("es-ES");
+}
+
 export function riesgoCintura(cintura: number, sexo: string): string {
   const esFemenino = (sexo || "").toLowerCase() === "femenino";
   const umbralAlto = esFemenino ? 88 : 102;
@@ -195,6 +201,9 @@ export function generarDiagnosticoIntegrado(
     talla?: number | string;
     imc?: number | string;
     cintura?: number | string;
+    /** Nuevos: para enriquecer el diagnóstico con composición corporal. */
+    grasaCorporal?: number | string;
+    ffmi?: number | string;
   },
   contextoClinico?: ContextoClinicoPlan
 ): string {
@@ -236,7 +245,23 @@ export function generarDiagnosticoIntegrado(
       }
     } else {
       const clasificacion = clasificarIMC(imc, paciente.edad);
-      texto = `Paciente ${sexoTexto} de ${edadTxt} de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
+      // Composición corporal (pedido por la nutricionista): % de masa grasa
+      // con su clasificación e índice de masa muscular, si el registro los tiene.
+      const grasaPct = Number(antropometria?.grasaCorporal) || 0;
+      const ffmiVal = Number(antropometria?.ffmi) || 0;
+      const extras: string[] = [];
+      if (grasaPct > 0) {
+        extras.push(
+          `${clasificarGrasaCorporal(grasaPct, paciente.sexo).toLowerCase()} % de masa grasa (${fmtCorto(grasaPct)}%) en última valoración`
+        );
+      }
+      if (ffmiVal > 0) {
+        extras.push(`índice de masa muscular promedio (${fmtCorto(ffmiVal)})`);
+      }
+      texto =
+        extras.length > 0
+          ? `Paciente ${sexoTexto} de ${edadTxt} de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2), ${riesgo}, ${extras.join(" e ")}.`
+          : `Paciente ${sexoTexto} de ${edadTxt} de edad presenta estado nutricional de ${clasificacion} según IMC (${formatearNumero(imc, 1)} kg/mt2) y ${riesgo} según c.cintura (${Math.round(cintura)} cm).`;
     }
   }
 
@@ -408,6 +433,9 @@ export function pagina2PorDefecto(
     talla?: number;
     imc?: number;
     cintura?: number;
+    /** Nuevos: para la meta antropométrica con datos reales. */
+    grasaCorporal?: number;
+    ffmi?: number;
   },
   objetivos?: ObjetivoPlan[],
   contextoClinico?: ContextoClinicoPlan
@@ -440,10 +468,22 @@ export function pagina2PorDefecto(
   });
 
   const imc = Number(antropometria?.imc) || 0;
+  const grasaActual = Number(antropometria?.grasaCorporal) || 0;
+  const ffmiActual = Number(antropometria?.ffmi) || 0;
+  // Meta con datos reales (estilo pedido por la nutricionista): objetivo de
+  // % de masa grasa (−6 puntos, mínimo 15) y de FFMI (+1), a un mes y medio.
+  const metaConDatos =
+    grasaActual > 0 && ffmiActual > 0
+      ? `Reducir progresivamente el % de masa grasa (${fmtCorto(
+          Math.max(15, Math.round(grasaActual - 6))
+        )}%) en un plazo de un mes y medio y aumentar el índice de masa muscular (${fmtCorto(
+          Math.round(ffmiActual + 1)
+        )}).`
+      : "";
   const metaAntropometrica = imc > 0 && imc < 18.5
     ? "Aumentar progresivamente el peso hasta alcanzar el rango antropométrico de referencia, preservando la masa muscular."
     : imc >= 25
-    ? "Reducir progresivamente el peso y el perímetro de cintura, preservando la masa magra."
+    ? metaConDatos || "Reducir progresivamente el peso y el perímetro de cintura, preservando la masa magra."
     : "Mantener el peso, la composición corporal y el perímetro de cintura dentro del rango antropométrico de referencia.";
 
   return {

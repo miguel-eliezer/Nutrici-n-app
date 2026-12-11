@@ -1195,6 +1195,24 @@ const HistoriaNutricional = () => {
               (paciente.examenesBioquimicos.historial || []).length > 0) && (
             <Card extra="p-6">
               <h4 className="mb-4 text-lg font-bold text-navy-700">Exámenes Bioquímicos</h4>
+              {paciente.examenesBioquimicos.ficha &&
+                (paciente.examenesBioquimicos.ficha.perfilNombre ||
+                  paciente.examenesBioquimicos.ficha.laboratorio ||
+                  paciente.examenesBioquimicos.ficha.muestra) && (
+                  <p className="mb-3 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-700 dark:bg-brand-900/20 dark:text-brand-300">
+                    {[
+                      paciente.examenesBioquimicos.ficha.perfilNombre,
+                      paciente.examenesBioquimicos.ficha.fecha &&
+                        `Fecha: ${paciente.examenesBioquimicos.ficha.fecha}`,
+                      paciente.examenesBioquimicos.ficha.laboratorio &&
+                        `Laboratorio: ${paciente.examenesBioquimicos.ficha.laboratorio}`,
+                      paciente.examenesBioquimicos.ficha.muestra &&
+                        `Muestra: ${paciente.examenesBioquimicos.ficha.muestra}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
               {paciente.examenesBioquimicos.examenes.length > 0 && (
                 <div className="space-y-2">
                   {paciente.examenesBioquimicos.examenes.map((ex) => (
@@ -1247,7 +1265,12 @@ const HistoriaNutricional = () => {
                   <div className="space-y-2">
                     {paciente.examenesBioquimicos.historial.map((h) => (
                       <div key={h.id} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm">
-                        <p className="font-bold text-navy-700">{h.fecha} · {h.examenes.length} parámetro(s)</p>
+                        <p className="font-bold text-navy-700">
+                          {h.fecha}
+                          {h.perfilNombre ? ` · ${h.perfilNombre}` : ""}
+                          {h.laboratorio ? ` · ${h.laboratorio}` : ""}
+                          {h.muestra ? ` · ${h.muestra}` : ""} · {h.examenes.length} parámetro(s)
+                        </p>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {h.examenes.map((ex) => (
                             <span key={ex.id} className="rounded-full bg-white px-2 py-0.5 text-xs text-navy-700 border border-gray-200">
