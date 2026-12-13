@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { aFechaLocal, fechaValida } from "utils/fechas";
 import { clasificarIMC } from "utils/clasificacionIMC";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
@@ -172,7 +173,8 @@ const ListaAntropometria = () => {
   };
 
   const formatearFecha = (fecha: string) => {
-    const date = new Date(fecha);
+    const date = aFechaLocal(fecha);
+    if (!fechaValida(date)) return fecha;
     return date.toLocaleDateString("es-ES", {
       day: "2-digit",
       month: "2-digit",

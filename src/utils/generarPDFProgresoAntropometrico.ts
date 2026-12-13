@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { aFechaLocal, fechaValida } from "utils/fechas";
 import html2canvas from "html2canvas";
 import { edadAnios } from "utils/edadPaciente";
 
@@ -31,7 +32,9 @@ interface RegistroResumen {
 
 function formatearFecha(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString("es-ES", {
+    const fecha = aFechaLocal(iso);
+    if (!fechaValida(fecha)) return iso;
+    return fecha.toLocaleDateString("es-ES", {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

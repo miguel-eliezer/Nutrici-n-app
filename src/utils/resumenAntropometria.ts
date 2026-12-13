@@ -1,9 +1,13 @@
 import { clasificarIMC, clasificarIMCPediatrico, palabraNutricionalPlana } from "utils/clasificacionIMC";
 import { buscarLMS, calcularEdadMeses, calcularZScore, clasificarZScore } from "utils/zScoreCalculator";
 import { edadAnios, edadTexto } from "utils/edadPaciente";
+import { aFechaLocal, fechaValida } from "utils/fechas";
+
 function formatearFecha(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString("es-ES", {
+    const fecha = aFechaLocal(iso);
+    if (!fechaValida(fecha)) return iso;
+    return fecha.toLocaleDateString("es-ES", {
       day: "2-digit",
       month: "2-digit",
       year: "2-digit",

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Card from "components/card";
 import {
@@ -28,6 +28,48 @@ import { generarPDFConsultaNutricional } from "utils/generarPDFConsultaNutricion
 const PREFIJO_CONSULTAS = "consultas_";
 const PREFIJO_PLANES = "planesNutricionales_";
 const PREFIJO_NOTAS_RAPIDAS = "notas_rapidas_";
+/** Borrador de la consulta en curso: evita perder lo escrito al navegar
+ *  a Antropometría / Plan Nutricional y volver atrás. */
+const PREFIJO_BORRADOR = "consultaDraft_";
+
+const CAMPOS_TEXTO_CONSULTA: (keyof Consulta)[] = [
+  "duracionMin",
+  "motivo",
+  "evaluacionUltima",
+  "adherencia",
+  "cambiosAlimentacion",
+  "actividadFisica",
+  "sintomasGastro",
+  "otrosSintomas",
+  "cambiosClinicos",
+  "medicamentos",
+  "suplementos",
+  "examenesFecha",
+  "examenesComentarios",
+  "evaluacionNutricional",
+  "intervencionNutricional",
+  "modificacionesPlan",
+  "tareas",
+  "observaciones",
+];
+
+/** ¿La consulta tiene algo escrito por la profesional? (para no restaurar
+ *  borradores vacíos). */
+const tieneContenido = (c: Consulta): boolean => {
+  if (!c) return false;
+  if (c.huboEntrenamiento) return true;
+  if (CAMPOS_TEXTO_CONSULTA.some((k) => String((c as any)[k] || "").trim() !== "")) {
+    return true;
+  }
+  if ((c.objetivos || []).some((o) => (o.texto || "").trim() !== "")) return true;
+  if ((c.revisionObjetivos || []).some((o) => (o.comentario || "").trim() !== "")) {
+    return true;
+  }
+  if ((c.revisionPuntosMejorar || []).some((p) => (p.comentario || "").trim() !== "")) {
+    return true;
+  }
+  return false;
+};
 
 const OPCIONES_ADHERENCIA = ["Muy buena", "Buena", "Regular", "Mala", "No aplica"];
 
@@ -196,6 +238,26 @@ const Consultas = () => {
       setNumeroTexto("1");
     }
 
+    // Restaurar la consulta que se estaba editando: si la nutricionista
+    // navegó a Antropometría / Plan sin guardar, se recupera aquí.
+    try {
+      const rawBorrador = localStorage.getItem(PREFIJO_BORRADOR + id);
+      if (rawBorrador) {
+        const b = JSON.parse(rawBorrador);
+        const formBorrador = b && b.form ? normalizarConsulta(b.form) : null;
+        if (formBorrador && tieneContenido(formBorrador)) {
+          setForm(formBorrador);
+          setModo("editar");
+          setEditandoId(typeof b.editandoId === "string" ? b.editandoId : null);
+          setNumeroTexto(String(b.numeroTexto || formBorrador.numero || 1));
+        } else {
+          localStorage.removeItem(PREFIJO_BORRADOR + id);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+
     try {
       setNotasRapidas(localStorage.getItem(PREFIJO_NOTAS_RAPIDAS + id) || "");
     } catch {
@@ -249,6 +311,50 @@ const Consultas = () => {
       /* ignore */
     }
   }, [id]);
+
+  // Último estado del formulario: sirve para escribirlo al desmontar.
+  const borradorRef = useRef({ form, modo, editandoId, numeroTexto });
+  borradorRef.current = { form, modo, editandoId, numeroTexto };
+
+  // Autoguardado del borrador mientras se escribe la consulta.
+  useEffect(() => {
+    if (!id || modo !== "editar") return;
+    try {
+      localStorage.setItem(
+        PREFIJO_BORRADOR + id,
+        JSON.stringify({ ...borradorRef.current, guardadoEn: Date.now() }),
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [id, modo, form, editandoId, numeroTexto]);
+
+  // Al salir de la página (Antropometría, Plan, etc.) se guarda el último estado.
+  useEffect(() => {
+    if (!id) return;
+    return () => {
+      const b = borradorRef.current;
+      if (b.modo !== "editar") return;
+      try {
+        localStorage.setItem(
+          PREFIJO_BORRADOR + id,
+          JSON.stringify({ ...b, guardadoEn: Date.now() }),
+        );
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [id]);
+
+  // Al volver a modo vista (guardar / cancelar / ver) no queda borrador.
+  useEffect(() => {
+    if (!id || modo !== "ver") return;
+    try {
+      localStorage.removeItem(PREFIJO_BORRADOR + id);
+    } catch {
+      /* ignore */
+    }
+  }, [id, modo]);
 
   const irAReferencia = (ruta: string) =>
     navigate(ruta, { state: { volverA: `/admin/paciente/consultas/${id}` } });

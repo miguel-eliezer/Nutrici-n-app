@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { aFechaLocal, fechaValida } from "utils/fechas";
 import type { AnamnesisData } from "views/admin/anamnesis";
 import { etiquetaFrecuencia } from "views/admin/anamnesis/FrecuenciaConsumo";
 import { EQUIVALENTES_ANAMNESIS, calcularIngestaHabitual, equivalenteDeItem } from "./ingestaHabitual";
@@ -56,7 +57,9 @@ function valor(str: string | undefined | null): string {
 function formatearFecha(iso: string | undefined): string {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString("es-ES", {
+    const fecha = aFechaLocal(iso);
+    if (!fechaValida(fecha)) return iso;
+    return fecha.toLocaleString("es-ES", {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

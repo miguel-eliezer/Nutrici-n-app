@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import jsPDF from "jspdf";
 import { applyPlugin } from "jspdf-autotable";
+import { aFechaLocal } from "utils/fechas";
 import {
   CONDICIONES_MEDICAS_LABELS,
   TIPOS_SITUACION_CLINICA_LABELS,
@@ -1303,7 +1304,7 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     doc.setFontSize(9);
     doc.setTextColor(0, 0, 0);
     for (const c of registrosCierres) {
-      const fecha = c.fecha ? new Date(c.fecha).toLocaleString("es-ES") : "";
+      const fecha = c.fecha ? aFechaLocal(c.fecha).toLocaleString("es-ES") : "";
       y = lineaConSalto(doc, margin, y, `${fecha || "Sin fecha"}`, contentW, pageW);
       if (c.resumenConsulta) {
         y = lineaConSalto(doc, margin, y, `  Resumen y material: ${limpiarTexto(c.resumenConsulta)}`, contentW, pageW);

@@ -2238,6 +2238,78 @@ const PlanNutricional = () => {
             </Card>
           )}
 
+      {/* Datos del último plan guardado, visibles siempre (aunque no se
+          pulse "Nuevo Plan") — pedido de la nutricionista: kcal, macros y
+          fichas del plan anterior mientras se prepara uno nuevo. */}
+      {planesHistorial.length > 0 && (() => {
+        const anterior = planesHistorial[0];
+        const macros = anterior.pagina2?.macronutrientes;
+        const clavesFichas = Array.isArray(anterior.fichasPatologias)
+          ? anterior.fichasPatologias
+          : [];
+        const nombresFichas = clavesFichas.map((clave) => {
+          const propia = fichasCustom.find((f) => f.id === clave);
+          if (propia) return propia.etiqueta;
+          const integrada = FICHAS_PATOLOGIAS.find((f) => f.clave === clave);
+          return integrada ? integrada.etiqueta : clave;
+        });
+        const gramos = (v?: number) =>
+          Number(v) > 0 ? `${Math.round(Number(v))} g` : "—";
+        const porcentaje = (v?: number) =>
+          Number(v) > 0 ? `${Math.round(Number(v))}%` : "—";
+        const fechaAnterior = anterior.fecha
+          ? new Date(anterior.fecha).toLocaleDateString("es-ES")
+          : "—";
+        return (
+          <Card extra="p-6">
+            <h4 className="mb-1 flex items-center gap-2 text-lg font-bold text-navy-700">
+              <MdCalendarToday className="text-brand-500" /> Último plan
+              guardado
+            </h4>
+            <p className="mb-3 text-xs text-gray-500">
+              Kcal, macros y fichas del plan más reciente, sin necesidad de
+              abrirlo.
+            </p>
+            <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/10 dark:bg-navy-800">
+              <p className="text-sm font-bold text-navy-700 dark:text-white">
+                {fechaAnterior} ·{" "}
+                {Number(macros?.energia) > 0
+                  ? `${Math.round(Number(macros!.energia))} Kcal`
+                  : "— Kcal"}
+              </p>
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                Proteínas {gramos(macros?.proteinas)} ({porcentaje(macros?.pctProteinas)})
+                {" · "}Carbohidratos {gramos(macros?.carbohidratos)} (
+                {porcentaje(macros?.pctCarbohidratos)})
+                {" · "}Lípidos {gramos(macros?.lipidos)} ({porcentaje(macros?.pctLipidos)})
+              </p>
+              {nombresFichas.length > 0 && (
+                <div className="mt-2">
+                  <p className="text-[11px] font-bold uppercase text-gray-500">
+                    Fichas
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {nombresFichas.map((nombre) => (
+                      <span
+                        key={nombre}
+                        className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-navy-700 dark:border-white/10 dark:bg-navy-700 dark:text-white"
+                      >
+                        {nombre}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {nombresFichas.length === 0 && (
+                <p className="mt-2 text-[11px] text-gray-400">
+                  Este plan no tiene fichas adjuntas.
+                </p>
+              )}
+            </div>
+          </Card>
+        );
+      })()}
+
         </div>
 
         {/* Right column */}

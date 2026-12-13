@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { aFechaLocal, fechaValida } from "utils/fechas";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import ReactApexChart from "react-apexcharts";
@@ -73,7 +74,9 @@ const soloFecha = (iso: string): string => {
 
 const formatearFecha = (iso: string) => {
   try {
-    return new Date(iso).toLocaleDateString("es-ES", {
+    const fecha = aFechaLocal(iso);
+    if (!fechaValida(fecha)) return iso;
+    return fecha.toLocaleDateString("es-ES", {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",

@@ -356,6 +356,7 @@ const NFTMarketplace = () => {
   const { id: paramId } = useParams<{ id?: string }>();
   const editandoId = paramId || getEditId() || null;
   const [paciente, setPaciente] = useState<PacienteHistoria>(PACIENTE_DEFAULT);
+  const [guardadoSeccion, setGuardadoSeccion] = useState(false);
   const isDirty = paciente.nombre !== "" || paciente.cedula !== "";
   const confirm = useUnsavedChanges(isDirty, "Cambios sin guardar", "Tienes datos sin guardar en la historia clínica. Si sales ahora, perderás los cambios.");
 
@@ -414,16 +415,26 @@ const NFTMarketplace = () => {
     }
   }, [editandoId, navigate]);
 
+  // Borrador de la historia clínica: se guarda mientras se escribe y,
+  // sobre todo, al salir de la pestaña. Antes el cleanup solo cancelaba el
+  // temporizador, así que si se salía antes de 1,5 s se perdía lo escrito.
   useEffect(() => {
-    if (isDirty) {
-      const draftKey = editandoId
-        ? `historiaClinicaDraft_${editandoId}`
-        : "historiaClinicaDraft_nuevo";
-      const timeout = setTimeout(() => {
+    if (!isDirty) return;
+    const draftKey = editandoId
+      ? `historiaClinicaDraft_${editandoId}`
+      : "historiaClinicaDraft_nuevo";
+    const guardarBorrador = () => {
+      try {
         localStorage.setItem(draftKey, JSON.stringify(paciente));
-      }, 1500);
-      return () => clearTimeout(timeout);
-    }
+      } catch (error) {
+        console.error("No se pudo guardar el borrador de la historia:", error);
+      }
+    };
+    const timeout = setTimeout(guardarBorrador, 1500);
+    return () => {
+      clearTimeout(timeout);
+      guardarBorrador(); // al desmontar (cambio de pestaña) se escribe igual
+    };
   }, [paciente, editandoId, isDirty]);
 
   const handleInputChange = (field: string, value: string) => {
@@ -503,6 +514,51 @@ const NFTMarketplace = () => {
     const nombre = error instanceof DOMException ? error.name : "";
     return nombre === "QuotaExceededError" || /quota|storage|espacio/i.test(String(error || ""));
   }
+
+  /**
+   * Guarda la historia clínica SIN salir de la página.
+   * Botón dedicado de la sección de preferencias/aversiones (pedido por la
+   * nutricionista): permite persistir sin tener que bajar hasta el final.
+   */
+  const guardarSeccion = async () => {
+    try {
+      if (editandoId) {
+        const historias = JSON.parse(
+          localStorage.getItem("historiasClinicas") || "[]",
+        );
+        const idx = Array.isArray(historias)
+          ? historias.findIndex((h: any) => String(h.id) === String(editandoId))
+          : -1;
+        if (idx < 0) {
+          alert("No se encontró la historia para guardar.");
+          return;
+        }
+        historias[idx] = {
+          ...historias[idx],
+          ...paciente,
+          // El historial de consultas vive solo en el registro guardado.
+          historialConsultas: historias[idx].historialConsultas,
+          id: Number(editandoId),
+          fechaModificacion: new Date().toLocaleDateString(),
+          horaModificacion: new Date().toLocaleTimeString(),
+        };
+        localStorage.setItem("historiasClinicas", JSON.stringify(historias));
+        try {
+          await vaciarPendientesAsync();
+        } catch (error) {
+          console.error("No se pudo sincronizar con el escritorio:", error);
+        }
+      } else {
+        // Historía nueva: todavía no existe el registro, se conserva el borrador.
+        localStorage.setItem("historiaClinicaDraft_nuevo", JSON.stringify(paciente));
+      }
+      setGuardadoSeccion(true);
+      window.setTimeout(() => setGuardadoSeccion(false), 2500);
+    } catch (error) {
+      console.error("No se pudo guardar la sección:", error);
+      alert("No se pudo guardar la historia clínica.");
+    }
+  };
 
   const guardarHistoria = async () => {
     try {
@@ -1278,6 +1334,20 @@ const NFTMarketplace = () => {
               onChange={handleAversionesAlimentosChange}
               advertencias={paciente.preferenciasAlimentos || []}
             />
+          </div>
+
+          {/* Guardado dedicado de esta sección (pedido por la nutricionista) */}
+          <div className="flex items-center justify-end gap-3 pt-2">
+            {guardadoSeccion && (
+              <span className="text-xs font-bold text-green-600">✓ Guardado</span>
+            )}
+            <button
+              type="button"
+              onClick={guardarSeccion}
+              className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-600"
+            >
+              Guardar preferencias y aversiones
+            </button>
           </div>
         </div>
       </Card>
