@@ -6,7 +6,14 @@ import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { esTauri, escribirClave } from "utils/persistencia";
 import { FICHAS_PATOLOGIAS, type FichaDisponible } from "data/fichasPatologias";
-import { listarFichasConPredeterminadas, type TipoFicha } from "utils/fichasStore";
+import {
+  listarFichasConPredeterminadas,
+  obtenerGuiaCuchara,
+  guardarGuiaCuchara,
+  eliminarGuiaCuchara,
+  FICHA_CUCHARA_ID,
+  type TipoFicha,
+} from "utils/fichasStore";
 import { pacienteTomaMedicamento } from "data/medicamentosComunes";
 import { edadTexto } from "utils/edadPaciente";
 import { usePlanPaciente } from "./hooks/usePlanPaciente";
@@ -20,6 +27,7 @@ import {
   ConfigEnergiaPlan,
   ModoProteina,
   RegimenPlan,
+  SeleccionMenu,
 } from "./types";
 import {
   crearPlanVacio,
@@ -36,6 +44,11 @@ import {
   sugerirDistribucion,
   sugerirEjemplosMenu,
   sugerirPorciones,
+  slotsDeMenu,
+  seleccionesDesdeEjemplo,
+  regenerarMenuDesdeSlots,
+  textoDeSeleccion,
+  type SlotMenu,
   formatearCantidadDistribucion,
   sugerirObjetivos,
   pagina2PorDefecto,
@@ -144,6 +157,61 @@ function inputToHora(val: string): string {
   return `${h}:${mm} ${p}`;
 }
 
+/**
+ * Estilos del ejemplo de un día de alimentación: color de píldora por grupo
+ * y emoji para las tarjetas del menú generado.
+ */
+/**
+ * Color único de las píldoras de porción: el mismo del campo
+ * "Método factorial" (teal sobre fondo claro).
+ */
+const COLOR_PASTILLA =
+  "border border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-700 dark:bg-teal-900/10 dark:text-teal-300";
+
+const EMOJI_GRUPO: Record<GrupoDistribucion, string> = {
+  cereales: "🌾",
+  verdurasHoja: "🥬",
+  verdurasColor: "🥕",
+  frutas: "🍎",
+  carnesAG: "🍖",
+  carnesBG: "🍗",
+  lacteos: "🥛",
+  lipidos: "🥑",
+  aceites: "🫒",
+};
+
+/** Emoji según el alimento, con respaldo por grupo. */
+function emojiDe(texto: string, grupo: GrupoDistribucion): string {
+  const t = (texto || "").toLowerCase();
+  if (/huevo/.test(t)) return "🥚";
+  if (/caf[eé]|té/.test(t)) return "☕";
+  if (/leche|queso|yogur|suero|natilla|requesón/.test(t)) return "🥛";
+  if (/arroz|pasta|avena|ma[ií]z|pan|arepa|tortilla|casabe|galleta|cereal/.test(t)) return "🍞";
+  if (/pollo|carne|res\b|cerdo|pescado|camar[oó]n|at[uú]n|jam[oó]n|h[ií]gado|riñonada/.test(t)) return "🍗";
+  if (/aceite|mantequilla/.test(t)) return "🫒";
+  if (/nuez|almendra|man[ií]|semilla|cacahuete/.test(t)) return "🥜";
+  if (/papa|patata|yuca|boniato/.test(t)) return "🥔";
+  if (/pl[aá]tano|cambur|manzana|banana/.test(t)) return "🍌";
+  return EMOJI_GRUPO[grupo] || "🍽️";
+}
+
+/** Píldora de una porción: "0.5 Porción Cereales" / "3.5 Porciones Lácteos". */
+function etiquetaPorcion(
+  grupo: GrupoDistribucion,
+  valor: number | string | undefined
+): string {
+  const cantidad = formatearCantidadDistribucion(valor);
+  if (!cantidad) return "";
+  const num = parseFloat(String(cantidad).replace(",", "."));
+  if (Number.isNaN(num)) {
+    return `${cantidad} Porciones ${nombresGrupoDistribucion[grupo]}`;
+  }
+  // Un decimal como en la maqueta: "1.0 Porción Cereales", "0.5 Porción".
+  const mostrado = Number.isInteger(num) ? num.toFixed(1) : String(num);
+  const palabra = num <= 1 ? "Porción" : "Porciones";
+  return `${mostrado} ${palabra} ${nombresGrupoDistribucion[grupo]}`;
+}
+
 const PlanNutricional = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -192,6 +260,11 @@ const PlanNutricional = () => {
     horaCena?: string;
   }>({});
   const [fichasSeleccionadas, setFichasSeleccionadas] = useState<string[]>([]);
+  /** PDF de la guía de la cuchara amarilla (el de la app o uno propio). */
+  const [guiaCuchara, setGuiaCuchara] = useState<{
+    personalizado: boolean;
+    nombreArchivo: string;
+  } | null>(null);
   const [fichasCustom, setFichasCustom] = useState<
     (FichaDisponible & {
       tipo: TipoFicha;
@@ -235,6 +308,12 @@ const PlanNutricional = () => {
         if (!activo) return;
         const vistos = new Set<string>();
         const mapped = lista
+          // La guía de la cuchara amarilla no se marca como ficha del plan:
+          // se anexa con el check de "Se entregó la cuchara amarilla".
+          .filter(
+            (f) =>
+              String(f.id) !== FICHA_CUCHARA_ID && f.tipo !== "cuchara",
+          )
           .map((f) => ({
             id: `custom:${String(f.id).replace(/^custom:/, "")}`,
             etiqueta: f.etiqueta,
@@ -256,10 +335,43 @@ const PlanNutricional = () => {
       .catch(() => {
         /* IndexedDB no disponible */
       });
+    obtenerGuiaCuchara()
+      .then((g) => {
+        if (activo && g) setGuiaCuchara(g);
+      })
+      .catch(() => {
+        /* IndexedDB no disponible */
+      });
     return () => {
       activo = false;
     };
   }, []);
+
+  /** Cambia el PDF de la guía de la cuchara amarilla (pedido por la nutricionista). */
+  const cambiarGuiaCuchara = async (file?: File | null) => {
+    if (!file) return;
+    try {
+      const bytes = await file.arrayBuffer();
+      await guardarGuiaCuchara(bytes, file.name);
+      setGuiaCuchara({ personalizado: true, nombreArchivo: file.name });
+    } catch (error) {
+      console.error("No se pudo guardar la guía de la cuchara amarilla:", error);
+      alert("No se pudo guardar el PDF de la guía.");
+    }
+  };
+
+  /** Vuelve al PDF incluido por defecto en la app. */
+  const restablecerGuiaCuchara = async () => {
+    try {
+      await eliminarGuiaCuchara();
+      setGuiaCuchara({
+        personalizado: false,
+        nombreArchivo: "Guía de porciones amarilla",
+      });
+    } catch (error) {
+      console.error("No se pudo restablecer la guía:", error);
+    }
+  };
 
   const condicionesClinicaTexto = (): string[] => [
     ...clinica.antecedentesClinicos.condiciones,
@@ -1460,9 +1572,192 @@ const PlanNutricional = () => {
     setPlan((prev) => {
       if (!prev) return prev;
       const ejemplos = { ...prev.ejemplosMenu };
-      ejemplos[comida] = { ...ejemplos[comida], [campo]: valor };
+      const actual = { ...ejemplos[comida], [campo]: valor };
+      // Si se edita el ejemplo a mano, las tarjetas se rehacen desde el texto
+      // para que no se desincronicen.
+      if (campo === "ejemplo") {
+        actual.selecciones = seleccionesDesdeEjemplo(
+          valor,
+          slotsDeMenu(
+            comida,
+            prev.distribucion[comida] || {},
+            paciente?.aversiones,
+            paciente?.preferencias
+          )
+        );
+      }
+      ejemplos[comida] = actual;
       return { ...prev, ejemplosMenu: ejemplos };
     });
+  };
+
+  // ── Ejemplo de un día de alimentación: porciones seleccionables ────────────
+  // Pedido de la nutricionista: una flechita por porción para elegir el
+  // alimento (tipo de cereal…) y la cantidad ("4 cucharadas", "2 huevos").
+
+  const aversionesMenu = paciente?.aversiones || "";
+  const preferenciasMenu = paciente?.preferencias || "";
+
+  /** Ranuras de un tiempo de comida: una fila por grupo de alimento. */
+  const layoutDeComida = (comida: Comida): SlotMenu[] => {
+    if (!plan) return [];
+    return slotsDeMenu(
+      comida,
+      plan.distribucion[comida] || {},
+      aversionesMenu,
+      preferenciasMenu
+    );
+  };
+
+  /** Porciones alineadas con las ranuras (guardadas o desde el texto). */
+  const seleccionesDeComida = (comida: Comida): SeleccionMenu[] => {
+    if (!plan) return [];
+    const slots = layoutDeComida(comida);
+    const guardadas = plan.ejemplosMenu[comida]?.selecciones;
+    if (guardadas && guardadas.length > 0) {
+      return slots.map((sl, i) => {
+        const s = guardadas[i];
+        return s && s.grupo === sl.grupo
+          ? s
+          : { grupo: sl.grupo, alimento: "", porcion: "" };
+      });
+    }
+    return seleccionesDesdeEjemplo(
+      plan.ejemplosMenu[comida]?.ejemplo || "",
+      slots
+    );
+  };
+
+  /** Escribe las porciones elegidas y regenera composición + ejemplo. */
+  const guardarMenu = (comida: Comida, selecciones: SeleccionMenu[]) => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const regenerado = regenerarMenuDesdeSlots(
+        comida,
+        prev.distribucion[comida] || {},
+        selecciones,
+        aversionesMenu
+      );
+      const ejemplos = { ...prev.ejemplosMenu };
+      const actual = ejemplos[comida] || { composicion: "", ejemplo: "" };
+      ejemplos[comida] = {
+        ...actual,
+        composicion: regenerado.composicion || actual.composicion,
+        ejemplo: regenerado.ejemplo,
+        selecciones,
+      };
+      return { ...prev, ejemplosMenu: ejemplos };
+    });
+  };
+
+  const actualizarSeleccion = (
+    comida: Comida,
+    indice: number,
+    campo: "alimento" | "porcion",
+    valor: string
+  ) => {
+    const slots = layoutDeComida(comida);
+    const actuales = seleccionesDeComida(comida);
+    const nuevas = slots.map((sl, i) => {
+      const s = actuales[i] || { grupo: sl.grupo, alimento: "", porcion: "" };
+      if (i !== indice) return s;
+      if (campo === "porcion") return { ...s, porcion: valor };
+      const opcion = (sl.opciones || []).find((o) => o.nombre === valor);
+      const tipica = opcion?.tipica || "";
+      // La porción típica solo se completa si no fue editada a mano y el
+      // alimento elegido aporta una cantidad.
+      const intacta = !s.porcion || s.porcion === (s.tipica || "");
+      return {
+        ...s,
+        grupo: sl.grupo,
+        alimento: valor,
+        tipica,
+        porcion: intacta && tipica ? tipica : s.porcion,
+      };
+    });
+    guardarMenu(comida, nuevas);
+  };
+
+  /** Rellena de una vez todas las porciones de un tiempo de comida. */
+  const sugerirSlotsComida = (comida: Comida) => {
+    const slots = layoutDeComida(comida);
+    const usados = new Set<string>();
+    const nuevas: SeleccionMenu[] = slots.map((sl) => {
+      const libres = sl.opciones.filter((o) => !usados.has(o.texto));
+      const pool = libres.length > 0 ? libres : sl.opciones;
+      const elegida =
+        pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : null;
+      if (elegida) usados.add(elegida.texto);
+      return {
+        grupo: sl.grupo,
+        alimento: elegida?.nombre || "",
+        porcion: elegida?.tipica || "",
+        tipica: elegida?.tipica || "",
+      };
+    });
+    guardarMenu(comida, nuevas);
+  };
+
+  /** Píldoras de la composición requerida de un tiempo de comida. */
+  const porcionesDeComida = (
+    comida: Comida
+  ): { grupo: GrupoDistribucion; texto: string }[] => {
+    if (!plan) return [];
+    const dist = plan.distribucion[comida] || {};
+    return gruposDistribucion
+      .map((grupo) => {
+        const texto = etiquetaPorcion(grupo, dist[grupo] as number | string | undefined);
+        return texto ? { grupo, texto } : null;
+      })
+      .filter((c): c is { grupo: GrupoDistribucion; texto: string } => c !== null);
+  };
+
+  /** Tarjetas del menú generado: emoji + alimento + porción requerida. */
+  const itemsDeEjemplo = (
+    comida: Comida
+  ): { grupo: GrupoDistribucion; texto: string; porcion: string; emoji: string }[] => {
+    const slots = layoutDeComida(comida);
+    return seleccionesDeComida(comida)
+      .map((s, i) => {
+        const texto = textoDeSeleccion(s);
+        const slot = slots[i];
+        return {
+          grupo: s.grupo,
+          texto,
+          porcion: slot ? etiquetaPorcion(slot.grupo, slot.cantidad) : "",
+          emoji: emojiDe(texto, s.grupo),
+        };
+      })
+      .filter((it) => it.texto.trim() !== "");
+  };
+
+  /** Reconstruye composición + ejemplo a partir de lo ya seleccionado. */
+  const regenerarMenu = (comida: Comida) => {
+    guardarMenu(comida, seleccionesDeComida(comida));
+  };
+
+  /** Borra el ejemplo de la comida (alimento y cantidad de cada porción). */
+  const limpiarMenu = (comida: Comida) => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const ejemplos = { ...prev.ejemplosMenu };
+      ejemplos[comida] = {
+        ...ejemplos[comida],
+        ejemplo: "",
+        selecciones: [],
+      };
+      return { ...prev, ejemplosMenu: ejemplos };
+    });
+  };
+
+  /** Agrega una fracción (½ ¼ ¾ ⅓) a la cantidad de una porción. */
+  const agregarFraccion = (comida: Comida, indice: number, frac: string) => {
+    const actuales = seleccionesDeComida(comida);
+    const actual = actuales[indice];
+    if (!actual) return;
+    const texto = (actual.porcion || "").trim();
+    if (texto.includes(frac)) return;
+    actualizarSeleccion(comida, indice, "porcion", texto ? `${texto} ${frac}` : frac);
   };
 
   const actualizarPunto = (
@@ -1790,6 +2085,17 @@ const PlanNutricional = () => {
           actual.composicion = sugerido.composicion || "";
           actual.ejemplo = sugerido.ejemplo || "";
           actual.hora = sugerido.hora || actual.hora;
+          // Congela las selecciones a partir del texto sugerido, para que las
+          // flechitas ya muestren los alimentos elegidos.
+          actual.selecciones = seleccionesDesdeEjemplo(
+            actual.ejemplo,
+            slotsDeMenu(
+              comida,
+              prev.distribucion[comida] || {},
+              paciente?.aversiones,
+              paciente?.preferencias
+            )
+          );
         }
         ejemplosMenu[comida] = actual;
       });
@@ -2071,7 +2377,9 @@ const PlanNutricional = () => {
         const otrasFichas = fichasCustom.filter(
           (f) => !fichas.some((s) => s.id === f.id)
         );
-        if (fichas.length === 0 && otrasFichas.length === 0) return null;
+        if (fichas.length === 0 && otrasFichas.length === 0 && !guiaCuchara) {
+          return null;
+        }
         const seleccionadas = fichasSeleccionadas;
         return (
           <Card extra="p-6">
@@ -2134,6 +2442,52 @@ const PlanNutricional = () => {
                 </div>
               </div>
             )}
+
+            {/* Cuchara amarilla: el PDF que se anexa al plan con el check de
+                "Se entregó la cuchara amarilla" en Próxima Consulta. */}
+            <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/10 dark:bg-navy-800">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-navy-700 dark:text-white">
+                    🥄 Cuchara amarilla — Guía de porciones
+                  </p>
+                  <p className="truncate text-xs text-gray-500">
+                    {guiaCuchara
+                      ? guiaCuchara.personalizado
+                        ? `PDF propio: ${guiaCuchara.nombreArchivo}`
+                        : "PDF incluido por defecto en la app"
+                      : "Cargando…"}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex cursor-pointer items-center gap-1 rounded-lg bg-brand-500 px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-600">
+                    📎 {guiaCuchara?.personalizado ? "Cambiar PDF" : "Subir PDF"}
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        void cambiarGuiaCuchara(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {guiaCuchara?.personalizado && (
+                    <button
+                      type="button"
+                      onClick={() => void restablecerGuiaCuchara()}
+                      className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 transition hover:border-gray-300 dark:border-white/10 dark:bg-navy-900 dark:text-gray-300"
+                    >
+                      Restablecer
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] text-gray-400">
+                Se anexa al final del plan cuando marcas «Se entregó la cuchara
+                amarilla» en Próxima Consulta.
+              </p>
+            </div>
           </Card>
         );
       })()}
@@ -3503,100 +3857,310 @@ const PlanNutricional = () => {
         </div>
       </Card>
 
-      {/* Ejemplos de menú */}
+      {/* Ejemplos de menú: un día de alimentación */}
       <Card extra="p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
-            <MdRestaurantMenu className="text-brand-500" /> Ejemplos de menú
-          </h3>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-2 text-lg font-bold text-navy-700">
+              <MdRestaurantMenu className="text-brand-500" /> Ejemplos de menú
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Un ejemplo de lo que come la persona en el día: elegís el alimento
+              de cada porción y la cantidad.
+            </p>
+          </div>
           {modoEdicion && (
             <button
               onClick={aplicarSugerenciaEjemplosMenu}
               className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
             >
-              <MdLightbulb className="h-4 w-4" /> Sugerir menú
+              <MdLightbulb className="h-4 w-4" /> Sugerir menú (todas)
             </button>
           )}
         </div>
-        <p className="mb-4 text-xs text-gray-500">
-          Las sugerencias se generan según el tiempo de comida y las porciones asignadas.
-          Puedes editar la composición y el ejemplo.
-        </p>
+
         <div className="space-y-4">
           {comidasOrden.map((comida) => (
-            <div key={comida}>
-              <h4 className="mb-1 text-sm font-bold text-brand-600">
-                {nombresComida[comida]}
-              </h4>
-              <div className="mb-2 flex items-center gap-2">
-                <span className="text-xs font-semibold text-gray-500">HORA:</span>
-                {modoEdicion ? (
-                  <input
-                    type="time"
-                    value={horaToInput(plan.ejemplosMenu[comida]?.hora || "")}
-                    onChange={(e) =>
-                      actualizarEjemploMenu(comida, "hora", inputToHora(e.target.value))
-                    }
-                    className="w-36 rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm outline-none focus:border-brand-500"
-                  />
-                ) : (
-                  <span className="text-sm font-medium text-navy-700">
-                    {plan.ejemplosMenu[comida]?.hora || "—"}
-                  </span>
+            <div
+              key={comida}
+              className="rounded-xl border border-gray-200 p-4 dark:border-white/10"
+            >
+              {/* Encabezado: comida, hora y resumen de porciones */}
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h4 className="flex flex-wrap items-center gap-2 text-base font-bold text-navy-700 dark:text-white">
+                    {nombresComida[comida]}
+                    <span className="flex items-center gap-1 text-sm font-medium text-gray-500">
+                      <span aria-hidden="true">🕘</span>
+                      {modoEdicion ? (
+                        <input
+                          type="time"
+                          value={horaToInput(plan.ejemplosMenu[comida]?.hora || "")}
+                          onChange={(e) =>
+                            actualizarEjemploMenu(comida, "hora", inputToHora(e.target.value))
+                          }
+                          className="w-32 rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+                        />
+                      ) : (
+                        <span>{plan.ejemplosMenu[comida]?.hora || "—"}</span>
+                      )}
+                    </span>
+                  </h4>
+                </div>
+                {modoEdicion && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => sugerirSlotsComida(comida)}
+                      className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-white transition hover:bg-amber-600"
+                    >
+                      <MdLightbulb className="h-3.5 w-3.5" /> Sugerir este menú
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => limpiarMenu(comida)}
+                      className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 transition hover:border-red-300 hover:text-red-600 dark:border-white/10 dark:bg-navy-800 dark:text-gray-300"
+                    >
+                      🧹 Limpiar
+                    </button>
+                  </div>
                 )}
               </div>
-              {modoEdicion ? (
+
+              {/* Composición de porciones requerida */}
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                Composición de porciones requerida
+              </p>
+              <div className="mb-4 flex flex-wrap gap-1.5">
+                {(() => {
+                  const porciones = porcionesDeComida(comida);
+                  if (porciones.length === 0) {
+                    return (
+                      <span className="text-xs text-gray-400">
+                        Sin porciones asignadas.
+                      </span>
+                    );
+                  }
+                  return porciones.map((p) => (
+                    <span
+                      key={p.grupo}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${COLOR_PASTILLA}`}
+                    >
+                      {p.texto}
+                    </span>
+                  ));
+                })()}
+              </div>
+
+              {/* Selección de alimentos y porciones (solo edición) */}
+              {modoEdicion && (
                 <>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    Composición (porciones)
-                  </label>
-                  <textarea
-                    value={plan.ejemplosMenu[comida]?.composicion || ""}
-                    onChange={(e) =>
-                      actualizarEjemploMenu(comida, "composicion", e.target.value)
+                  <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                    Selección de alimentos y porciones
+                  </p>
+                  {(() => {
+                    const slots = layoutDeComida(comida);
+                    const selecciones = seleccionesDeComida(comida);
+                    if (slots.length === 0) {
+                      return (
+                        <p className="mb-3 text-xs text-gray-400">
+                          Asigna porciones en «Distribución por tiempo de comida»
+                          y aquí podrás elegir el alimento de cada una.
+                        </p>
+                      );
                     }
-                    placeholder="1 porción de cereales + 1 de proteína + 1 de verduras"
-                    rows={Math.max(
-                      2,
-                      Math.ceil(
-                        (plan.ejemplosMenu[comida]?.composicion?.length || 0) /
-                          80,
-                      ),
-                    )}
-                    className="mb-3 w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed outline-none focus:border-brand-500"
-                  />
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    Ejemplo de menú
-                  </label>
-                  <textarea
-                    value={plan.ejemplosMenu[comida]?.ejemplo || ""}
-                    onChange={(e) =>
-                      actualizarEjemploMenu(comida, "ejemplo", e.target.value)
-                    }
-                    placeholder="Ej: 1 arepa + 2 huevos + 1 taza de espinaca + café"
-                    rows={Math.max(
-                      2,
-                      Math.ceil(
-                        (plan.ejemplosMenu[comida]?.ejemplo?.length || 0) / 80,
-                      ),
-                    )}
-                    className="w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed outline-none focus:border-brand-500"
-                  />
-                </>
-              ) : (
-                <>
-                  <div className="rounded-xl border border-gray-200 p-3 mb-2">
-                    <p className="text-sm text-navy-700 leading-relaxed">
-                      {plan.ejemplosMenu[comida]?.composicion || "—"}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-gray-200 p-3">
-                    <p className="text-sm text-navy-700 leading-relaxed">
-                      {plan.ejemplosMenu[comida]?.ejemplo || "—"}
-                    </p>
-                  </div>
+                    return (
+                      <div className="mb-3 grid gap-2 lg:grid-cols-2">
+                        {slots.map((slot, i) => {
+                          const sel = selecciones[i] || {
+                            grupo: slot.grupo,
+                            alimento: "",
+                            porcion: "",
+                          };
+                          const opciones = [...slot.opciones];
+                          if (
+                            sel.alimento &&
+                            !opciones.some((o) => o.nombre === sel.alimento)
+                          ) {
+                            opciones.unshift({
+                              nombre: sel.alimento,
+                              tipica: "",
+                              texto: sel.alimento,
+                              etiqueta: sel.alimento,
+                            });
+                          }
+                          return (
+                            <div
+                              key={slot.grupo}
+                              className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 dark:border-white/10 dark:bg-navy-800"
+                            >
+                              <p
+                                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-brand-600"
+                                title={slot.etiqueta}
+                              >
+                                <span aria-hidden="true">
+                                  {EMOJI_GRUPO[slot.grupo]}
+                                </span>
+                                <span className="truncate">{slot.etiqueta}</span>
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {/* Buscador de alimento estilo Anamnesis (lista
+                                    enorme escribiendo, con autocompletado) */}
+                                <div className="flex min-w-[11rem] flex-1 flex-col gap-1">
+                                  <input
+                                    list={`dl-${comida}-${slot.grupo}`}
+                                    type="text"
+                                    autoComplete="off"
+                                    value={
+                                      sel.alimento
+                                        ? (opciones.find(
+                                            (o) => o.nombre === sel.alimento
+                                          )?.etiqueta || sel.alimento)
+                                        : ""
+                                    }
+                                    placeholder="— elegir alimento —"
+                                    onChange={(e) => {
+                                      const texto = e.target.value;
+                                      const op = opciones.find(
+                                        (o) =>
+                                          o.etiqueta.toLowerCase() ===
+                                          texto.trim().toLowerCase()
+                                      );
+                                      actualizarSeleccion(
+                                        comida,
+                                        i,
+                                        "alimento",
+                                        op ? op.nombre : texto
+                                      );
+                                    }}
+                                    className="w-full rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-900 dark:text-white"
+                                  />
+                                  <datalist id={`dl-${comida}-${slot.grupo}`}>
+                                    {opciones.map((o) => (
+                                      <option key={o.texto} value={o.etiqueta} />
+                                    ))}
+                                  </datalist>
+                                </div>
+
+                                {/* Cantidad + fracciones rápidas (½ ¼ ¾ ⅓) */}
+                                <div className="flex flex-col gap-1">
+                                  <input
+                                    type="text"
+                                    value={sel.porcion}
+                                    onChange={(e) =>
+                                      actualizarSeleccion(
+                                        comida,
+                                        i,
+                                        "porcion",
+                                        e.target.value
+                                      )
+                                    }
+                                    placeholder="Porción: 4 cucharadas"
+                                    className="w-full rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-900 dark:text-white sm:w-36"
+                                  />
+                                  <span className="flex gap-1">
+                                    {["½", "¼", "¾", "⅓"].map((frac) => (
+                                      <button
+                                        key={frac}
+                                        type="button"
+                                        title={`Agregar ${frac}`}
+                                        onClick={() =>
+                                          agregarFraccion(comida, i, frac)
+                                        }
+                                        className="h-6 w-6 rounded border border-gray-200 bg-white text-xs font-bold text-gray-600 transition hover:border-brand-400 hover:text-brand-600 dark:border-white/10 dark:bg-navy-900 dark:text-gray-300"
+                                      >
+                                        {frac}
+                                      </button>
+                                    ))}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </>
               )}
+
+              {/* Menú sugerido (tarjetas visuales) */}
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                Menú sugerido
+              </p>
+              <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {(() => {
+                  const items = itemsDeEjemplo(comida);
+                  if (items.length === 0) {
+                    return (
+                      <p className="text-xs text-gray-400 sm:col-span-2 xl:col-span-3">
+                        Sin ejemplo todavía: pulsa «Sugerir este menú».
+                      </p>
+                    );
+                  }
+                  return items.map((it, i) => (
+                    <div
+                      key={`${it.grupo}-${i}`}
+                      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-navy-800"
+                    >
+                      <span className="text-2xl leading-none" aria-hidden="true">
+                        {it.emoji}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold text-navy-700 dark:text-white">
+                          {it.texto}
+                        </span>
+                        {it.porcion && (
+                          <span
+                            className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${COLOR_PASTILLA}`}
+                          >
+                            {it.porcion}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ));
+                })()}
+              </div>
+
+              {/* Ejemplo de menú: el texto final que va al PDF (editable) */}
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/10 dark:bg-navy-800">
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                  Ejemplo de menú
+                  <span className="ml-2 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:border-white/10 dark:bg-transparent dark:text-gray-400">
+                    Texto generado
+                  </span>
+                </p>
+
+                <textarea
+                  value={plan.ejemplosMenu[comida]?.ejemplo || ""}
+                  onChange={(e) =>
+                    actualizarEjemploMenu(comida, "ejemplo", e.target.value)
+                  }
+                  readOnly={!modoEdicion}
+                  rows={2}
+                  placeholder="Ej: 1 arepa + 2 huevos + 1 taza de espinaca + café"
+                  className="w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-900 dark:text-white"
+                />
+
+                {(() => {
+                  const items = itemsDeEjemplo(comida);
+                  if (items.length === 0) return null;
+                  return (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {items.map((it, i) => (
+                        <span
+                          key={`${it.grupo}-${i}`}
+                          className="flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:border-white/10 dark:bg-transparent dark:text-gray-300"
+                        >
+                          <span aria-hidden="true">{it.emoji}</span>
+                          {it.texto}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
           ))}
         </div>

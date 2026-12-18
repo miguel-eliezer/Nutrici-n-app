@@ -20,7 +20,7 @@ import { calcularComparacion } from "utils/comparacionPauta";
 import { obtenerEtiquetasClinicas } from "data/condicionesClinicas";
 import { FICHAS_PATOLOGIAS } from "data/fichasPatologias";
 import { PDFDocument } from "pdf-lib";
-import { listarFichasGuardadas } from "utils/fichasStore";
+import { listarFichasGuardadas, FICHA_CUCHARA_ID } from "utils/fichasStore";
 import { clasificarIMCPediatrico } from "utils/clasificacionIMC";
 import { calcularEdadMeses } from "utils/zScoreCalculator";
 import { edadAnios, edadTexto } from "utils/edadPaciente";
@@ -3272,13 +3272,39 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     },
   );
 
-  if (fichasValidas.length > 0) {
+  // Guía de porciones amarilla: si se entregó la cuchara, se anexa al final
+  // del plan con el mismo mecanismo que las fichas nutricionales. Se usa el
+  // PDF que la profesional haya subido en Fichas; si no hay, el de la app.
+  const anexos = [...fichasValidas];
+  if ((paciente as any)?.cucharaAmarilla) {
+    let personalizada = false;
+    try {
+      const guardadasGuia = await listarFichasGuardadas();
+      const propia = guardadasGuia.find(
+        (g) => g.tipo === "cuchara" || g.id === FICHA_CUCHARA_ID,
+      );
+      personalizada = !!propia;
+      if (propia) {
+        anexos.push({ id: `custom:${propia.id}` });
+      }
+    } catch {
+      personalizada = false;
+    }
+    if (!personalizada) {
+      anexos.push({
+        id: "guia-porciones-amarilla",
+        archivo: "guia-porciones-amarilla.pdf.bin",
+      });
+    }
+  }
+
+  if (anexos.length > 0) {
     try {
       const pdfFinal = await PDFDocument.load(doc.output("arraybuffer"));
-      const guardadas = fichasValidas.some((f) => !f.archivo)
+      const guardadas = anexos.some((f) => !f.archivo)
         ? await listarFichasGuardadas()
         : [];
-      for (const ficha of fichasValidas) {
+      for (const ficha of anexos) {
         let bytes: ArrayBuffer;
         if (!ficha.archivo) {
           const customId = ficha.id.replace(/^custom:/, "");

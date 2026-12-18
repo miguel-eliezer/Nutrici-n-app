@@ -4,6 +4,7 @@ import {
   Comida,
   GrupoDistribucion,
   EjemploComida,
+  SeleccionMenu,
   Pagina2Plan,
   Pagina4Plan,
   Pagina5Plan,
@@ -843,7 +844,8 @@ export function sugerirDistribucion(
 
 // ── Sugerencia de ejemplos de menú ─────────────────────────────────────────
 
-const nombresGrupoPDF: Record<GrupoDistribucion, string> = {
+/** Nombres cortos de grupo, igual que los que imprime el PDF. */
+export const nombresGrupoPDF: Record<GrupoDistribucion, string> = {
   cereales: "CEREALES",
   verdurasColor: "VERDURAS DE COLOR",
   verdurasHoja: "VERDURAS DE HOJA VERDE",
@@ -1260,6 +1262,332 @@ export function sugerirEjemplosMenu(
   });
 
   return resultado;
+}
+
+// ── Ejemplo de un día de alimentación: porciones seleccionables ──────────────
+//
+// Pedido de la nutricionista: en cada tiempo de comida se quiere una flechita
+// para elegir el alimento de cada porción (p. ej. el tipo de cereal) y la
+// cantidad de esa porción ("4 cucharadas de harina de maíz", "2 huevos").
+
+export interface OpcionSlotMenu {
+  /** Nombre del alimento (va en el desplegable y en el texto del ejemplo). */
+  nombre: string;
+  /** Porción típica del alimento ("4 cda 50g"). */
+  tipica: string;
+  /** Etiqueta completa mostrada en la flechita ("Harina de maíz (4 cda 50g)"). */
+  texto: string;
+  /** Nombre para mostrar SIN cantidad ni medida ("Huevos"): el campo de la
+   *  derecha ya indica la cantidad, así que no hace falta repetirla. */
+  etiqueta: string;
+}
+
+/** "1 unidad de Huevos" / "½ taza de arroz cocido" → solo el alimento. */
+const RE_MEDIDA_DE =
+  /^(unidad|unidades|taza|tazas|cda|cdas|cucharada|cucharadas|cdta|cdtas|trozo|trozos|filete|filetes|rebanada|rebanadas|l[aá]mina|l[aá]minas|vaso|vasos|porci[oó]n|porciones|scoop|lata|latas|copa|copas|paquete|paquetes|botella|botellas|dosificador|cuchar[oó]n|cucharones|gr|gramos|ml|kg|oz|mitad|mitades|media|medias|pieza|piezas)\.?\s+de\s+(.+)$/i;
+
+/** "70gr de jamón de pavo" → "jamón de pavo". */
+const RE_CANTIDAD_UNIDAD =
+  /^(\d+(?:[.,]\d+)?)\s*(gr|g|ml|kg|oz|unidades?|uds?|piezas?|tazas?|cdas?|cucharadas?|rebanadas?|trozos?)\.?\s*(?:de\s+)?(.+)$/i;
+
+/** Texto que se muestra en el desplegable: sin cantidad ni medida. */
+function etiquetaAlimento(nombre: string): string {
+  let base = (nombre || "").trim();
+  if (!base) return "";
+  const m1 = base.match(RE_MEDIDA_DE);
+  if (m1 && m1[2]) base = m1[2].trim();
+  const m2 = base.match(RE_CANTIDAD_UNIDAD);
+  if (m2 && m2[3]) base = m2[3].trim();
+  if (!base) return (nombre || "").trim();
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+export interface SlotMenu {
+  grupo: GrupoDistribucion;
+  /** Etiqueta de la ranura, ej. "Cereales (2 porciones)". */
+  etiqueta: string;
+  /** Porciones de este grupo en la distribución (para el contexto). */
+  cantidad: number;
+  opciones: OpcionSlotMenu[];
+}
+
+/** "Harina de maíz (4 cda 50g)" o "1 arepa mediana" → alimento + porción. */
+function partirOpcion(texto: string): OpcionSlotMenu {
+  const limpio = (texto || "").trim();
+  if (!limpio) return { nombre: "", tipica: "", texto: "", etiqueta: "" };
+
+  /** ¿El texto empieza con una cantidad? ("4 cda 50g", "½ taza"). */
+  const esCantidad = (s: string) =>
+    /^(?:\d+(?:[.,]\d+)?|¾|½|¼)/.test((s || "").trim());
+
+  let nombre = limpio;
+  let tipica = "";
+
+  // 1) "Harina de maíz (4 cda 50g)" → el paréntesis trae la cantidad.
+  //    Si el paréntesis no es una cantidad ("Avena (cruda)"), se conserva
+  //    el texto entero como nombre para no partirlo mal.
+  const conParentesis = limpio.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (conParentesis && conParentesis[1].trim() && esCantidad(conParentesis[2])) {
+    nombre = conParentesis[1].trim();
+    tipica = conParentesis[2].trim();
+  }
+
+  // 2) "1 arepa mediana" / "0.5 taza de Avena" → cantidad + alimento,
+  //    para que la porción quede editable ("1" → "2 huevos").
+  const conCantidad = nombre.match(/^(\d+(?:[.,]\d+)?|¾|½|¼)\s+(.+)$/);
+  if (!tipica && conCantidad && conCantidad[2].trim().length > 2) {
+    tipica = conCantidad[1].trim();
+    nombre = conCantidad[2].trim();
+  }
+
+  // 3) Sin cantidad: el texto entero es el alimento.
+  return {
+    nombre,
+    tipica,
+    texto: limpio,
+    etiqueta: etiquetaAlimento(nombre),
+  };
+}
+
+function normalizarTexto(s: string): string {
+  return (s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Alimentos disponibles para cada porción (catálogo + ejemplos curados). */
+export function opcionesDeSlotMenu(
+  comida: Comida,
+  grupo: GrupoDistribucion,
+  aversionesRaw?: string,
+  preferenciasRaw?: string
+): OpcionSlotMenu[] {
+  const aversiones = parsearAversiones(aversionesRaw);
+  const preferencias = parsearAversiones(preferenciasRaw);
+  const base = Array.from(
+    new Set([
+      ...(ejemplosPorComida[comida][grupo] || []),
+      ...opcionesCatalogoPara(comida, grupo),
+    ])
+  );
+  const disponibles = filtrarPorAversiones(base, aversiones);
+  const preferidas = disponibles.filter((o) =>
+    coincideConPreferencias(o, preferencias)
+  );
+  const resto = disponibles.filter((o) => !preferidas.includes(o));
+
+  // Sin repetir: "2 huevos" y "1 unidad de Huevos" se muestran igual.
+  const vistas = new Set<string>();
+  return [...preferidas, ...resto]
+    .map(partirOpcion)
+    .filter((o) => {
+      const clave = (o.etiqueta || o.nombre).toLowerCase().trim();
+      if (!clave || vistas.has(clave)) return false;
+      vistas.add(clave);
+      return true;
+    });
+}
+
+/**
+ * Ranuras de un tiempo de comida: **una fila por grupo de alimento** (no una
+ * por porción), porque el menú es un *ejemplo* de lo que se come en el día y
+ * tiene que ser fácil de completar: una flechita para elegir el alimento y un
+ * campo con la cantidad.
+ *
+ * `gruposForzados` permite indicar un layout distinto (se conserva por
+ * compatibilidad; el texto libre se reparte por grupos en `seleccionesDesdeEjemplo`).
+ */
+export function slotsDeMenu(
+  comida: Comida,
+  dist: Partial<Record<GrupoDistribucion, number | string>>,
+  aversionesRaw?: string,
+  preferenciasRaw?: string,
+  gruposForzados?: GrupoDistribucion[]
+): SlotMenu[] {
+  const aversiones = parsearAversiones(aversionesRaw);
+  const slots: SlotMenu[] = [];
+
+  const agregar = (grupo: GrupoDistribucion, cantidad: number) => {
+    slots.push({
+      grupo,
+      cantidad,
+      // Nombre corto (igual que el PDF) para que la fila no quede cortada.
+      etiqueta: `${nombresGrupoPDF[grupo]} (${cantidad} ${
+        cantidad === 1 ? "porción" : "porciones"
+      })`,
+      opciones: opcionesDeSlotMenu(comida, grupo, aversionesRaw, preferenciasRaw),
+    });
+  };
+
+  // Layout indicado a mano: un grupo por ranura, sin duplicados.
+  if (gruposForzados && gruposForzados.length > 0) {
+    const conteo: Record<string, number> = {};
+    gruposForzados.forEach((g) => {
+      conteo[g] = (conteo[g] || 0) + 1;
+    });
+    const vistos = new Set<GrupoDistribucion>();
+    gruposForzados.forEach((g) => {
+      if (vistos.has(g)) return;
+      vistos.add(g);
+      agregar(g, conteo[g] || 1);
+    });
+    return slots;
+  }
+
+  gruposConPorcion(dist).forEach((grupo) => {
+    // Un grupo que es aversión completa no se sugiere en el menú.
+    if (grupoCoincideConLista(grupo, aversiones)) return;
+
+    const valor = dist[grupo];
+    const num =
+      typeof valor === "number" ? valor : parseFloat(String(valor));
+    if (isNaN(num) || num <= 0) return;
+
+    const enteras = Math.floor(num);
+    const conMedia = num - enteras >= 0.5 || enteras === 0;
+    const tope = grupo === "aceites" || grupo === "lipidos" ? 1 : 4;
+    const cantidad = Math.min(
+      Math.max(1, enteras + (conMedia ? 1 : 0)),
+      tope
+    );
+    agregar(grupo, cantidad);
+  });
+
+  return slots;
+}
+
+/** Redacta el texto de una ranura: "4 cucharadas" + "Harina de maíz". */
+export function textoDeSeleccion(s: SeleccionMenu): string {
+  const alim = (s.alimento || "").trim();
+  const por = (s.porcion || "").trim();
+  if (!por) return alim;
+  if (!alim) return por;
+  const n = normalizarTexto(por);
+  // "2 huevos" ya contiene el alimento: no se duplica.
+  if (n.includes(normalizarTexto(alim))) return por;
+  // Cantidad pura ("1", "2", "¾", "1 unidad"): "1" + "arepa mediana".
+  if (
+    /^(\d+(?:[.,]\d+)?|¾|½|¼)(\s+(unidad|unidades|pieza|piezas))?$/.test(n)
+  ) {
+    return `${por} ${alim}`;
+  }
+  // "4 cucharadas" + "Harina de maíz" → "4 cucharadas de harina de maíz".
+  return `${por} de ${alim.charAt(0).toLowerCase()}${alim.slice(1)}`;
+}
+
+/**
+ * Reconstruye `composicion` y `ejemplo` a partir de las porciones elegidas.
+ * Se usa al cambiar cualquier flechita o campo de porción.
+ */
+export function regenerarMenuDesdeSlots(
+  comida: Comida,
+  dist: Partial<Record<GrupoDistribucion, number | string>>,
+  selecciones: SeleccionMenu[],
+  aversionesRaw?: string
+): { composicion: string; ejemplo: string } {
+  const grupos: GrupoDistribucion[] = [];
+  selecciones.forEach((s) => {
+    if (s.grupo && !grupos.includes(s.grupo)) grupos.push(s.grupo);
+  });
+  const composicion =
+    grupos.length > 0 ? construirComposicion(dist, aversionesRaw, grupos) : "";
+  const ejemplo = selecciones.map(textoDeSeleccion).filter(Boolean).join(" + ");
+  return { composicion, ejemplo };
+}
+
+/** ¿Una parte del texto corresponde a esta opción de alimento? */
+function coincideConOpcion(op: OpcionSlotMenu, parte: string): boolean {
+  const n = normalizarTexto(parte);
+  const t = normalizarTexto(op.texto);
+  const a = normalizarTexto(op.nombre);
+  if (!n || !a) return false;
+  if (n === t || n === a) return true;
+  if (a.length > 3 && (n.startsWith(a) || n.includes(a))) return true;
+  return false;
+}
+
+/**
+ * Quita el nombre del alimento de la porción para que no se repita en la
+ * interfaz: "2 rebanadas de pan de sándwich" → "2" (el alimento ya está en la
+ * flechita). Si no se puede separar, se devuelve tal cual.
+ */
+function porcionSinNombre(parte: string, nombre: string): string {
+  if (!nombre) return parte;
+  const n = normalizarTexto(parte);
+  const a = normalizarTexto(nombre);
+  const i = n.lastIndexOf(a);
+  if (i < 0) return parte;
+  return parte
+    .slice(0, i)
+    .replace(/\s*de\s*$/i, "")
+    .trim();
+}
+
+/**
+ * Recupera las selecciones a partir del texto ya guardado (planes antiguos o
+ * sugerencias). Cada parte del ejemplo se asigna al grupo cuyas opciones la
+ * reconocen, de modo que regenerar el texto no cambia lo escrito.
+ */
+export function seleccionesDesdeEjemplo(
+  ejemplo: string,
+  slots: SlotMenu[]
+): SeleccionMenu[] {
+  const partes = (ejemplo || "")
+    .split(/\s*\+\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (slots.length === 0) return [];
+
+  const porSlot: string[][] = slots.map(() => []);
+  const sinAsignar: string[] = [];
+
+  partes.forEach((parte) => {
+    const idx = slots.findIndex((sl) =>
+      sl.opciones.some((o) => coincideConOpcion(o, parte))
+    );
+    if (idx >= 0) porSlot[idx].push(parte);
+    else sinAsignar.push(parte);
+  });
+
+  // Ninguna parte se pierde: las no reconocidas van al grupo con más ítems.
+  if (sinAsignar.length > 0) {
+    let mejor = 0;
+    porSlot.forEach((arr, i) => {
+      if (arr.length > porSlot[mejor].length) mejor = i;
+    });
+    porSlot[mejor].push(...sinAsignar);
+  }
+
+  return slots.map((sl, i) => {
+    const partesSlot = porSlot[i];
+    if (partesSlot.length === 0) {
+      return { grupo: sl.grupo, alimento: "", porcion: "" };
+    }
+    const opcion = sl.opciones.find((o) =>
+      coincideConOpcion(o, partesSlot[0])
+    );
+
+    // Un solo ítem: el alimento va en la flechita y la cantidad en el campo.
+    if (partesSlot.length === 1) {
+      return opcion
+        ? {
+            grupo: sl.grupo,
+            alimento: opcion.nombre,
+            porcion: porcionSinNombre(partesSlot[0], opcion.nombre),
+            tipica: opcion.tipica,
+          }
+        : { grupo: sl.grupo, alimento: "", porcion: partesSlot[0] };
+    }
+
+    // Varios ítems en el mismo grupo: se conservan juntos en el campo.
+    return {
+      grupo: sl.grupo,
+      alimento: opcion ? opcion.nombre : "",
+      porcion: partesSlot.join(" + "),
+      tipica: opcion?.tipica || "",
+    };
+  });
 }
 
 export function sugerirObjetivos(

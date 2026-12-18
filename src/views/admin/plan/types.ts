@@ -42,10 +42,26 @@ export type GrupoDistribucion =
   | "aceites"
   | "lipidos";
 
+/**
+ * Selección estructurada de una porción dentro del ejemplo de un día de
+ * alimentación: el alimento elegido en el desplegable y su porción.
+ */
+export interface SeleccionMenu {
+  grupo: GrupoDistribucion;
+  /** Alimento elegido en la flechita (nombre del catálogo). */
+  alimento: string;
+  /** Porción / cantidad editable, ej. "4 cucharadas" o "2 huevos". */
+  porcion: string;
+  /** Porción típica del alimento elegido: sirve para saber si fue modificada. */
+  tipica?: string;
+}
+
 export interface EjemploComida {
   composicion: string;
   ejemplo: string;
   hora?: string;
+  /** Porciones elegidas una a una (alimento + porción). */
+  selecciones?: SeleccionMenu[];
 }
 
 export interface ObjetivoPlan {

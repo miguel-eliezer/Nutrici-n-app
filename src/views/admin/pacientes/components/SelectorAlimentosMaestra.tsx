@@ -123,9 +123,9 @@ const SelectorAlimentosMaestra: React.FC<Props> = ({
       {/* Modal */}
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="max-h-[90vh] w-full max-w-md overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl">
+          <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100 p-5">
+            <div className="flex shrink-0 items-center justify-between border-b border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100 p-5">
               <h3 className="text-lg font-bold text-brand-700">Seleccionar opciones</h3>
               <button
                 onClick={() => setIsOpen(false)}
@@ -136,7 +136,7 @@ const SelectorAlimentosMaestra: React.FC<Props> = ({
             </div>
 
             {/* Campo para agregar opción no listada */}
-            <div className="border-b border-gray-200 bg-lightPrimary p-5">
+            <div className="shrink-0 border-b border-gray-200 bg-lightPrimary p-5">
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -174,7 +174,7 @@ const SelectorAlimentosMaestra: React.FC<Props> = ({
             </div>
 
             {/* Buscador */}
-            <div className="border-b border-gray-200 bg-white p-5">
+            <div className="shrink-0 border-b border-gray-200 bg-white p-5">
               <div className="relative">
                 <MdSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-500" />
                 <input
@@ -189,7 +189,7 @@ const SelectorAlimentosMaestra: React.FC<Props> = ({
             </div>
 
             {/* Lista de alimentos */}
-            <div className="max-h-96 overflow-y-auto bg-white p-3">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-white p-3">
               {alimentosFiltrados.length === 0 && busqueda.trim().length > 0 ? (
                 <div className="py-8 text-center">
                   <MdSearch className="mx-auto mb-3 h-12 w-12 text-gray-300" />
@@ -250,7 +250,7 @@ const SelectorAlimentosMaestra: React.FC<Props> = ({
             </div>
 
             {/* Footer */}
-            <div className="border-t border-gray-200 bg-lightPrimary p-5">
+            <div className="shrink-0 border-t border-gray-200 bg-lightPrimary p-5">
               <div className="flex items-center justify-between gap-3">
                 <span className="min-w-0 whitespace-nowrap text-sm text-navy-700">
                   {temp.length} opción(es) seleccionada(s)

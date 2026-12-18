@@ -334,6 +334,9 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     `Ocupación: ${textoSi(paciente.ocupacion)}`,
     ...(paciente.representante ? [`Representante: ${paciente.representante}`] : []),
     `Motivo de consulta: ${textoSi(paciente.motivoConsulta)}`,
+    ...((paciente as any).motivoConsultaDetalle
+      ? [`Motivo de consulta (detalle): ${(paciente as any).motivoConsultaDetalle}`]
+      : []),
     ...((paciente as any).ambitoAtencion?.length
       ? [`Ámbito de atención: ${(paciente as any).ambitoAtencion.map((a: string) => (AMBITO_ATENCION_LABELS as any)[a] || a).join(", ")}`]
       : []),

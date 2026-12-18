@@ -35,10 +35,14 @@ const CampoArchivo: React.FC<{
       htmlFor={id}
       className="flex h-12 cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 transition hover:border-brand-400"
     >
-      <span className="rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-600">
+      <span className="whitespace-nowrap rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-600">
         {texto}
       </span>
-      <span className="truncate text-xs text-gray-500">
+      <span
+        className={`truncate text-xs font-semibold ${
+          file ? "text-green-600 dark:text-green-400" : "text-gray-500"
+        }`}
+      >
         {file?.name || "Ningún archivo seleccionado"}
       </span>
     </label>
@@ -101,7 +105,9 @@ const Fichas = () => {
         ? AMBITO_ATENCION_LABELS[amb as AmbitoAtencion] || amb
         : t === "poblacion"
           ? POBLACION_OBJETIVO_LABELS[pob as PoblacionObjetivo] || pob
-          : med;
+          : t === "cuchara"
+            ? "Guía de porciones amarilla"
+            : med;
 
   const agregar = async () => {
     if (!archivo) {
@@ -234,11 +240,14 @@ const Fichas = () => {
       <option value="medicamento">Por medicamento</option>
       <option value="ambito">Por ámbito de atención</option>
       <option value="poblacion">Por tipo de paciente</option>
+      <option value="cuchara">Cuchara amarilla (guía de porciones)</option>
     </select>
   );
 
   const asociacionTexto = (ficha: FichaGuardada) =>
-    ficha.tipo === "medicamento"
+    ficha.tipo === "cuchara"
+      ? "Cuchara amarilla — guía de porciones"
+      : ficha.tipo === "medicamento"
       ? `Medicamento: ${ficha.medicamento || "—"}`
       : ficha.tipo === "ambito"
         ? `Ámbito: ${
@@ -264,7 +273,8 @@ const Fichas = () => {
         </h2>
         <p className="text-sm text-gray-500">
           Agrega, edita o elimina fichas educativas y asócialas a una patología, a un
-          medicamento, a un ámbito de atención o a un tipo de paciente
+          medicamento, a un ámbito de atención, a un tipo de paciente o a la
+          cuchara amarilla (guía de porciones)
         </p>
       </div>
 
@@ -279,7 +289,9 @@ const Fichas = () => {
             </label>
             <div className="mt-2">{selectTipo(tipo, setTipo)}</div>
           </div>
-          {tipo === "patologia" ? (
+          {/* La ficha de la cuchara amarilla no tiene asociación: el PDF es
+              el que se anexa al plan con el check de Próxima Consulta. */}
+          {tipo === "cuchara" ? null : tipo === "patologia" ? (
             <div>
               <ModalSelect
                 id="ficha-patologia"
@@ -368,7 +380,7 @@ const Fichas = () => {
                   key={ficha.id}
                   className="flex flex-col gap-3 rounded-xl border border-brand-300 bg-brand-50/40 px-4 py-3 md:flex-row md:items-end"
                 >
-                  <div className="flex-1">
+                  <div className="w-full shrink-0 md:w-60 lg:w-72">
                     <label className="block text-sm font-bold text-navy-700 ml-3">
                       Tipo de ficha
                     </label>
@@ -376,8 +388,10 @@ const Fichas = () => {
                       {selectTipo(edicionTipo, setEdicionTipo)}
                     </div>
                   </div>
-                  <div className="flex-1">
-                    {edicionTipo === "patologia" ? (
+                  {/* La cuchara amarilla no tiene asociación: solo el PDF. */}
+                  {edicionTipo !== "cuchara" && (
+                    <div className="min-w-0 flex-1">
+                      {edicionTipo === "patologia" ? (
                       <ModalSelect
                         id="edicion-ficha-patologia"
                         label="Antecedente Patológico Personal"
@@ -419,8 +433,9 @@ const Fichas = () => {
                         multiple={false}
                       />
                     )}
-                  </div>
-                  <div className="flex-1">
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-[1.5]">
                     <label className="block text-sm font-bold text-navy-700 ml-3">
                       Reemplazar PDF (opcional)
                     </label>
@@ -432,7 +447,7 @@ const Fichas = () => {
                       />
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
                       onClick={guardarEdicion}

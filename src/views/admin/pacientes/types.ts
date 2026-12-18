@@ -396,6 +396,8 @@ export interface PacienteHistoria {
   email: string;
   ocupacion: string;
   motivoConsulta: string;
+  /** Descripción libre del motivo de consulta (cuadro de texto siempre visible). */
+  motivoConsultaDetalle?: string;
   comentariosExtra?: string;
   antecedentesQuirurgicos?: string;
   antecedentesMedicos?: AntecedenteMedico[];

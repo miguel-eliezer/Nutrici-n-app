@@ -570,6 +570,11 @@ const HistoriaNutricional = () => {
                 <div className="rounded-xl border border-gray-200 p-4">
                   <p className="text-sm text-navy-700">
                     {paciente.motivoConsulta || "No especificado."}
+                    {paciente.motivoConsultaDetalle && (
+                      <span className="mt-1 block text-sm text-gray-600 dark:text-gray-300">
+                        {paciente.motivoConsultaDetalle}
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>

@@ -147,6 +147,7 @@ function normalizarHabitos(p: any): any {
 const AMBITO_MANUAL: AmbitoAtencion[] = [
   "clinica_hospitalaria",
   "aps",
+  "consulta_privada",
   "teleconsulta",
   "visita_domiciliaria",
   "casa_reposo",
@@ -278,6 +279,24 @@ const CONDICIONES_DEFAULT: CondicionesMedicas = {
   pendientePrecisar: false,
 };
 
+/** Motivos de consulta del selector principal. */
+const MOTIVOS_CONSULTA: { value: string; label: string }[] = [
+  { value: "Control o reducción de peso", label: "Control o reducción de peso" },
+  { value: "Aumento de masa muscular", label: "Aumento de masa muscular" },
+  { value: "Aumento de peso / recuperación nutricional", label: "Aumento de peso / recuperación nutricional" },
+  { value: "Manejo de diabetes / glucemia", label: "Manejo de diabetes / glucemia" },
+  { value: "Manejo de hipertensión", label: "Manejo de hipertensión" },
+  { value: "Manejo de dislipidemia / colesterol", label: "Manejo de dislipidemia / colesterol" },
+  { value: "Manejo de enfermedad renal", label: "Manejo de enfermedad renal" },
+  { value: "Síntomas gastrointestinales", label: "Síntomas gastrointestinales" },
+  { value: "Mejorar hábitos alimentarios", label: "Mejorar hábitos alimentarios" },
+  { value: "Optimizar deporte / rendimiento", label: "Optimizar deporte / rendimiento" },
+  { value: "Embarazo / lactancia", label: "Embarazo / lactancia" },
+  { value: "Pediatría / crecimiento", label: "Pediatría / crecimiento" },
+  { value: "Control pre-operatorio", label: "Control pre-operatorio" },
+  { value: "Otro (especificar)", label: "Otro (especificar)" },
+];
+
 const PACIENTE_DEFAULT: PacienteHistoria = {
   id: 0,
   nombre: "",
@@ -288,6 +307,7 @@ const PACIENTE_DEFAULT: PacienteHistoria = {
   email: "",
   ocupacion: "",
   motivoConsulta: "",
+  motivoConsultaDetalle: "",
   comentariosExtra: "",
   antecedentesQuirurgicos: "",
   antecedentesMedicos: [],
@@ -960,34 +980,28 @@ const NFTMarketplace = () => {
           onChange={(value: string) => handleInputChange("motivoConsulta", value === "Otro (especificar)" ? "" : value)}
           allowOther={true}
           multiple={false}
-          options={[
-            { value: "Control o reducción de peso", label: "Control o reducción de peso" },
-            { value: "Aumento de masa muscular", label: "Aumento de masa muscular" },
-            { value: "Aumento de peso / recuperación nutricional", label: "Aumento de peso / recuperación nutricional" },
-            { value: "Manejo de diabetes / glucemia", label: "Manejo de diabetes / glucemia" },
-            { value: "Manejo de hipertensión", label: "Manejo de hipertensión" },
-            { value: "Manejo de dislipidemia / colesterol", label: "Manejo de dislipidemia / colesterol" },
-            { value: "Manejo de enfermedad renal", label: "Manejo de enfermedad renal" },
-            { value: "Síntomas gastrointestinales", label: "Síntomas gastrointestinales" },
-            { value: "Mejorar hábitos alimentarios", label: "Mejorar hábitos alimentarios" },
-            { value: "Optimizar deporte / rendimiento", label: "Optimizar deporte / rendimiento" },
-            { value: "Embarazo / lactancia", label: "Embarazo / lactancia" },
-            { value: "Pediatría / crecimiento", label: "Pediatría / crecimiento" },
-            { value: "Control pre-operatorio", label: "Control pre-operatorio" },
-            { value: "Otro (especificar)", label: "Otro (especificar)" },
-          ]}
+          options={MOTIVOS_CONSULTA}
         />
-        {(!paciente.motivoConsulta || paciente.motivoConsulta === "Otro (especificar)") && (
-          <textarea
-            placeholder="Describa el motivo por el cual el paciente acude a la consulta..."
-            value={paciente.motivoConsulta === "Otro (especificar)" ? "" : paciente.motivoConsulta}
-            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-              handleInputChange("motivoConsulta", e.target.value)
-            }
-            rows={3}
-            className="mt-3 w-full rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white resize-none"
-          />
-        )}
+        {/* Cuadro de texto siempre visible para describir el motivo con sus
+            propias palabras (se guarda en motivoConsultaDetalle). */}
+        <label className="mt-3 mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">
+          Describa el motivo
+        </label>
+        <textarea
+          placeholder="Describa el motivo por el cual el paciente acude a la consulta..."
+          value={
+            paciente.motivoConsultaDetalle ||
+            (paciente.motivoConsulta &&
+            !MOTIVOS_CONSULTA.some((o) => o.value === paciente.motivoConsulta)
+              ? paciente.motivoConsulta
+              : "")
+          }
+          onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+            handleInputChange("motivoConsultaDetalle", e.target.value)
+          }
+          rows={3}
+          className="w-full resize-none rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white"
+        />
       </Card>
 
       {/* [OCULTO] Campo duplicado: los antecedentes se registran en "Antecedentes médicos y quirúrgicos" de abajo.

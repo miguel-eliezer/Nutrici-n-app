@@ -7,7 +7,12 @@ import { FICHAS_PATOLOGIAS } from "data/fichasPatologias";
  * localStorage) y se asocia a un Antecedente Patológico Personal (`appKey`).
  */
 
-export type TipoFicha = "patologia" | "medicamento" | "ambito" | "poblacion";
+export type TipoFicha =
+  | "patologia"
+  | "medicamento"
+  | "ambito"
+  | "poblacion"
+  | "cuchara";
 
 export interface FichaGuardada {
   id: string;
@@ -238,4 +243,50 @@ export async function eliminarFichaGuardada(id: string): Promise<void> {
       db.close();
     };
   });
+}
+
+/**
+ * Guía de porciones de la cuchara amarilla: el PDF que se anexa al plan
+ * cuando está marcado "Se entregó la cuchara amarilla". La profesional puede
+ * reemplazarlo desde la sección Fichas; si no, se usa el incluido por defecto.
+ */
+export const FICHA_CUCHARA_ID = "guia_porciones_amarilla";
+
+/** PDF de la guía actualmente cargado (el propio o el por defecto). */
+export async function obtenerGuiaCuchara(): Promise<
+  { personalizado: boolean; nombreArchivo: string } | null
+> {
+  try {
+    const lista = await listarFichasGuardadas();
+    const propia = lista.find(
+      (f) => f.id === FICHA_CUCHARA_ID || f.tipo === "cuchara",
+    );
+    if (propia) {
+      return { personalizado: true, nombreArchivo: propia.nombreArchivo };
+    }
+    return { personalizado: false, nombreArchivo: "Guía de porciones amarilla" };
+  } catch {
+    return { personalizado: false, nombreArchivo: "Guía de porciones amarilla" };
+  }
+}
+
+/** Guarda (o reemplaza) el PDF de la guía de la cuchara amarilla. */
+export async function guardarGuiaCuchara(
+  bytes: ArrayBuffer,
+  nombreArchivo: string,
+): Promise<void> {
+  await ponerFicha({
+    id: FICHA_CUCHARA_ID,
+    tipo: "cuchara",
+    etiqueta: "Guía de porciones amarilla",
+    nombreArchivo,
+    bytes,
+    creado: new Date().toISOString(),
+    predeterminada: false,
+  });
+}
+
+/** Vuelve al PDF incluido por defecto en la app. */
+export async function eliminarGuiaCuchara(): Promise<void> {
+  await eliminarFichaGuardada(FICHA_CUCHARA_ID);
 }
