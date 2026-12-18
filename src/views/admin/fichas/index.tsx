@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Card from "components/card";
 import { MdAdd, MdDelete, MdEdit } from "react-icons/md";
 import {
@@ -23,6 +23,7 @@ import {
   type FichaGuardada,
   type TipoFicha,
 } from "utils/fichasStore";
+import { renderizarPagina1 } from "utils/vistaPreviaPDF";
 
 const CampoArchivo: React.FC<{
   id: string;
@@ -58,6 +59,9 @@ const CampoArchivo: React.FC<{
 
 const Fichas = () => {
   const [fichas, setFichas] = useState<FichaGuardada[]>([]);
+  /** Miniaturas de la página 1 de cada ficha (data URL). */
+  const [vistasPrevias, setVistasPrevias] = useState<Record<string, string>>({});
+  const vistasHechasRef = useRef<Set<string>>(new Set());
   const [tipo, setTipo] = useState<TipoFicha>("patologia");
   const [appKey, setAppKey] = useState<string>(
     ANTECEDENTES_PERSONALES[0]?.clave || "",
@@ -91,6 +95,25 @@ const Fichas = () => {
   useEffect(() => {
     void cargar();
   }, []);
+
+  // Genera la vista previa de la página 1 de cada ficha (una por una, para
+  // no bloquear la interfaz con archivos de varios megas).
+  useEffect(() => {
+    let cancelado = false;
+    (async () => {
+      for (const ficha of fichas) {
+        if (cancelado) return;
+        if (vistasHechasRef.current.has(ficha.id)) continue;
+        vistasHechasRef.current.add(ficha.id);
+        const url = await renderizarPagina1(ficha.bytes, 240);
+        if (cancelado || !url) continue;
+        setVistasPrevias((prev) => ({ ...prev, [ficha.id]: url }));
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [fichas]);
 
   const etiquetaPara = (
     t: TipoFicha,
@@ -473,7 +496,20 @@ const Fichas = () => {
                   key={ficha.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 px-4 py-3"
                 >
-                  <div className="min-w-0">
+                  {/* Vista previa de la página 1 de la ficha */}
+                  {vistasPrevias[ficha.id] ? (
+                    <img
+                      src={vistasPrevias[ficha.id]}
+                      alt={`Página 1 de ${ficha.etiqueta}`}
+                      title="Vista previa de la página 1"
+                      className="h-28 w-auto shrink-0 rounded-lg border border-gray-200 bg-white object-contain shadow-sm"
+                    />
+                  ) : (
+                    <div className="flex h-28 w-[70px] shrink-0 items-center justify-center rounded-lg border border-dashed border-gray-200 bg-gray-50 text-[10px] font-semibold text-gray-400">
+                      PDF
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-navy-700">
                       {ficha.etiqueta}
                       {ficha.predeterminada && (
