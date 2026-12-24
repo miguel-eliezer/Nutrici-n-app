@@ -1999,6 +1999,21 @@ const PlanNutricional = () => {
     if (!plan) return;
     const sugerida = sugerirDistribucion(plan.porciones);
 
+    // Sin porciones cargadas no hay nada que repartir: se avisa en vez de
+    // dejar el botón como si no hiciera nada.
+    const sinDatos = comidasOrden.every((comida) =>
+      gruposDistribucion.every((grupo) => {
+        const v = sugerida[comida]?.[grupo];
+        return v === undefined || v === null || v === "";
+      }),
+    );
+    if (sinDatos) {
+      alert(
+        "No hay nada que repartir: completa primero el apartado «Porciones por grupo» (por ejemplo Leche y derivados BAJO en grasa) y vuelve a pulsar Sugerir distribución.",
+      );
+      return;
+    }
+
     // Si la distribución está completa, solo sobreescribe con confirmación
     // (los cambios de matriz no llegarían a planes ya llenos).
     const completa = comidasOrden.every((comida) =>

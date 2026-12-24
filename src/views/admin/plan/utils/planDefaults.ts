@@ -942,15 +942,11 @@ function construirComposicion(
   grupos?: GrupoDistribucion[]
 ): string {
   const partes: string[] = [];
-  const aversiones = parsearAversiones(aversionesRaw);
   const orden = grupos && grupos.length > 0 ? grupos : ordenEjemploPorGrupo;
 
   orden.forEach((grupo) => {
     const valor = dist[grupo];
     if (valor === undefined || valor === null) return;
-
-    // Las aversiones que coinciden con un grupo no se muestran en el menú.
-    if (grupoCoincideConLista(grupo, aversiones)) return;
 
     const num = typeof valor === "number" ? valor : parseFloat(String(valor));
     if (isNaN(num) || num <= 0) return;
@@ -1140,9 +1136,6 @@ function construirEjemplo(
 
     const num = typeof valor === "number" ? valor : parseFloat(String(valor));
     if (isNaN(num) || num <= 0) return;
-
-    // Si la aversión coincide con todo un grupo, ese grupo no se sugiere.
-    if (grupoCoincideConLista(grupo, aversiones)) return;
 
     // Se combinan los ejemplos curados con los alimentos del catálogo cuyo
     // momento del día coincide con esta comida (y el mismo grupo).
@@ -1405,7 +1398,6 @@ export function slotsDeMenu(
   preferenciasRaw?: string,
   gruposForzados?: GrupoDistribucion[]
 ): SlotMenu[] {
-  const aversiones = parsearAversiones(aversionesRaw);
   const slots: SlotMenu[] = [];
 
   const agregar = (grupo: GrupoDistribucion, cantidad: number) => {
@@ -1436,9 +1428,6 @@ export function slotsDeMenu(
   }
 
   gruposConPorcion(dist).forEach((grupo) => {
-    // Un grupo que es aversión completa no se sugiere en el menú.
-    if (grupoCoincideConLista(grupo, aversiones)) return;
-
     const valor = dist[grupo];
     const num =
       typeof valor === "number" ? valor : parseFloat(String(valor));
