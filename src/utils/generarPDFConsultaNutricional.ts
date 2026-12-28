@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import jsPDF from "jspdf";
-import type { Consulta } from "views/admin/consultas/types";
+import { resumirHidratacion, type Consulta } from "views/admin/consultas/types";
 
 const MORADO: [number, number, number] = [107, 0, 179];
 const GRIS: [number, number, number] = [60, 60, 60];
@@ -39,10 +39,34 @@ export async function generarPDFConsultaNutricional(
 
   const nombre = paciente?.nombre || "Paciente";
   const cedula = paciente?.cedula ? `C.I. ${paciente.cedula}` : "";
-  const etiqueta = consulta.numero === 1 ? "Evaluación inicial" : "Seguimiento";
+  const TIPOS: Record<string, string> = {
+    primera_valoracion: "Primera valoración",
+    control_nutricional: "Control nutricional",
+    reevaluacion: "Reevaluación",
+    consulta_extraordinaria: "Consulta extraordinaria",
+  };
+  const etiqueta = consulta.tipoConsulta
+    ? TIPOS[consulta.tipoConsulta] || "Consulta"
+    : consulta.numero === 1
+    ? "Evaluación inicial"
+    : "Seguimiento";
   const fechaTxt = consulta.fecha
     ? new Date(consulta.fecha + "T00:00:00").toLocaleDateString("es-ES")
     : "—";
+
+  // Última antropometría del paciente (para el resumen de la sección 7)
+  let antropo: any = null;
+  try {
+    const registros = JSON.parse(localStorage.getItem("registrosAntropometria") || "[]");
+    if (Array.isArray(registros)) {
+      const delPaciente = registros
+        .filter((r: any) => String(r.pacienteId) === String(pacienteId))
+        .sort((a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+      antropo = delPaciente[0] || null;
+    }
+  } catch {
+    /* ignore */
+  }
 
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
@@ -77,7 +101,9 @@ export async function generarPDFConsultaNutricional(
     consulta.numero
   } · ${etiqueta}${
     consulta.modalidad ? ` · ${consulta.modalidad}` : ""
-  }${consulta.duracionMin ? ` · ${consulta.duracionMin} min` : ""}`;
+  }${consulta.duracionMin ? ` · ${consulta.duracionMin} min` : ""}${
+    consulta.profesional ? ` · Prof. ${consulta.profesional}` : ""
+  }`;
   doc.text(lineaPaciente, margin, y);
   y += 10;
 
@@ -131,49 +157,166 @@ export async function generarPDFConsultaNutricional(
   };
 
   // 1
-  titulo("1. Motivo de la consulta");
-  parrafo(consulta.motivo);
-  // 2
-  titulo("2. Evaluación desde la última consulta");
-  parrafo(consulta.evaluacionUltima);
-  // 3
-  titulo("3. Alimentación y hábitos de vida");
-  campo("Adherencia al plan nutricional:", consulta.adherencia);
-  campo("Cambios en la alimentación:", consulta.cambiosAlimentacion);
-  campo("Actividad física:", consulta.actividadFisica);
+  titulo("1. Datos de la consulta");
+  campo("Modalidad:", consulta.modalidad);
+  campo("Duración:", consulta.duracionMin ? `${consulta.duracionMin} min` : "");
+  campo("Tipo de consulta:", etiqueta);
+  campo("Profesional responsable:", consulta.profesional);
   y += 2;
+  // 2
+  titulo("2. Motivo y objetivos de la consulta");
+  parrafo(consulta.motivo);
+  const prioridades = (consulta.prioridades || []).map((p) =>
+    p === "Otra" && consulta.prioridadOtra ? consulta.prioridadOtra : p
+  );
+  if (prioridades.length > 0) {
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    doc.text("Prioridades de esta consulta:", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    vinetas(prioridades);
+  }
+  // 3
+  titulo("3. Evolución desde la última consulta");
+  parrafo(consulta.evaluacionUltima);
   // 4
-  titulo("4. Síntomas y afección clínica actual");
-  campo("Síntomas gastrointestinales:", consulta.sintomasGastro);
+  titulo("4. Síntomas y tolerancia gastrointestinal");
+  if (consulta.giEstado) {
+    const labelEstado =
+      consulta.giEstado === "sin_sintomas"
+        ? "No presenta"
+        : consulta.giEstado === "no_evaluado"
+        ? "No evaluado"
+        : "Sin cambios";
+    campo("Estado general:", labelEstado);
+  }
+  if ((consulta.sintomasGi || []).length > 0) {
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    doc.text("Síntomas seleccionados:", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    vinetas(
+      (consulta.sintomasGi || []).map((s) => {
+        const partes = [s.nombre || "Otro"];
+        if (s.frecuencia) partes.push(`Frecuencia: ${s.frecuencia}`);
+        if (s.duracion) partes.push(`Duración: ${s.duracion}`);
+        if (s.intensidad) partes.push(`Intensidad: ${s.intensidad}`);
+        if (s.desencadenantes) partes.push(`Desencadenantes: ${s.desencadenantes}`);
+        return partes.join(" | ");
+      })
+    );
+  }
+  if (consulta.giBristol) campo("Escala de Bristol:", `Tipo ${consulta.giBristol}`);
+  if (consulta.giFrecuenciaEvacuatoria) campo("Frecuencia evacuatoria:", consulta.giFrecuenciaEvacuatoria);
+  if (consulta.giSangreMoco) campo("Sangre o moco en heces:", consulta.giSangreMoco);
+  campo("Descripción adicional / otros hallazgos:", consulta.sintomasGastro);
   campo("Otros síntomas relevantes:", consulta.otrosSintomas);
   campo("Cambios clínicos / Diagnóstico:", consulta.cambiosClinicos);
   y += 2;
   // 5
-  titulo("5. Medicación y suplementación");
-  campo("Medicamentos actuales:", consulta.medicamentos);
-  campo("Suplementos:", consulta.suplementos);
+  titulo("5. Alimentación y hábitos de vida");
+  campo("Adherencia al plan nutricional:", consulta.adherencia);
+  campo("Número de comidas:", consulta.alimComidas);
+  campo("Regularidad de horarios:", consulta.alimHorarios);
+  campo("Cumplimiento de porciones:", consulta.alimPorciones);
+  campo("Frutas (al día):", consulta.alimFrutas);
+  campo("Vegetales (al día):", consulta.alimVegetales);
+  campo("Proteínas (al día):", consulta.alimProteinas);
+  campo("Hidratación diaria:", resumirHidratacion(consulta.hidratacion));
+  const afPartes = [
+    consulta.afTipo ? `Tipo: ${consulta.afTipo}` : "",
+    consulta.afFrecuencia ? `Frecuencia: ${consulta.afFrecuencia}` : "",
+    consulta.afDuracion ? `Duración: ${consulta.afDuracion}` : "",
+    consulta.afIntensidad ? `Intensidad: ${consulta.afIntensidad}` : "",
+  ].filter(Boolean);
+  campo("Actividad física:", afPartes.join(" | "));
+  campo("Horas de sueño:", consulta.suenoHoras ? `${consulta.suenoHoras} h` : "");
+  campo("Calidad de sueño:", consulta.suenoCalidad);
+  campo("Estrés:", consulta.estres);
+  campo("Cambios en la alimentación:", consulta.cambiosAlimentacion);
+  campo("Otros hábitos relevantes:", consulta.actividadFisica);
   y += 2;
   // 6
-  titulo("6. Resultados de exámenes recientes");
+  titulo("6. Medicación y suplementación");
+  campo("Medicamentos actuales:", consulta.medicamentos);
+  campo("Cambios:", consulta.medCambios);
+  campo("Suplementos actuales:", consulta.suplementos);
+  campo("Cambios:", consulta.supCambios);
+  y += 2;
+  // 7
+  titulo("7. Evaluación antropométrica");
+  if (antropo) {
+    campo(
+      "Fecha:",
+      antropo.fecha
+        ? new Date(antropo.fecha).toLocaleDateString("es-ES")
+        : ""
+    );
+    campo("Peso:", antropo.peso ? `${antropo.peso} kg` : "");
+    campo("Talla:", antropo.talla ? `${antropo.talla} cm` : "");
+    campo("IMC:", antropo.imc ? Number(antropo.imc).toFixed(1) : "");
+    campo("Cintura:", antropo.cintura ? `${antropo.cintura} cm` : "");
+    campo(
+      "Grasa corporal:",
+      antropo.grasaCorporal ? `${Number(antropo.grasaCorporal).toFixed(1)} %` : ""
+    );
+    campo(
+      "Peso ideal:",
+      antropo.pesoIdealPromedio ? `${Number(antropo.pesoIdealPromedio).toFixed(1)} kg` : ""
+    );
+  } else {
+    parrafo("Sin evaluación antropométrica registrada.");
+  }
+  y += 2;
+  // 8
+  titulo("8. Resultados bioquímicos y clínicos");
   campo(
     "Fecha de exámenes:",
     consulta.examenesFecha
       ? new Date(consulta.examenesFecha + "T00:00:00").toLocaleDateString("es-ES")
       : ""
   );
+  const perfilesEx = consulta.examenesPerfiles || [];
+  if (perfilesEx.length > 0) {
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    doc.text("Perfil registrado:", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    vinetas(perfilesEx);
+  }
+  const resultadosEx = consulta.examenesResultados || [];
+  if (resultadosEx.length > 0) {
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    doc.text("Resultados:", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    vinetas(
+      resultadosEx.map((e) => {
+        const partes = [e.prueba || "Prueba"];
+        if (e.resultado) partes.push(e.resultado);
+        if (e.unidad) partes.push(e.unidad);
+        if (e.interpretacion) partes.push(`Interpretación: ${e.interpretacion}`);
+        return partes.join(" | ");
+      })
+    );
+  }
   campo("Comentarios:", consulta.examenesComentarios);
   y += 2;
-  // 7
-  titulo("7. Evaluación nutricional");
-  parrafo(consulta.evaluacionNutricional);
-  // 8
-  titulo("8. Intervención nutricional");
-  parrafo(consulta.intervencionNutricional);
   // 9
-  titulo("9. Modificaciones del plan nutricional");
-  parrafo(consulta.modificacionesPlan);
+  titulo("9. Evaluación nutricional");
+  parrafo(consulta.evaluacionNutricional);
   // 10
-  titulo("10. Objetivos y acuerdos");
+  titulo("10. Intervención nutricional");
+  parrafo(consulta.intervencionNutricional);
+  // 11
+  titulo("11. Modificaciones del plan nutricional");
+  parrafo(consulta.modificacionesPlan);
+  // 12
+  titulo("12. Objetivos para la próxima consulta");
   if (consulta.revisionObjetivos && consulta.revisionObjetivos.length > 0) {
     doc.setFont("helvetica", "bold");
     verificarSalto();
@@ -221,9 +364,71 @@ export async function generarPDFConsultaNutricional(
   campo("Tareas / acuerdos con el paciente:", consulta.tareas);
   campo("¿Hubo entrenamiento?", consulta.huboEntrenamiento ? "Sí" : "No");
   y += 2;
-  // 11
-  titulo("11. Observaciones");
+  // 13
+  titulo("13. Próximo control");
+  campo(
+    "Fecha tentativa:",
+    consulta.proximoControl?.fechaTentativa
+      ? new Date(consulta.proximoControl.fechaTentativa + "T00:00:00").toLocaleDateString("es-ES")
+      : ""
+  );
+  campo("Tiempo estimado:", consulta.proximoControl?.tiempoEstimado);
+  const indicaciones = (consulta.proximoControl?.indicaciones || []).map((i) =>
+    i === "Otra" && consulta.proximoControl?.indicacionOtra
+      ? consulta.proximoControl.indicacionOtra
+      : i
+  );
+  if (indicaciones.length > 0) {
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    doc.text("Indicaciones previas:", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    vinetas(indicaciones);
+  }
+  y += 2;
+  // 14
+  titulo("14. Observaciones");
   parrafo(consulta.observaciones);
+
+  // Registros asociados (vinculación electiva)
+  const vinc = consulta.vinculos || {};
+  const buscarFecha = (clave: string, regId?: string): string => {
+    if (!regId) return "";
+    try {
+      const raw = localStorage.getItem(clave);
+      const arr = raw ? JSON.parse(raw) : [];
+      const r = Array.isArray(arr)
+        ? arr.find((x: any) => String(x.id) === String(regId))
+        : null;
+      return r?.fecha || "";
+    } catch {
+      return "";
+    }
+  };
+  const registrosAsociados: string[] = [];
+  if (vinc.antropometriaId) {
+    const f = buscarFecha("registrosAntropometria", vinc.antropometriaId);
+    registrosAsociados.push(
+      `Antropometría${f ? ` — ${new Date(f).toLocaleDateString("es-ES")}` : ""}`
+    );
+  }
+  if (vinc.anamnesisId || vinc.anamnesisFecha) {
+    const f = vinc.anamnesisFecha || buscarFecha("anamnesisAlimentariaHistorial_" + pacienteId, vinc.anamnesisId);
+    registrosAsociados.push(
+      `Anamnesis alimentaria${f ? ` — ${new Date(f).toLocaleDateString("es-ES")}` : ""}`
+    );
+  }
+  if (vinc.planId || vinc.planFecha) {
+    const f = vinc.planFecha || buscarFecha("planesNutricionales_" + pacienteId, vinc.planId);
+    registrosAsociados.push(
+      `Plan nutricional${f ? ` — ${new Date(f).toLocaleDateString("es-ES")}` : ""}`
+    );
+  }
+  if (registrosAsociados.length > 0) {
+    titulo("Registros asociados a la consulta");
+    vinetas(registrosAsociados);
+  }
 
   const nombreArchivo = `Consulta_${consulta.numero}_${nombre.replace(
     /\s+/g,

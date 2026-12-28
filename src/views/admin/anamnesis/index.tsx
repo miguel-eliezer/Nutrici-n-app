@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { aFechaLocal, fechaValida } from "utils/fechas";
+import { vincularRegistroCreado } from "utils/vinculosConsulta";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import {
@@ -141,6 +142,22 @@ const AnamnesisAlimentaria = () => {
       }
     }
 
+    // Normalizar registros antiguos o incompletos: asegurar los campos que
+    // la vista necesita (evita crashes con registros migrados o creados a mano).
+    lista = lista.map((h: any) => ({
+      ...h,
+      recordatorio24h: Array.isArray(h?.recordatorio24h) ? h.recordatorio24h : [],
+      resumenDia: h?.resumenDia || {},
+      resumenDiaRecomendado: h?.resumenDiaRecomendado || {},
+      frecuenciaConsumo: h?.frecuenciaConsumo || {
+        diasPorSemana: {},
+        frutas: { tipos: [], presupuesto: "", comentario: "" },
+        cualesPorGrupo: {},
+      },
+      entorno: h?.entorno || { quienCocina: "", mayorApetito: "", mayorEnergia: "" },
+      observacion: h?.observacion || "",
+    }));
+
     // Ordenar por fecha descendente
     lista.sort(
       (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
@@ -174,10 +191,32 @@ const AnamnesisAlimentaria = () => {
 
     setHistorial(lista);
 
-    if (lista.length > 0) {
-      const fechaFiltro = fechaFiltroRef.current;
+    const registroIdFiltro = (location.state as any)?.registroId;
+    const forzarNueva = (location.state as any)?.nuevaAnamnesis;
+
+    if (forzarNueva) {
+      // Vinculación electiva: "Crear nuevo y vincular" desde Consultas.
+      setData(estadoInicial(id ?? ""));
+      setIndiceSeleccionado(-1);
+      setEsNuevo(true);
+    } else if (lista.length > 0) {
       let idxSeleccionado = 0;
-      if (fechaFiltro) {
+      if (registroIdFiltro) {
+        // Abrir el registro específico vinculado a la consulta.
+        const encontrado = lista.findIndex(
+          (h) => String(h.id) === String(registroIdFiltro)
+        );
+        if (encontrado >= 0) {
+          idxSeleccionado = encontrado;
+        } else if (fechaFiltroRef.current) {
+          // Sin id coincidente: se usa la fecha guardada en el vínculo.
+          const porFecha = lista.findIndex((h) => {
+            try { return new Date(h.fecha).toLocaleDateString("sv-SE") === fechaFiltroRef.current; } catch { return false; }
+          });
+          if (porFecha >= 0) idxSeleccionado = porFecha;
+        }
+      } else if (fechaFiltroRef.current) {
+        const fechaFiltro = fechaFiltroRef.current;
         const encontrado = lista.findIndex((h) => {
           try { return new Date(h.fecha).toLocaleDateString("sv-SE") === fechaFiltro; } catch { return false; }
         });
@@ -192,7 +231,7 @@ const AnamnesisAlimentaria = () => {
       setIndiceSeleccionado(idxSeleccionado);
       setEsNuevo(false);
     } else {
-      setData(estadoInicial(id));
+      setData(estadoInicial(id ?? ""));
       setIndiceSeleccionado(-1);
       setEsNuevo(true);
     }
@@ -244,6 +283,19 @@ const AnamnesisAlimentaria = () => {
       (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
     );
     localStorage.setItem(STORAGE_KEY_PREFIX + id, JSON.stringify(nuevaLista));
+    // Si se vino de "Crear nuevo y vincular" en Consultas, asociar el registro.
+    if (esNuevo) {
+      const vp = (location.state as any)?.vinculoPendiente;
+      if (vp?.consultaId) {
+        vincularRegistroCreado(
+          id,
+          String(vp.consultaId),
+          "anamnesis",
+          payload.id,
+          payload.fecha
+        );
+      }
+    }
     setHistorial(nuevaLista);
     setData(payload);
     const nuevoIdx = nuevaLista.findIndex((x) => x.fecha === payload.fecha);
@@ -334,7 +386,7 @@ const AnamnesisAlimentaria = () => {
                   {historial.length === 1
                     ? "1 anamnesis registrada en total"
                     : `${historial.length} anamnesis registradas en total`}
-                  {!esNuevo && ` · ${data.recordatorio24h.length} comidas registradas`}
+                  {!esNuevo && ` · ${data.recordatorio24h?.length || 0} comidas registradas`}
                 </p>
               </div>
             </div>
@@ -448,7 +500,7 @@ const AnamnesisAlimentaria = () => {
           </div>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
             {historial.map((h, idx) => {
-              const tiempos = h.recordatorio24h.length;
+              const tiempos = h.recordatorio24h?.length || 0;
               return (
                 <button
                   key={idx}

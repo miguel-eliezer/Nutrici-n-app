@@ -5,6 +5,7 @@ import Modal from "components/Modal";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { esTauri, escribirClave } from "utils/persistencia";
+import { vincularRegistroCreado } from "utils/vinculosConsulta";
 import { FICHAS_PATOLOGIAS, type FichaDisponible } from "data/fichasPatologias";
 import {
   listarFichasConPredeterminadas,
@@ -228,7 +229,9 @@ const PlanNutricional = () => {
   const [planesHistorial, setPlanesHistorial] = useState<PlanNutricionalData[]>([]);
   const [fechaPlanVista, setFechaPlanVista] = useState<string | null>(null);
   const [modoEdicion, setModoEdicion] = useState(false);
-  const [modoNuevoPlan, setModoNuevoPlan] = useState(false);
+  const [modoNuevoPlan, setModoNuevoPlan] = useState(
+    !!(location.state as any)?.nuevoPlan
+  );
   const [guardadoExito, setGuardadoExito] = useState(false);
   const [generandoPDF, setGenerandoPDF] = useState(false);
   const [objetivosPlan, setObjetivosPlan] = useState<any[]>([]);
@@ -996,6 +999,20 @@ const PlanNutricional = () => {
       [...historial].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
     );
     setPlan(planGuardar);
+
+    // Si se vino de "Crear nuevo y vincular" en Consultas, asociar el plan nuevo.
+    if (indexExistente < 0) {
+      const vp = (location.state as any)?.vinculoPendiente;
+      if (vp?.consultaId) {
+        vincularRegistroCreado(
+          id,
+          String(vp.consultaId),
+          "plan",
+          planGuardar.id,
+          planGuardar.fecha
+        );
+      }
+    }
 
     // Guardar objetivos y próxima consulta en historiasClinicas
     try {

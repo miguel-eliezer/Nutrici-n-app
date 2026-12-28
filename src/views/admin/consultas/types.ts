@@ -1,3 +1,5 @@
+import type { VinculosConsulta } from "utils/vinculosConsulta";
+
 export interface ObjetivoConsulta {
   id: string;
   texto: string;
@@ -18,6 +20,387 @@ export interface RevisionPuntoMejorar {
   comentario: string;
 }
 
+/** Tipo de consulta (sección 1 de la ficha de seguimiento). */
+export type TipoConsulta =
+  | "primera_valoracion"
+  | "control_nutricional"
+  | "reevaluacion"
+  | "consulta_extraordinaria";
+
+export const TIPOS_CONSULTA: { value: TipoConsulta; label: string }[] = [
+  { value: "primera_valoracion", label: "Primera valoración" },
+  { value: "control_nutricional", label: "Control nutricional" },
+  { value: "reevaluacion", label: "Reevaluación" },
+  { value: "consulta_extraordinaria", label: "Consulta extraordinaria" },
+];
+
+/** Prioridades que se abordan durante el control (sección 2). */
+export const PRIORIDADES_CONSULTA: string[] = [
+  "Pérdida de peso",
+  "Aumento de masa muscular",
+  "Adherencia al plan",
+  "Síntomas gastrointestinales",
+  "Glucemia / diabetes",
+  "Colesterol / lípidos",
+  "Presión arterial",
+  "Hidratación",
+  "Actividad física",
+  "Educación alimentaria",
+  "Otra",
+];
+
+/** Indicaciones previas para el próximo control (sección 13). */
+export const INDICACIONES_PROXIMO_CONTROL: string[] = [
+  "Realizar exámenes de control",
+  "Registrar días de alimentación",
+  "Llevar registro de síntomas",
+  "Otra",
+];
+
+// ── Sección 4: síntomas gastrointestinales ──────────────────────────────────
+
+/** Identificador único para registros nuevos. */
+export const nuevoId = (): string =>
+  Date.now().toString() + Math.random().toString(36).slice(2, 8);
+
+/** Síntoma GI seleccionado, con sus campos dinámicos. */
+export interface SintomaGi {
+  id: string;
+  nombre: string;
+  /** true si la profesional escribió el nombre a mano ("Otro"). */
+  custom?: boolean;
+  frecuencia?: string;
+  duracion?: string;
+  intensidad?: string;
+  desencadenantes?: string;
+}
+
+/** Síntomas predefinidos (sección 4 del PDF). */
+export const SINTOMAS_GI: string[] = [
+  "Estreñimiento",
+  "Diarrea",
+  "Distensión abdominal",
+  "Flatulencias",
+  "Dolor abdominal",
+  "Reflujo",
+  "Náuseas",
+  "Saciedad temprana",
+  "Cambios del apetito",
+];
+
+/** Estado general del apartado GI ("No presenta", etc.). */
+export const OPCIONES_GI_ESTADO: { value: string; label: string }[] = [
+  { value: "sin_sintomas", label: "No presenta" },
+  { value: "no_evaluado", label: "No evaluado" },
+  { value: "sin_cambios", label: "Sin cambios" },
+];
+
+export const FRECUENCIAS_GI: string[] = [
+  "Diaria",
+  "Varias veces al día",
+  "Varias veces por semana",
+  "1-2 veces por semana",
+  "Ocasional",
+  "Esporádica",
+];
+
+export const DURACIONES_GI: string[] = [
+  "Menos de 1 semana",
+  "1-4 semanas",
+  "1-6 meses",
+  "Más de 6 meses",
+  "Desde la última consulta",
+];
+
+export const INTENSIDADES_GI: string[] = ["Leve", "Moderada", "Intensa"];
+
+/** Escala de Bristol (1-7). */
+export const BRISTOL_GI: string[] = ["1", "2", "3", "4", "5", "6", "7"];
+
+/** Descripciones de cada tipo de Bristol (igual que en el Historial del paciente). */
+export const BRISTOL_DESCRIPCIONES: Record<string, string> = {
+  "1": "Bolitas duras/separadas",
+  "2": "Forma de salchicha con grumos",
+  "3": "Con grietas en la superficie",
+  "4": "Suave y lisa",
+  "5": "Bolitas suaves con bordes definidos",
+  "6": "Trozos blandos/pastosos",
+  "7": "Líquido sin trozos sólidos",
+};
+
+/** Frecuencia de evacuaciones — mismas opciones que el Historial del paciente. */
+export const FRECUENCIA_EVACUATORIA: string[] = [
+  "1 vez al día",
+  "2-3 veces al día",
+  "Más de 3 veces al día",
+  "Cada 2 días",
+  "Cada 3 días o más",
+  "Variable/irregular",
+];
+
+/** Unidades de hidratación (igual que el Historial del paciente). */
+export const HIDRATACION_UNIDADES: string[] = ["vasos", "ml", "litros", "botellas"];
+
+/** Bebidas principales (igual que el Historial del paciente). */
+export const HIDRATACION_BEBIDAS: string[] = [
+  "Agua simple",
+  "Agua con gas",
+  "Jugos naturales",
+  "Jugos embotellados",
+  "Refrescos/gaseosas",
+  "Té o café",
+  "Bebidas deportivas",
+  "Otra",
+];
+
+/** Hidratación estructurada (igual que el Historial del paciente). */
+export interface HidratacionDetalle {
+  /** Consumo por día (cantidad numérica). */
+  cantidad?: string;
+  /** Unidad: vasos / ml / litros / botellas. */
+  unidad?: string;
+  /** Bebida principal. */
+  tipoBebida?: string;
+  /** Estimación total en litros por día. */
+  estimacionTotal?: string;
+  /** Valor legacy (rangos como "1.5 a 2 L") de consultas antiguas. */
+  nota?: string;
+}
+
+/** Une los campos de hidratación en un texto para PDF/vista. */
+export const resumirHidratacion = (h?: HidratacionDetalle | string | null): string => {
+  if (!h) return "";
+  if (typeof h === "string") return h;
+  const partes = [
+    h.cantidad ? `${h.cantidad} ${h.unidad || ""}`.trim() : "",
+    h.tipoBebida || "",
+    h.estimacionTotal ? `est. ${h.estimacionTotal} L/día` : "",
+    h.nota || "",
+  ].filter(Boolean);
+  return partes.join(" · ");
+};
+
+export const SANGRE_MOCO: string[] = ["No", "Sí", "No evaluado"];
+
+// ── Sección 5: alimentación y hábitos de vida ──────────────────────────────
+
+/** Adherencia al plan (escala del PDF). */
+export const ADHERENCIA_OPCIONES: string[] = [
+  "Excelente",
+  "Buena",
+  "Parcial",
+  "Baja",
+  "Nula",
+];
+
+export const COMIDAS_OPCIONES: string[] = [
+  "3 comidas",
+  "4 comidas",
+  "5 comidas",
+  "6 o más comidas",
+  "Irregular",
+];
+
+export const REGULARIDAD_OPCIONES: string[] = [
+  "Regular",
+  "Mayormente regular",
+  "Irregular",
+  "No aplica",
+];
+
+export const PORCIONES_OPCIONES: string[] = [
+  "Cumple",
+  "Cumple parcialmente",
+  "No cumple",
+  "No aplica",
+];
+
+/** Porciones diarias de frutas / vegetales / proteínas. */
+export const PORCIONES_DIARIAS: string[] = [
+  "0 porciones",
+  "1 porción",
+  "2 porciones",
+  "3 o más porciones",
+  "No aplica",
+];
+
+export const HIDRATACION_OPCIONES: string[] = [
+  "Menos de 1 L",
+  "1 a 1.5 L",
+  "1.5 a 2 L",
+  "2 a 2.5 L",
+  "Más de 2.5 L",
+  "No aplica",
+];
+
+export const AF_FRECUENCIA: string[] = [
+  "1 día por semana",
+  "2 días por semana",
+  "3 días por semana",
+  "4 días por semana",
+  "5 o más días por semana",
+  "No realiza",
+];
+
+export const AF_INTENSIDAD: string[] = ["Leve", "Moderada", "Intensa"];
+
+/** Desencadenantes comunes de síntomas GI (sección 4). */
+export const DESENCADENANTES_COMUNES: string[] = [
+  "Alimentos picantes",
+  "Comidas copiosas",
+  "Lácteos",
+  "Café / alcohol",
+  "Estrés",
+  "Ansiedad",
+  "Falta de sueño",
+  "Medicamentos",
+  "Ejercicio intenso",
+  "Ayuno prolongado",
+];
+
+/** Tipos de actividad física (sección 5). */
+export const ACTIVIDADES_COMUNES: string[] = [
+  "Caminata",
+  "Correr",
+  "Natación",
+  "Bicicleta",
+  "Gimnasio / pesas",
+  "Yoga / pilates",
+  "Fútbol / deporte de equipo",
+  "Baile",
+  "Senderismo",
+  "Estiramientos",
+];
+
+/** Duraciones por sesión de actividad física (sección 5). */
+export const DURACIONES_SESION: string[] = [
+  "10 min",
+  "15 min",
+  "20 min",
+  "30 min",
+  "45 min",
+  "60 min",
+  "90 min",
+];
+
+/** Interpretaciones de resultados de exámenes (sección 8). */
+export const INTERPRETACIONES_EXAMEN: string[] = [
+  "Normal",
+  "Alto",
+  "Bajo",
+  "Crítico alto",
+  "Crítico bajo",
+  "Dentro de rango",
+  "Fuera de rango",
+  "Requiere seguimiento",
+];
+
+/** Unidades bioquímicas frecuentes (sección 8). */
+export const UNIDADES_EXAMEN: string[] = [
+  "mg/dL",
+  "g/dL",
+  "%",
+  "mmol/L",
+  "µUI/mL",
+  "ng/mL",
+  "mEq/L",
+  "U/L",
+  "10³/µL",
+  "106/µL",
+  "mL/min/1,73 m²",
+  "mm/h",
+  "pg/mL",
+  "µg/dL",
+  "Cualitativo",
+];
+
+/** Tiempos estimados para el próximo control (sección 13). */
+export const TIEMPOS_ESTIMADO: string[] = [
+  "2 semanas",
+  "4 semanas",
+  "6 semanas",
+  "8 semanas",
+  "3 meses",
+  "6 meses",
+  "Próxima consulta regular",
+];
+
+export const SUEÑO_CALIDAD: string[] = ["Buena", "Regular", "Mala"];
+
+export const ESTRES_OPCIONES: string[] = ["Leve", "Moderado", "Alto"];
+
+// ── Sección 6: medicación y suplementación ──────────────────────────────────
+
+/** Opciones de "Cambios" desde la consulta anterior (imagen de referencia). */
+export const OPCIONES_CAMBIOS_MED: string[] = [
+  "Sin cambios",
+  "Agregado",
+  "Retirado",
+  "Modificado",
+  "Ajuste de dosis",
+  "No aplica",
+];
+
+/** Sugencias para el campo de medicamentos (se puede escribir libre). */
+export const MEDICAMENTOS_SUGERIDOS: string[] = [
+  "Metformina",
+  "Losartán",
+  "Enalapril",
+  "Atorvastatina",
+  "Sinvastatina",
+  "Omeprazol",
+  "Pantoprazol",
+  "Levotiroxina",
+  "Insulina",
+  "AAS",
+  "Ibuprofeno",
+  "Paracetamol",
+  "Prednisona",
+];
+
+export const SUPLEMENTOS_SUGERIDOS: string[] = [
+  "Multivitamínico",
+  "Vitamina D",
+  "Vitamina B12",
+  "Hierro",
+  "Omega 3",
+  "Magnesio",
+  "Probiótico",
+  "Proteína en polvo",
+  "Colágeno",
+  "Zinc",
+];
+
+// ── Sección 8: resultados bioquímicos y clínicos ────────────────────────────
+
+/** Perfiles de exámenes (checkboxes de la imagen de referencia). */
+export const PERFILES_EXAMENES: string[] = [
+  "Hemograma",
+  "Perfil lipídico",
+  "Glucemia / HbA1c",
+  "Función renal",
+  "Función hepática",
+  "Perfil tiroideo",
+  "Vitaminas / minerales",
+];
+
+/** Fila de la tabla de resultados (fecha/prueba/resultado/unidad/interpretación). */
+export interface ExamenResultado {
+  id: string;
+  prueba: string;
+  resultado: string;
+  unidad: string;
+  interpretacion: string;
+}
+
+export const nuevoExamen = (): ExamenResultado => ({
+  id: nuevoId(),
+  prueba: "",
+  resultado: "",
+  unidad: "",
+  interpretacion: "",
+});
+
 export interface Consulta {
   id: string;
   pacienteId: string;
@@ -33,19 +416,51 @@ export interface Consulta {
   adherencia: string;
   cambiosAlimentacion: string;
   actividadFisica: string;
+  /** Número de comidas al día. */
+  alimComidas?: string;
+  /** Regularidad de horarios. */
+  alimHorarios?: string;
+  /** Cumplimiento de porciones. */
+  alimPorciones?: string;
+  alimFrutas?: string;
+  alimVegetales?: string;
+  alimProteinas?: string;
+  /** Hidratación estructurada (cantidad/unidad/bebida/estimación). */
+  hidratacion?: HidratacionDetalle;
+  afTipo?: string;
+  afFrecuencia?: string;
+  afDuracion?: string;
+  afIntensidad?: string;
+  suenoHoras?: string;
+  suenoCalidad?: string;
+  estres?: string;
 
   // 4. Síntomas y afección clínica actual
   sintomasGastro: string;
   otrosSintomas: string;
   cambiosClinicos: string;
+  /** Estado general GI: "No presenta" / "No evaluado" / "Sin cambios" (vacío = con síntomas). */
+  giEstado?: "" | "sin_sintomas" | "no_evaluado" | "sin_cambios";
+  /** Síntomas seleccionados con sus campos dinámicos. */
+  sintomasGi?: SintomaGi[];
+  giBristol?: string;
+  giFrecuenciaEvacuatoria?: string;
+  giSangreMoco?: string;
 
   // 5. Medicación y suplementación
   medicamentos: string;
   suplementos: string;
+  /** Cambios desde la consulta anterior ("Sin cambios", "Agregado"...). */
+  medCambios?: string;
+  supCambios?: string;
 
   // 6. Resultados de exámenes recientes
   examenesFecha: string;
   examenesComentarios: string;
+  /** Perfiles registrados (checkboxes). */
+  examenesPerfiles?: string[];
+  /** Tabla de resultados: prueba, resultado, unidad, interpretación. */
+  examenesResultados?: ExamenResultado[];
 
   evaluacionNutricional: string; // 7
   intervencionNutricional: string; // 8
@@ -66,6 +481,24 @@ export interface Consulta {
 
   estado: "guardada" | "borrador";
   fechaCreacion: string;
+
+  // ── Ficha de seguimiento (secciones 1, 2 y 13) ──
+  /** Tipo de consulta: si no está, se deduce del número. */
+  tipoConsulta?: TipoConsulta;
+  /** Profesional responsable. */
+  profesional?: string;
+  /** Prioridades que se abordan durante el control (sección 2). */
+  prioridades?: string[];
+  prioridadOtra?: string;
+  /** Próximo control (sección 13). */
+  proximoControl?: {
+    fechaTentativa?: string;
+    tiempoEstimado?: string;
+    indicaciones?: string[];
+    indicacionOtra?: string;
+  };
+  /** Registros asociados a esta consulta (vinculación electiva). */
+  vinculos?: VinculosConsulta;
 }
 
 export const nuevoObjetivo = (texto = ""): ObjetivoConsulta => ({
@@ -111,13 +544,36 @@ export const consultaVacia = (
   adherencia: "",
   cambiosAlimentacion: "",
   actividadFisica: "",
+  alimComidas: "",
+  alimHorarios: "",
+  alimPorciones: "",
+  alimFrutas: "",
+  alimVegetales: "",
+  alimProteinas: "",
+  hidratacion: {},
+  afTipo: "",
+  afFrecuencia: "",
+  afDuracion: "",
+  afIntensidad: "",
+  suenoHoras: "",
+  suenoCalidad: "",
+  estres: "",
   sintomasGastro: "",
   otrosSintomas: "",
   cambiosClinicos: "",
+  giEstado: "",
+  sintomasGi: [],
+  giBristol: "",
+  giFrecuenciaEvacuatoria: "",
+  giSangreMoco: "",
   medicamentos: "",
   suplementos: "",
+  medCambios: "",
+  supCambios: "",
   examenesFecha: "",
   examenesComentarios: "",
+  examenesPerfiles: [],
+  examenesResultados: [],
   evaluacionNutricional: "",
   intervencionNutricional: "",
   modificacionesPlan: "",
@@ -130,6 +586,11 @@ export const consultaVacia = (
   cierreConsultaAnterior: "",
   estado: "guardada",
   fechaCreacion: new Date().toISOString(),
+  // Ficha de seguimiento (secciones 1, 2 y 13)
+  tipoConsulta: numero === 1 ? "primera_valoracion" : "control_nutricional",
+  profesional: "",
+  prioridades: [],
+  proximoControl: { fechaTentativa: "", tiempoEstimado: "", indicaciones: [] },
 });
 
 /** Normaliza una consulta cargada (compatibilidad con versiones previas). */
@@ -163,11 +624,49 @@ export function normalizarConsulta(c: any): Consulta {
       }))
     : [];
 
+  const sintomasGi: SintomaGi[] = Array.isArray(c?.sintomasGi)
+    ? c.sintomasGi.map((s: any) => ({
+        id: s.id || nuevoId(),
+        nombre: s.nombre || "",
+        custom: !!s.custom,
+        frecuencia: s.frecuencia || "",
+        duracion: s.duracion || "",
+        intensidad: s.intensidad || "",
+        desencadenantes: s.desencadenantes || "",
+      }))
+    : [];
+
+  const examenesResultados: ExamenResultado[] = Array.isArray(c?.examenesResultados)
+    ? c.examenesResultados.map((e: any) => ({
+        id: e.id || nuevoId(),
+        prueba: e.prueba || "",
+        resultado: e.resultado || "",
+        unidad: e.unidad || "",
+        interpretacion: e.interpretacion || "",
+      }))
+    : [];
+
   return {
     ...consultaVacia(c?.pacienteId || "", c?.numero || 1),
     ...c,
     objetivos,
     revisionObjetivos,
     revisionPuntosMejorar,
+    sintomasGi,
+    examenesResultados,
+    examenesPerfiles: Array.isArray(c?.examenesPerfiles) ? c.examenesPerfiles : [],
+    giEstado: (c?.giEstado as any) || "",
+    giBristol: c?.giBristol || "",
+    giFrecuenciaEvacuatoria: c?.giFrecuenciaEvacuatoria || "",
+    giSangreMoco: c?.giSangreMoco || "",
+    medCambios: c?.medCambios || "",
+    supCambios: c?.supCambios || "",
+    // Hidratación: consultas antiguas guardaban un string (ej: "1.5 a 2 L").
+    hidratacion:
+      typeof c?.hidratacion === "string"
+        ? c.hidratacion
+          ? { nota: c.hidratacion }
+          : {}
+        : c?.hidratacion || {},
   };
 }

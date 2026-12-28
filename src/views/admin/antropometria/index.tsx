@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Card from "components/card";
 import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
+import { vincularRegistroCreado } from "utils/vinculosConsulta";
 import {
   MdAccessibility,
   MdCalculate,
@@ -1136,6 +1137,17 @@ const Antropometria = () => {
       };
       registros.push(nuevo);
       if (!guardarRegistrosAntropometricos(registros)) return;
+      // Si se vino de "Crear nuevo y vincular" en Consultas, asociar el registro.
+      const vp = (location.state as any)?.vinculoPendiente;
+      if (vp?.consultaId) {
+        vincularRegistroCreado(
+          String(nuevo.pacienteId || id),
+          String(vp.consultaId),
+          "antropometria",
+          nuevo.id,
+          nuevo.fecha
+        );
+      }
       alert("Datos antropométricos guardados correctamente");
     }
 

@@ -120,13 +120,23 @@ function ModalSelect({ id, label, extra, value = "", onChange, options, placehol
       
       {/* Input que abre el modal */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
         onClick={handleOpenModal}
-        className="mt-2 flex h-12 w-full items-center justify-center rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none dark:border-white/10 dark:text-white bg-white dark:bg-navy-900 cursor-pointer hover:border-brand-500 transition-colors"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleOpenModal();
+          }
+        }}
+        className="mt-2 flex h-12 w-full cursor-pointer items-center justify-center rounded-xl border border-gray-200 bg-white/0 p-3 text-sm outline-none transition-colors hover:border-brand-500 dark:border-white/10 dark:text-white dark:bg-navy-900"
       >
-        <span className={selectedValues.length > 0 || otherValue ? "text-navy-700 dark:text-white" : "text-gray-400"}>
+        <span className={`min-w-0 truncate text-center ${selectedValues.length > 0 || otherValue ? "text-navy-700 dark:text-white" : "text-gray-400"}`}>
           {multiple
-            ? selectedValues.length > 0 
-              ? `${selectedValues.length} opción(es) seleccionada(s)`
+            ? selectedValues.length > 0
+              ? getSelectedLabels().join(", ")
               : placeholder || "Seleccionar opción(es)..."
             : getSelectedLabels()[0] || otherValue || placeholder || "Seleccionar opción..."
           }
