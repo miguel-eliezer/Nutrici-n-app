@@ -1,4 +1,9 @@
 import type { VinculosConsulta } from "utils/vinculosConsulta";
+import type {
+  ExamenBioquimico,
+  FichaExamenGeneral,
+  GrupoExamenesHistorial,
+} from "../pacientes/types";
 
 export interface ObjetivoConsulta {
   id: string;
@@ -96,12 +101,13 @@ export const OPCIONES_GI_ESTADO: { value: string; label: string }[] = [
 ];
 
 export const FRECUENCIAS_GI: string[] = [
-  "Diaria",
-  "Varias veces al día",
-  "Varias veces por semana",
+  "Nunca",
+  "Menos de 1 vez por semana",
   "1-2 veces por semana",
-  "Ocasional",
-  "Esporádica",
+  "3-6 veces por semana",
+  "1-3 veces al día",
+  "4-6 veces al día",
+  "Más de 6 veces al día",
 ];
 
 export const DURACIONES_GI: string[] = [
@@ -295,22 +301,22 @@ export const INTERPRETACIONES_EXAMEN: string[] = [
   "Requiere seguimiento",
 ];
 
-/** Unidades bioquímicas frecuentes (sección 8). */
+/** Unidades bioquímicas frecuentes, en nombres completos (sección 8). */
 export const UNIDADES_EXAMEN: string[] = [
-  "mg/dL",
-  "g/dL",
-  "%",
-  "mmol/L",
-  "µUI/mL",
-  "ng/mL",
-  "mEq/L",
-  "U/L",
-  "10³/µL",
-  "106/µL",
-  "mL/min/1,73 m²",
-  "mm/h",
-  "pg/mL",
-  "µg/dL",
+  "Miligramos por decilitro",
+  "Gramos por decilitro",
+  "Porcentaje",
+  "Milimoles por litro",
+  "Micro Unidades Internacionales por mililitro",
+  "Nanogramos por mililitro",
+  "Miliequivalentes por litro",
+  "Unidades por litro",
+  "Miles por microlitro",
+  "Millones por microlitro",
+  "Mililitros por minuto por 1,73 m²",
+  "Milímetros por hora",
+  "Picogramos por mililitro",
+  "Microgramos por decilitro",
   "Cualitativo",
 ];
 
@@ -454,12 +460,20 @@ export interface Consulta {
   medCambios?: string;
   supCambios?: string;
 
-  // 6. Resultados de exámenes recientes
+  // 6. Resultados de exámenes recientes (mismo modelo que la Historia Clínica)
   examenesFecha: string;
   examenesComentarios: string;
-  /** Perfiles registrados (checkboxes). */
+  /** ¿Cuenta con exámenes disponibles? (Sí / No, igual que en la Historia). */
+  examenesDisponibilidad?: "si" | "no" | "pendientes" | "no_dispone";
+  /** Datos generales de la ficha en curso: perfil, fecha, laboratorio… */
+  examenesFicha?: FichaExamenGeneral;
+  /** Filas del borrador de resultados (tabla con referencia y clasificación). */
+  examenesFilas?: ExamenBioquimico[];
+  /** Fichas de examen guardadas dentro de esta consulta. */
+  examenesHistorial?: GrupoExamenesHistorial[];
+  /** @deprecated legacy: perfiles en checkboxes (se migró a examenesFicha). */
   examenesPerfiles?: string[];
-  /** Tabla de resultados: prueba, resultado, unidad, interpretación. */
+  /** @deprecated legacy: filas simples (se migró a examenesFilas). */
   examenesResultados?: ExamenResultado[];
 
   evaluacionNutricional: string; // 7
@@ -572,6 +586,9 @@ export const consultaVacia = (
   supCambios: "",
   examenesFecha: "",
   examenesComentarios: "",
+  examenesDisponibilidad: "no",
+  examenesFilas: [],
+  examenesHistorial: [],
   examenesPerfiles: [],
   examenesResultados: [],
   evaluacionNutricional: "",
@@ -636,15 +653,51 @@ export function normalizarConsulta(c: any): Consulta {
       }))
     : [];
 
-  const examenesResultados: ExamenResultado[] = Array.isArray(c?.examenesResultados)
+  // ── Exámenes: migración al modelo de la Historia Clínica ──────────────────
+  // Si ya existe el modelo nuevo se respeta; si no, se convierten los campos
+  // antiguos (perfiles en checkboxes + filas simples) para no perder datos.
+  const hoyISO = new Date().toISOString().split("T")[0];
+  const mapearInterpretacion = (v?: string): ExamenBioquimico["interpretacion"] => {
+    const t = (v || "").trim().toLowerCase();
+    if (!t) return "";
+    if (t === "normal" || t === "dentro de rango") return "normal";
+    if (t === "alto" || t === "crítico alto" || t === "critico alto") return "alto";
+    if (t === "bajo" || t === "crítico bajo" || t === "critico bajo") return "bajo";
+    return "revision";
+  };
+  const examenesFilas: ExamenBioquimico[] = Array.isArray(c?.examenesFilas)
+    ? c.examenesFilas.map((e: any) => ({ ...e, id: e.id || nuevoId() }))
+    : Array.isArray(c?.examenesResultados)
     ? c.examenesResultados.map((e: any) => ({
         id: e.id || nuevoId(),
-        prueba: e.prueba || "",
+        parametro: e.prueba || "",
         resultado: e.resultado || "",
         unidad: e.unidad || "",
-        interpretacion: e.interpretacion || "",
+        interpretacion: mapearInterpretacion(e.interpretacion),
+        fecha: c?.examenesFecha || hoyISO,
       }))
     : [];
+  const examenesHistorial: GrupoExamenesHistorial[] = Array.isArray(
+    c?.examenesHistorial
+  )
+    ? c.examenesHistorial
+    : [];
+  const examenesFicha: FichaExamenGeneral = c?.examenesFicha
+    ? {
+        ...c.examenesFicha,
+        fecha: c.examenesFicha.fecha || c?.examenesFecha || hoyISO,
+      }
+    : {
+        perfilId: "",
+        perfilNombre: (c?.examenesPerfiles || []).join(", "),
+        fecha: c?.examenesFecha || hoyISO,
+        laboratorio: "",
+        muestra: "",
+        observaciones: "",
+      };
+  const examenesDisponibilidad: Consulta["examenesDisponibilidad"] =
+    c?.examenesDisponibilidad ||
+    (examenesFilas.length > 0 || examenesHistorial.length > 0 ? "si" : "no");
 
   return {
     ...consultaVacia(c?.pacienteId || "", c?.numero || 1),
@@ -653,8 +706,13 @@ export function normalizarConsulta(c: any): Consulta {
     revisionObjetivos,
     revisionPuntosMejorar,
     sintomasGi,
-    examenesResultados,
-    examenesPerfiles: Array.isArray(c?.examenesPerfiles) ? c.examenesPerfiles : [],
+    examenesFilas,
+    examenesHistorial,
+    examenesFicha,
+    examenesDisponibilidad,
+    // Legacy: ya migrados arriba; se limpian para evitar duplicados.
+    examenesResultados: [],
+    examenesPerfiles: [],
     giEstado: (c?.giEstado as any) || "",
     giBristol: c?.giBristol || "",
     giFrecuenciaEvacuatoria: c?.giFrecuenciaEvacuatoria || "",
@@ -668,5 +726,17 @@ export function normalizarConsulta(c: any): Consulta {
           ? { nota: c.hidratacion }
           : {}
         : c?.hidratacion || {},
+    // Los campos "otrosSintomas" y "cambiosClinicos" se fusionaron en
+    // "sintomasGastro" (un solo campo en el formulario); se concatenan aquí
+    // para no perder datos guardados.
+    sintomasGastro: [
+      c?.sintomasGastro || "",
+      c?.otrosSintomas || "",
+      c?.cambiosClinicos || "",
+    ]
+      .filter((t) => t.trim() !== "")
+      .join("\n"),
+    otrosSintomas: "",
+    cambiosClinicos: "",
   };
 }

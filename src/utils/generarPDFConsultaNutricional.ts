@@ -212,11 +212,13 @@ export async function generarPDFConsultaNutricional(
   if (consulta.giFrecuenciaEvacuatoria) campo("Frecuencia evacuatoria:", consulta.giFrecuenciaEvacuatoria);
   if (consulta.giSangreMoco) campo("Sangre o moco en heces:", consulta.giSangreMoco);
   campo("Descripción adicional / otros hallazgos:", consulta.sintomasGastro);
-  campo("Otros síntomas relevantes:", consulta.otrosSintomas);
-  campo("Cambios clínicos / Diagnóstico:", consulta.cambiosClinicos);
+  if (consulta.otrosSintomas) campo("Otros síntomas relevantes:", consulta.otrosSintomas);
+  // Compatibilidad: los datos viejos de "cambiosClinicos" se migraron a
+  // sintomasGastro; solo se imprime si queda algo sin migrar.
+  if (consulta.cambiosClinicos) campo("Cambios clínicos / Diagnóstico:", consulta.cambiosClinicos);
   y += 2;
   // 5
-  titulo("5. Alimentación y hábitos de vida");
+  titulo("5. Alimentación y nutrición");
   campo("Adherencia al plan nutricional:", consulta.adherencia);
   campo("Número de comidas:", consulta.alimComidas);
   campo("Regularidad de horarios:", consulta.alimHorarios);
@@ -225,6 +227,10 @@ export async function generarPDFConsultaNutricional(
   campo("Vegetales (al día):", consulta.alimVegetales);
   campo("Proteínas (al día):", consulta.alimProteinas);
   campo("Hidratación diaria:", resumirHidratacion(consulta.hidratacion));
+  campo("Cambios en la alimentación:", consulta.cambiosAlimentacion);
+  y += 2;
+  // 6
+  titulo("6. Actividad física, descanso y estrés");
   const afPartes = [
     consulta.afTipo ? `Tipo: ${consulta.afTipo}` : "",
     consulta.afFrecuencia ? `Frecuencia: ${consulta.afFrecuencia}` : "",
@@ -235,18 +241,17 @@ export async function generarPDFConsultaNutricional(
   campo("Horas de sueño:", consulta.suenoHoras ? `${consulta.suenoHoras} h` : "");
   campo("Calidad de sueño:", consulta.suenoCalidad);
   campo("Estrés:", consulta.estres);
-  campo("Cambios en la alimentación:", consulta.cambiosAlimentacion);
   campo("Otros hábitos relevantes:", consulta.actividadFisica);
   y += 2;
   // 6
-  titulo("6. Medicación y suplementación");
+  titulo("7. Medicación y suplementación");
   campo("Medicamentos actuales:", consulta.medicamentos);
   campo("Cambios:", consulta.medCambios);
   campo("Suplementos actuales:", consulta.suplementos);
   campo("Cambios:", consulta.supCambios);
   y += 2;
   // 7
-  titulo("7. Evaluación antropométrica");
+  titulo("8. Evaluación antropométrica");
   if (antropo) {
     campo(
       "Fecha:",
@@ -270,53 +275,89 @@ export async function generarPDFConsultaNutricional(
     parrafo("Sin evaluación antropométrica registrada.");
   }
   y += 2;
-  // 8
-  titulo("8. Resultados bioquímicos y clínicos");
+  // 9
+  titulo("9. Resultados bioquímicos y clínicos");
+  const fichaEx = consulta.examenesFicha;
+  const fechaEx = fichaEx?.fecha || consulta.examenesFecha || "";
   campo(
     "Fecha de exámenes:",
-    consulta.examenesFecha
-      ? new Date(consulta.examenesFecha + "T00:00:00").toLocaleDateString("es-ES")
-      : ""
+    fechaEx ? new Date(fechaEx + "T00:00:00").toLocaleDateString("es-ES") : ""
   );
-  const perfilesEx = consulta.examenesPerfiles || [];
-  if (perfilesEx.length > 0) {
-    doc.setFont("helvetica", "bold");
-    verificarSalto();
-    doc.text("Perfil registrado:", margin, y);
-    y += 5;
-    doc.setFont("helvetica", "normal");
-    vinetas(perfilesEx);
-  }
-  const resultadosEx = consulta.examenesResultados || [];
-  if (resultadosEx.length > 0) {
-    doc.setFont("helvetica", "bold");
-    verificarSalto();
-    doc.text("Resultados:", margin, y);
-    y += 5;
-    doc.setFont("helvetica", "normal");
+  const perfilEx =
+    fichaEx?.perfilNombre || (consulta.examenesPerfiles || []).join(", ");
+  if (perfilEx) campo("Perfil:", perfilEx);
+  if (fichaEx?.laboratorio) campo("Laboratorio:", fichaEx.laboratorio);
+  if (fichaEx?.muestra) campo("Muestra:", fichaEx.muestra);
+
+  const etiquetaInterpEx = (v?: string): string =>
+    v === "normal"
+      ? "Normal"
+      : v === "alto"
+      ? "Alto"
+      : v === "bajo"
+      ? "Bajo"
+      : v === "revision"
+      ? "Revisión profesional"
+      : v || "";
+
+  const imprimirFilasEx = (filas: any[]): void => {
+    if (filas.length === 0) return;
     vinetas(
-      resultadosEx.map((e) => {
-        const partes = [e.prueba || "Prueba"];
+      filas.map((e) => {
+        const partes = [e.parametro || e.prueba || "Parámetro"];
         if (e.resultado) partes.push(e.resultado);
         if (e.unidad) partes.push(e.unidad);
-        if (e.interpretacion) partes.push(`Interpretación: ${e.interpretacion}`);
+        if (e.referencia) partes.push(`Ref: ${e.referencia}`);
+        const interp = etiquetaInterpEx(e.interpretacion);
+        if (interp) partes.push(`Interpretación: ${interp}`);
         return partes.join(" | ");
       })
     );
+  };
+
+  const gruposEx = consulta.examenesHistorial || [];
+  gruposEx.forEach((g) => {
+    doc.setFont("helvetica", "bold");
+    verificarSalto();
+    doc.text(
+      `${g.perfilNombre || "Examen de laboratorio"}${
+        g.fecha ? ` — ${new Date(g.fecha + "T00:00:00").toLocaleDateString("es-ES")}` : ""
+      }`,
+      margin,
+      y
+    );
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    imprimirFilasEx(g.examenes || []);
+  });
+  const borradorEx = consulta.examenesFilas || [];
+  if (borradorEx.length > 0) {
+    if (gruposEx.length > 0) {
+      doc.setFont("helvetica", "bold");
+      verificarSalto();
+      doc.text("Últimos resultados:", margin, y);
+      y += 5;
+      doc.setFont("helvetica", "normal");
+    }
+    imprimirFilasEx(borradorEx);
+  }
+  // Compatibilidad con consultas antiguas sin migrar.
+  if (gruposEx.length === 0 && borradorEx.length === 0) {
+    imprimirFilasEx(consulta.examenesResultados || []);
   }
   campo("Comentarios:", consulta.examenesComentarios);
   y += 2;
   // 9
-  titulo("9. Evaluación nutricional");
+  titulo("10. Evaluación nutricional");
   parrafo(consulta.evaluacionNutricional);
   // 10
-  titulo("10. Intervención nutricional");
+  titulo("11. Intervención nutricional");
   parrafo(consulta.intervencionNutricional);
   // 11
-  titulo("11. Modificaciones del plan nutricional");
+  titulo("12. Modificaciones del plan nutricional");
   parrafo(consulta.modificacionesPlan);
   // 12
-  titulo("12. Objetivos para la próxima consulta");
+  titulo("13. Objetivos para la próxima consulta");
   if (consulta.revisionObjetivos && consulta.revisionObjetivos.length > 0) {
     doc.setFont("helvetica", "bold");
     verificarSalto();
@@ -365,7 +406,7 @@ export async function generarPDFConsultaNutricional(
   campo("¿Hubo entrenamiento?", consulta.huboEntrenamiento ? "Sí" : "No");
   y += 2;
   // 13
-  titulo("13. Próximo control");
+  titulo("14. Próximo control");
   campo(
     "Fecha tentativa:",
     consulta.proximoControl?.fechaTentativa
@@ -388,7 +429,7 @@ export async function generarPDFConsultaNutricional(
   }
   y += 2;
   // 14
-  titulo("14. Observaciones");
+  titulo("15. Observaciones");
   parrafo(consulta.observaciones);
 
   // Registros asociados (vinculación electiva)

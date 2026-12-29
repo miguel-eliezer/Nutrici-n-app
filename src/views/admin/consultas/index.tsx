@@ -20,13 +20,10 @@ import {
   MdPerson,
   MdNote,
   MdFlag,
-  MdOpenInNew,
   MdDateRange,
   MdAccessTime,
   MdEvent,
   MdKeyboardArrowDown,
-  MdTrendingDown,
-  MdTrendingUp,
 } from "react-icons/md";
 import "./consultas.css";
 import {
@@ -58,8 +55,6 @@ import {
   DESENCADENANTES_COMUNES,
   ACTIVIDADES_COMUNES,
   DURACIONES_SESION,
-  INTERPRETACIONES_EXAMEN,
-  UNIDADES_EXAMEN,
   TIEMPOS_ESTIMADO,
   AF_FRECUENCIA,
   AF_INTENSIDAD,
@@ -68,21 +63,14 @@ import {
   OPCIONES_CAMBIOS_MED,
   MEDICAMENTOS_SUGERIDOS,
   SUPLEMENTOS_SUGERIDOS,
-  PERFILES_EXAMENES,
-  nuevoExamen,
   type TipoConsulta,
   type SintomaGi,
-  type ExamenResultado,
   type HidratacionDetalle,
 } from "./types";
 import type { PlanNutricionalData } from "views/admin/plan/types";
-import { PERFILES_EXAMENES as PERFILES_CATALOGO } from "data/catalogoExamenes";
+import ExamenBioquimicoPanel from "views/admin/pacientes/components/ExamenBioquimico";
+import type { ExamenesBioquimicosState } from "views/admin/pacientes/types";
 import { generarPDFConsultaNutricional } from "utils/generarPDFConsultaNutricional";
-import {
-  guardarVinculosConsulta,
-  type TipoVinculo,
-  type VinculosConsulta,
-} from "utils/vinculosConsulta";
 import ModalSelect from "components/fields/ModalSelect";
 
 const PREFIJO_CONSULTAS = "consultas_";
@@ -149,6 +137,14 @@ const tieneContenido = (c: Consulta): boolean => {
   }
   if (c.medCambios || c.supCambios) return true;
   if ((c.examenesPerfiles || []).length > 0) return true;
+  if ((c.examenesHistorial || []).length > 0) return true;
+  if (
+    (c.examenesFilas || []).some(
+      (e) => e.parametro || e.resultado || e.unidad || e.interpretacion
+    )
+  ) {
+    return true;
+  }
   if (
     (c.examenesResultados || []).some(
       (e) => e.prueba || e.resultado || e.unidad || e.interpretacion
@@ -176,6 +172,34 @@ const formatearFecha = (iso: string): string => {
   }
 };
 
+/** Delta entre el valor actual y el anterior de un dato del paciente.
+ *  Devuelve el texto (ej: "↓ -2.3"), su color y el valor anterior formateado. */
+const deltaEvolucion = (
+  actual: any,
+  anterior: any
+): { txt: string; cls: string; previo: string | null } | null => {
+  const num = Number(actual);
+  if (actual == null || actual === "" || isNaN(num)) return null;
+  const fmt = (x: number) =>
+    Math.abs(x % 1) < 1e-9 ? String(Number(x.toFixed(1))) : x.toFixed(1);
+  const prev = Number(anterior);
+  if (anterior == null || anterior === "" || isNaN(prev)) {
+    return { txt: "Único registro", cls: "text-gray-400", previo: null };
+  }
+  const d = num - prev;
+  if (Math.abs(d) < 1e-9) {
+    return { txt: "Sin cambios", cls: "text-gray-500", previo: fmt(prev) };
+  }
+  const baja = d < 0;
+  return {
+    txt: `${baja ? "↓" : "↑"} ${d > 0 ? "+" : ""}${fmt(d)}`,
+    cls: baja
+      ? "text-green-600 dark:text-green-400"
+      : "text-amber-600 dark:text-amber-400",
+    previo: fmt(prev),
+  };
+};
+
 /** Etiqueta de la consulta: usa el tipo guardado y, si no hay, lo deduce. */
 const etiquetaConsulta = (numero: number, tipo?: TipoConsulta): string => {
   const encontrada = tipo
@@ -187,22 +211,7 @@ const etiquetaConsulta = (numero: number, tipo?: TipoConsulta): string => {
 
 // ── Componentes del formulario (edición) ─────────────────────────────────────
 
-const TITULOS_SECCIONES = [
-  "Datos de la consulta",
-  "Motivo y objetivos",
-  "Evolución",
-  "Síntomas gastrointestinales",
-  "Alimentación y hábitos",
-  "Medicación y suplementación",
-  "Evaluación antropométrica",
-  "Resultados bioquímicos",
-  "Evaluación nutricional",
-  "Intervención nutricional",
-  "Modificaciones del plan",
-  "Objetivos y acuerdos",
-  "Próximo control",
-  "Observaciones",
-];
+const TOTAL_SECCIONES = 15;
 
 const FormularioSeccionesContext = React.createContext<{
   navegar: (numero: number) => void;
@@ -238,7 +247,7 @@ const Seccion: React.FC<{ numero: number; titulo: string; children: React.ReactN
         </span>
         <span className="min-w-0 flex-1">
           <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-brand-600 dark:text-brand-300">
-            Sección {numero} de 14
+            Sección {numero} de {TOTAL_SECCIONES}
           </span>
           <h4 className="text-base font-bold leading-snug text-navy-700 dark:text-white">
             {titulo}
@@ -260,8 +269,8 @@ const Seccion: React.FC<{ numero: number; titulo: string; children: React.ReactN
             >
               <MdArrowBack className="h-4 w-4" /> Anterior
             </button>
-            <span>{numero} de 14</span>
-            {numero < 14 ? (
+            <span>{numero} de {TOTAL_SECCIONES}</span>
+            {numero < TOTAL_SECCIONES ? (
               <button
                 type="button"
                 onClick={() => control.navegar(numero + 1)}
@@ -310,13 +319,6 @@ const Campo: React.FC<{
 const aOps = (arr: string[]): { value: string; label: string }[] =>
   arr.map((o) => ({ value: o, label: o }));
 
-/** Parámetros bioquímicos aplanados del catálogo (para "Prueba o marcador"). */
-const PARAMETROS_EXAMEN: { value: string; label: string }[] = Array.from(
-  new Set(
-    PERFILES_CATALOGO.flatMap((p) => p.parametros.map((x) => x.parametro))
-  )
-).sort((a, b) => a.localeCompare(b, "es")).map((n) => ({ value: n, label: n }));
-
 /** Campo de lista con ModalSelect (estilo Historia Clínica: abre un modal
  *  con buscador en vez de un select nativo). Conserva valores guardados. */
 const CampoSelect: React.FC<{
@@ -343,35 +345,6 @@ const CampoSelect: React.FC<{
       }
       placeholder={placeholder}
     />
-  </div>
-);
-
-/** Clases de botón tipo Historia Clínica (selección exclusiva). */
-const clsPill = (activo: boolean): string =>
-  `rounded-lg border px-5 py-2.5 text-sm font-semibold transition ${
-    activo
-      ? "border-brand-500 bg-brand-500 text-white"
-      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-  }`;
-
-/** Grupo de botones tipo Historia Clínica: reemplaza los selects de
- *  pocas opciones (clic en el activo lo desmarca). */
-const PillsExclusivo: React.FC<{
-  valor: string;
-  opciones: { value: string; label: string }[];
-  onChange: (v: string) => void;
-}> = ({ valor, opciones, onChange }) => (
-  <div className="flex flex-wrap gap-4">
-    {opciones.map((o) => (
-      <button
-        key={o.value}
-        type="button"
-        onClick={() => onChange(valor === o.value ? "" : o.value)}
-        className={clsPill(valor === o.value)}
-      >
-        {o.label}
-      </button>
-    ))}
   </div>
 );
 
@@ -465,168 +438,6 @@ const RefBoton: React.FC<{
   </button>
 );
 
-/** Un apartado de "Registros asociados a esta consulta": sugiere, permite
- *  aceptar / elegir otro / crear nuevo / dejar sin vincular / desvincular. */
-const ApartadoVinculo: React.FC<{
-  tipo: TipoVinculo;
-  titulo: string;
-  icon: React.ReactNode;
-  color: string;
-  registros: { id: string; fecha: string }[];
-  vinculoId?: string;
-  omitido: boolean;
-  eligiendo: boolean;
-  onElegirToggle: () => void;
-  onVincular: (registroId: string, fecha: string) => void;
-  onDesvincular: () => void;
-  onOmitir: () => void;
-  onAbrir: (registroId: string, fecha?: string) => void;
-  onCrearNuevo: () => void;
-  /** Acceso rápido al módulo (lista de registros), como en la imagen de referencia. */
-  onAbrirModulo: () => void;
-}> = ({
-  titulo,
-  icon,
-  color,
-  registros,
-  vinculoId,
-  omitido,
-  eligiendo,
-  onElegirToggle,
-  onVincular,
-  onDesvincular,
-  onOmitir,
-  onAbrir,
-  onCrearNuevo,
-  onAbrirModulo,
-}) => {
-  const vinculado = vinculoId
-    ? registros.find((r) => String(r.id) === String(vinculoId))
-    : null;
-  const fechaVinculo = vinculado?.fecha || "";
-  const sugerido = registros[0];
-  const haySugerencia = !!sugerido && !omitido;
-
-  return (
-    <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-navy-800">
-      <div className="mb-2 flex items-center gap-2">
-        <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${color}`}>
-          {icon}
-        </span>
-        <p className="flex-1 text-sm font-bold text-navy-700 dark:text-white">
-          {titulo}
-        </p>
-        <button
-          type="button"
-          onClick={onAbrirModulo}
-          title={`Ver registros de ${titulo.toLowerCase()}`}
-          className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-brand-600 dark:hover:bg-navy-700"
-        >
-          <MdOpenInNew className="h-4 w-4" />
-        </button>
-      </div>
-
-      {vinculoId ? (
-        <>
-          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-green-600">
-            <MdCheckCircle className="h-3.5 w-3.5" />
-            Vinculado: {fechaVinculo ? formatearFecha(fechaVinculo) : "registro"}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => onAbrir(vinculoId, fechaVinculo)}
-              className="rounded-lg bg-brand-500 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-brand-600"
-            >
-              Abrir registro
-            </button>
-            <button
-              type="button"
-              onClick={onElegirToggle}
-              className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 transition hover:bg-gray-200 dark:bg-navy-700 dark:text-gray-300"
-            >
-              Cambiar
-            </button>
-            <button
-              type="button"
-              onClick={onDesvincular}
-              className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-500 transition hover:bg-red-100"
-            >
-              Desvincular
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="mb-2 text-xs text-gray-500">
-            {haySugerencia
-              ? `Sugerido: ${formatearFecha(sugerido.fecha)}`
-              : "Sin registro vinculado"}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {haySugerencia && (
-              <button
-                type="button"
-                onClick={() => onVincular(sugerido.id, sugerido.fecha)}
-                className="rounded-lg bg-brand-500 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-brand-600"
-              >
-                Aceptar sugerencia
-              </button>
-            )}
-            {registros.length > 0 && (
-              <button
-                type="button"
-                onClick={onElegirToggle}
-                className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 transition hover:bg-gray-200 dark:bg-navy-700 dark:text-gray-300"
-              >
-                Elegir otro
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onCrearNuevo}
-              className="rounded-lg bg-purple-500 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-purple-600"
-            >
-              Crear nuevo
-            </button>
-            {!omitido && (
-              <button
-                type="button"
-                onClick={onOmitir}
-                className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-500 transition hover:bg-gray-200 dark:bg-navy-700 dark:text-gray-400"
-              >
-                Sin vincular
-              </button>
-            )}
-          </div>
-        </>
-      )}
-
-      {eligiendo && registros.length > 0 && (
-        <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
-          {registros.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => {
-                onVincular(r.id, r.fecha);
-                onElegirToggle();
-              }}
-              className={`block w-full rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
-                String(r.id) === String(vinculoId)
-                  ? "border-brand-500 bg-brand-50 font-semibold text-brand-600 dark:bg-brand-500/10"
-                  : "border-gray-200 text-gray-600 hover:border-brand-400 dark:border-white/10 dark:text-gray-300"
-              }`}
-            >
-              {formatearFecha(r.fecha)}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
 const Consultas = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -650,10 +461,6 @@ const Consultas = () => {
   const [regsAntropo, setRegsAntropo] = useState<any[]>([]);
   const [regsAnamnesis, setRegsAnamnesis] = useState<any[]>([]);
   const [regsPlanes, setRegsPlanes] = useState<any[]>([]);
-  /** Tipos donde la profesional eligió "dejar sin vincular" (esta sesión). */
-  const [vinculosOmitidos, setVinculosOmitidos] = useState<string[]>([]);
-  /** Apartado abierto para elegir otro registro ("Elegir otro"). */
-  const [eligiendoVinculo, setElegiendoVinculo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -833,7 +640,7 @@ const Consultas = () => {
   // ── Acciones ───────────────────────────────────────────────────────────────
 
   const navegarSeccion = (numero: number) => {
-    if (numero < 1 || numero > 14) return;
+    if (numero < 1 || numero > TOTAL_SECCIONES) return;
     setSeccionActiva(numero);
     window.requestAnimationFrame(() => {
       document.getElementById(`consulta-seccion-${numero}`)?.scrollIntoView({
@@ -847,31 +654,11 @@ const Consultas = () => {
     setForm((prev) => ({ ...prev, [campo]: valor }));
   };
 
-  /** Alterna una prioridad en la lista (sección 2). */
-  const alternarPrioridad = (p: string) => {
-    setForm((prev) => {
-      const actual = prev.prioridades || [];
-      const nueva = actual.includes(p)
-        ? actual.filter((x) => x !== p)
-        : [...actual, p];
-      return { ...prev, prioridades: nueva };
-    });
-  };
-
-  /** Alterna una indicación del próximo control (sección 13). */
-  const alternarIndicacion = (i: string) => {
-    setForm((prev) => {
-      const pc = prev.proximoControl || { indicaciones: [] };
-      const actual = pc.indicaciones || [];
-      const nueva = actual.includes(i)
-        ? actual.filter((x) => x !== i)
-        : [...actual, i];
-      return { ...prev, proximoControl: { ...pc, indicaciones: nueva } };
-    });
-  };
-
   /** Actualiza un campo anidado de "próximo control" (sección 13). */
-  const actualizarProximo = (campo: "fechaTentativa" | "tiempoEstimado" | "indicacionOtra", valor: string) => {
+  const actualizarProximo = (
+    campo: "fechaTentativa" | "tiempoEstimado" | "indicacionOtra" | "indicaciones",
+    valor: string | string[]
+  ) => {
     setForm((prev) => ({
       ...prev,
       proximoControl: { ...(prev.proximoControl || {}), [campo]: valor },
@@ -887,42 +674,6 @@ const Consultas = () => {
   };
 
   // ── Sección 4: síntomas gastrointestinales ────────────────────────────────
-
-  /** Estado general GI (excluyente; clic en el activo lo desmarca). */
-  const alternarEstadoGi = (valor: string) => {
-    setForm((prev) => ({
-      ...prev,
-      giEstado: (prev.giEstado === valor ? "" : valor) as Consulta["giEstado"],
-    }));
-  };
-
-  /** Agrega o quita un síntoma predefinido por su nombre. */
-  const alternarSintomaGi = (nombre: string) => {
-    setForm((prev) => {
-      const actual = prev.sintomasGi || [];
-      const existe = actual.find((s) => s.nombre === nombre && !s.custom);
-      return existe
-        ? { ...prev, sintomasGi: actual.filter((s) => s.id !== existe.id) }
-        : {
-            ...prev,
-            sintomasGi: [
-              ...actual,
-              { id: nuevoId(), nombre, custom: false, frecuencia: "", duracion: "", intensidad: "", desencadenantes: "" },
-            ],
-          };
-    });
-  };
-
-  /** Agrega un síntoma "Otro" con nombre libre. */
-  const agregarSintomaGiCustom = () => {
-    setForm((prev) => ({
-      ...prev,
-      sintomasGi: [
-        ...(prev.sintomasGi || []),
-        { id: nuevoId(), nombre: "", custom: true, frecuencia: "", duracion: "", intensidad: "", desencadenantes: "" },
-      ],
-    }));
-  };
 
   const quitarSintomaGi = (sid: string) => {
     setForm((prev) => ({
@@ -940,107 +691,26 @@ const Consultas = () => {
     }));
   };
 
-  // ── Sección 8: resultados bioquímicos ──────────────────────────────────────
+  // ── Sección 8: resultados bioquímicos (mismo panel que la Historia) ────────
 
-  const alternarPerfilExamen = (p: string) => {
-    setForm((prev) => {
-      const actual = prev.examenesPerfiles || [];
-      return {
-        ...prev,
-        examenesPerfiles: actual.includes(p)
-          ? actual.filter((x) => x !== p)
-          : [...actual, p],
-      };
-    });
-  };
-
-  const agregarExamen = () => {
+  /** Recibe los cambios del panel de exámenes de la Historia Clínica y los
+   *  guarda en los campos de la consulta. */
+  const actualizarExamenes = (payload: Partial<ExamenesBioquimicosState>) => {
     setForm((prev) => ({
       ...prev,
-      examenesResultados: [...(prev.examenesResultados || []), nuevoExamen()],
+      ...(payload.disponibilidad !== undefined
+        ? { examenesDisponibilidad: payload.disponibilidad }
+        : {}),
+      ...(payload.examenes !== undefined
+        ? { examenesFilas: payload.examenes }
+        : {}),
+      ...(payload.historial !== undefined
+        ? { examenesHistorial: payload.historial }
+        : {}),
+      ...(payload.ficha !== undefined ? { examenesFicha: payload.ficha } : {}),
     }));
   };
 
-  const quitarExamen = (eid: string) => {
-    setForm((prev) => ({
-      ...prev,
-      examenesResultados: (prev.examenesResultados || []).filter((e) => e.id !== eid),
-    }));
-  };
-
-  const actualizarExamen = (eid: string, campo: keyof ExamenResultado, valor: string) => {
-    setForm((prev) => ({
-      ...prev,
-      examenesResultados: (prev.examenesResultados || []).map((e) =>
-        e.id === eid ? { ...e, [campo]: valor } : e
-      ),
-    }));
-  };
-
-  // ── Sección: vinculación electiva de registros ─────────────────────────────
-
-  /** Actualiza los vínculos del formulario y los persiste en el registro
-   *  guardado (para que no se pierdan si navega sin guardar). */
-  const actualizarVinculo = (patch: Partial<VinculosConsulta>) => {
-    // La fuente visible depende del modo: en "ver" se lee `vista`.
-    const base =
-      (modo === "ver" && vista ? vista.vinculos : form.vinculos) || {};
-    const nuevos = { ...base, ...patch };
-    setForm((prev) => ({ ...prev, vinculos: nuevos }));
-    if (modo === "ver" && vista) {
-      setVista((prev) => (prev ? { ...prev, vinculos: nuevos } : prev));
-      guardarVinculosConsulta(id!, vista.id, nuevos);
-    } else if (editandoId) {
-      guardarVinculosConsulta(id!, editandoId, nuevos);
-    }
-  };
-
-  const quitarVinculo = (tipo: TipoVinculo) => {
-    if (tipo === "antropometria") actualizarVinculo({ antropometriaId: undefined });
-    if (tipo === "anamnesis") actualizarVinculo({ anamnesisId: undefined, anamnesisFecha: undefined });
-    if (tipo === "plan") actualizarVinculo({ planId: undefined, planFecha: undefined });
-  };
-
-  const volverAConsultas = `/admin/paciente/consultas/${id}`;
-
-  /** Abre el registro ESPECÍFICO vinculado (no el último del paciente). */
-  const abrirRegistroVinculado = (tipo: TipoVinculo, registroId: string, fecha?: string) => {
-    if (tipo === "antropometria") {
-      navigate(`/admin/paciente/antropometria/ver/${registroId}`, {
-        state: { volverA: volverAConsultas },
-      });
-    } else if (tipo === "anamnesis") {
-      navigate(`/admin/paciente/anamnesis/${id}`, {
-        state: {
-          volverA: volverAConsultas,
-          registroId,
-          fecha: fecha ? new Date(fecha).toLocaleDateString("sv-SE") : undefined,
-        },
-      });
-    } else if (tipo === "plan") {
-      navigate(`/admin/paciente/plan/${id}`, {
-        state: { volverA: volverAConsultas, planId: registroId },
-      });
-    }
-  };
-
-  /** Crea un registro nuevo y lo vincula a la consulta al guardarlo. */
-  const crearRegistroVinculado = (tipo: TipoVinculo, consultaId: string) => {
-    const vp = { consultaId: String(consultaId) };
-    if (tipo === "antropometria") {
-      navigate(`/admin/paciente/antropometria/nuevo/${id}`, {
-        state: { volverA: volverAConsultas, vinculoPendiente: vp },
-      });
-    } else if (tipo === "anamnesis") {
-      navigate(`/admin/paciente/anamnesis/${id}`, {
-        state: { volverA: volverAConsultas, vinculoPendiente: vp, nuevaAnamnesis: true },
-      });
-    } else if (tipo === "plan") {
-      navigate(`/admin/paciente/plan/${id}`, {
-        state: { volverA: volverAConsultas, vinculoPendiente: vp, nuevoPlan: true },
-      });
-    }
-  };
 
   const persistir = (lista: Consulta[]) => {
     if (!id) return;
@@ -1258,6 +928,16 @@ const Consultas = () => {
   const revisionActual = modo === "editar" ? form.revisionObjetivos : vista?.revisionObjetivos || [];
   const puntosMejorarActual = modo === "editar" ? form.revisionPuntosMejorar : vista?.revisionPuntosMejorar || [];
   const consultaVista = vista;
+
+  /** Consulta anterior a la que se edita/visualiza (número menor), para las
+   *  comparativas (ej: Escala de Bristol actual vs anterior). */
+  const consultaAnterior = (() => {
+    const numActual = modo === "ver" ? vista?.numero || 0 : form.numero || 0;
+    const idActual = modo === "ver" ? vista?.id : editandoId;
+    return [...consultas]
+      .filter((c) => c.id !== idActual && (c.numero || 0) < numActual)
+      .sort((a, b) => (b.numero || 0) - (a.numero || 0))[0];
+  })();
 
   const porcentajeCumplimientoPuntos = (lista: typeof puntosMejorarActual) => {
     if (!lista || lista.length === 0) return 0;
@@ -1489,16 +1169,27 @@ const Consultas = () => {
                       </p>
                     </div>
                   ))}
-                  {consultaVista.giBristol && (
+                  {(consultaVista.giBristol || consultaAnterior?.giBristol) && (
                     <CampoVista label="Escala de Bristol" valor={consultaVista.giBristol ? `Tipo ${consultaVista.giBristol}` : ""} />
+                  )}
+                  {consultaAnterior?.giBristol && (
+                    <p className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
+                      <span className="font-bold uppercase tracking-wide">Consulta anterior · {formatearFecha(consultaAnterior.fecha)}</span>
+                      <br />
+                      Tipo {consultaAnterior.giBristol} —{" "}
+                      {BRISTOL_DESCRIPCIONES[consultaAnterior.giBristol] || ""}
+                      {consultaVista.giBristol
+                        ? consultaVista.giBristol === consultaAnterior.giBristol
+                          ? " · sin cambios"
+                          : ` → Tipo ${consultaVista.giBristol} (cambió)`
+                        : " · sin registrar en esta consulta"}
+                    </p>
                   )}
                   <CampoVista label="Frecuencia evacuatoria" valor={consultaVista.giFrecuenciaEvacuatoria} />
                   <CampoVista label="Sangre o moco en heces" valor={consultaVista.giSangreMoco} />
-                  <CampoVista label="Descripción adicional / otros hallazgos" valor={consultaVista.sintomasGastro} />
-                  <CampoVista label="Otros síntomas relevantes" valor={consultaVista.otrosSintomas} />
-                  <CampoVista label="Cambios clínicos / Diagnóstico" valor={consultaVista.cambiosClinicos} />
+                  <CampoVista label="Descripción adicional, hallazgos y cambios clínicos" valor={consultaVista.sintomasGastro} />
                 </SeccionVista>
-                <SeccionVista numero={5} titulo="Alimentación y hábitos de vida">
+                <SeccionVista numero={5} titulo="Alimentación y nutrición">
                   <CampoVista label="Adherencia al plan nutricional" valor={consultaVista.adherencia} />
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <CampoVista label="Número de comidas" valor={consultaVista.alimComidas} />
@@ -1511,6 +1202,9 @@ const Consultas = () => {
                     <CampoVista label="Proteínas (al día)" valor={consultaVista.alimProteinas} />
                   </div>
                   <CampoVista label="Hidratación diaria" valor={resumirHidratacion(consultaVista.hidratacion)} />
+                  <CampoVista label="Cambios en la alimentación" valor={consultaVista.cambiosAlimentacion} />
+                </SeccionVista>
+                <SeccionVista numero={6} titulo="Actividad física, descanso y estrés">
                   <div className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-navy-800">
                     <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-400">
                       Actividad física
@@ -1531,16 +1225,15 @@ const Consultas = () => {
                     <CampoVista label="Calidad de sueño" valor={consultaVista.suenoCalidad} />
                     <CampoVista label="Estrés" valor={consultaVista.estres} />
                   </div>
-                  <CampoVista label="Cambios en la alimentación" valor={consultaVista.cambiosAlimentacion} />
                   <CampoVista label="Otros hábitos relevantes" valor={consultaVista.actividadFisica} />
                 </SeccionVista>
-                <SeccionVista numero={6} titulo="Medicación y suplementación">
+                <SeccionVista numero={7} titulo="Medicación y suplementación">
                   <CampoVista label="Medicamentos actuales" valor={consultaVista.medicamentos} />
                   <CampoVista label="Cambios" valor={consultaVista.medCambios} />
                   <CampoVista label="Suplementos actuales" valor={consultaVista.suplementos} />
                   <CampoVista label="Cambios" valor={consultaVista.supCambios} />
                 </SeccionVista>
-                <SeccionVista numero={7} titulo="Evaluación antropométrica">
+                <SeccionVista numero={8} titulo="Evaluación antropométrica">
                   {ultimaAntropometria ? (
                     <div className="consulta-antropometry-card">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -1548,23 +1241,44 @@ const Consultas = () => {
                           Resumen de la última evaluación
                         </p>
                         <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
+                          {regsAntropo[1]
+                            ? `${formatearFecha(regsAntropo[1].fecha)} → `
+                            : ""}
                           {formatearFecha(ultimaAntropometria.fecha)}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 4xl:grid-cols-6">
                         {[
-                          { l: "Peso", v: ultimaAntropometria.peso ? `${ultimaAntropometria.peso} kg` : "—" },
-                          { l: "Talla", v: ultimaAntropometria.talla ? `${ultimaAntropometria.talla} cm` : "—" },
-                          { l: "IMC", v: ultimaAntropometria.imc ? Number(ultimaAntropometria.imc).toFixed(1) : "—" },
-                          { l: "Cintura", v: ultimaAntropometria.cintura ? `${ultimaAntropometria.cintura} cm` : "—" },
-                          { l: "Grasa corporal", v: ultimaAntropometria.grasaCorporal ? `${Number(ultimaAntropometria.grasaCorporal).toFixed(1)} %` : "—" },
-                          { l: "Peso ideal", v: ultimaAntropometria.pesoIdealPromedio ? `${Number(ultimaAntropometria.pesoIdealPromedio).toFixed(1)} kg` : "—" },
-                        ].map((d) => (
-                          <div key={d.l} className="consulta-metric-card">
-                            <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{d.l}</p>
-                            <p className="mt-0.5 text-sm font-bold text-navy-700 dark:text-white">{d.v}</p>
-                          </div>
-                        ))}
+                          { l: "Peso", k: "peso", u: "kg", v: ultimaAntropometria.peso ? `${ultimaAntropometria.peso} kg` : "—" },
+                          { l: "Talla", k: "talla", u: "cm", v: ultimaAntropometria.talla ? `${ultimaAntropometria.talla} cm` : "—" },
+                          { l: "IMC", k: "imc", u: "", v: ultimaAntropometria.imc ? Number(ultimaAntropometria.imc).toFixed(1) : "—" },
+                          { l: "Cintura", k: "cintura", u: "cm", v: ultimaAntropometria.cintura ? `${ultimaAntropometria.cintura} cm` : "—" },
+                          { l: "Grasa corporal", k: "grasaCorporal", u: "%", v: ultimaAntropometria.grasaCorporal ? `${Number(ultimaAntropometria.grasaCorporal).toFixed(1)} %` : "—" },
+                          { l: "Peso ideal", k: "pesoIdealPromedio", u: "kg", v: ultimaAntropometria.pesoIdealPromedio ? `${Number(ultimaAntropometria.pesoIdealPromedio).toFixed(1)} kg` : "—" },
+                        ].map((d) => {
+                          const ante = regsAntropo[1];
+                          const dlt = deltaEvolucion(
+                            (ultimaAntropometria as any)[d.k],
+                            ante ? (ante as any)[d.k] : null
+                          );
+                          const conDelta =
+                            !!dlt && (dlt.txt.startsWith("↓") || dlt.txt.startsWith("↑"));
+                          return (
+                            <div key={d.l} className="consulta-metric-card">
+                              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{d.l}</p>
+                              <p className="mt-0.5 text-sm font-bold text-navy-700 dark:text-white">{d.v}</p>
+                              {dlt && (
+                                <p className={`mt-0.5 text-[11px] font-bold ${dlt.cls}`}>
+                                  {dlt.txt}
+                                  {conDelta && d.u ? ` ${d.u}` : ""}
+                                  {conDelta && dlt.previo
+                                    ? ` · antes ${dlt.previo}${d.u ? ` ${d.u}` : ""}`
+                                    : ""}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   ) : (
@@ -1573,41 +1287,131 @@ const Consultas = () => {
                     </p>
                   )}
                 </SeccionVista>
-                <SeccionVista numero={8} titulo="Resultados bioquímicos y clínicos">
-                  <CampoVista label="Fecha de exámenes" valor={consultaVista.examenesFecha ? formatearFecha(consultaVista.examenesFecha) : ""} />
+                <SeccionVista numero={9} titulo="Resultados bioquímicos y clínicos">
                   <CampoVista
-                    label="Perfil registrado"
-                    valor={(consultaVista.examenesPerfiles || []).join(", ")}
+                    label="Ficha"
+                    valor={[
+                      consultaVista.examenesFicha?.perfilNombre ||
+                        (consultaVista.examenesPerfiles || []).join(", "),
+                      (consultaVista.examenesFicha?.fecha || consultaVista.examenesFecha)
+                        ? formatearFecha(
+                            consultaVista.examenesFicha?.fecha ||
+                              consultaVista.examenesFecha
+                          )
+                        : "",
+                      consultaVista.examenesFicha?.laboratorio
+                        ? `Laboratorio: ${consultaVista.examenesFicha.laboratorio}`
+                        : "",
+                      consultaVista.examenesFicha?.muestra
+                        ? `Muestra: ${consultaVista.examenesFicha.muestra}`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   />
-                  {(consultaVista.examenesResultados || []).map((ex) => (
-                    <div
-                      key={ex.id}
-                      className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-navy-800"
-                    >
-                      <p className="text-sm font-bold text-navy-700 dark:text-white">
-                        {ex.prueba || "Prueba"}
-                        {ex.resultado ? `: ${ex.resultado}` : ""}
-                        {ex.unidad ? ` ${ex.unidad}` : ""}
-                      </p>
-                      {ex.interpretacion && (
-                        <p className="mt-0.5 text-xs text-gray-500">
-                          {ex.interpretacion}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                  {(() => {
+                    const etiqueta = (v?: string): string =>
+                      v === "normal"
+                        ? "Normal"
+                        : v === "alto"
+                        ? "Alto"
+                        : v === "bajo"
+                        ? "Bajo"
+                        : v === "revision"
+                        ? "Revisión profesional"
+                        : v || "";
+                    const tabla = (filas: any[], clave: string) => (
+                      <div
+                        key={clave}
+                        className="overflow-x-auto rounded-xl border border-gray-200 dark:border-white/10"
+                      >
+                        <table className="w-full text-sm">
+                          <thead className="bg-gray-100 text-left text-[11px] uppercase text-gray-600 dark:bg-navy-700 dark:text-gray-300">
+                            <tr>
+                              <th className="px-3 py-2">Parámetro</th>
+                              <th className="px-2 py-2">Resultado</th>
+                              <th className="px-2 py-2">Unidad</th>
+                              <th className="px-2 py-2">Referencia</th>
+                              <th className="px-2 py-2">Interpretación</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filas.map((e) => (
+                              <tr
+                                key={e.id}
+                                className="border-t border-gray-100 align-top dark:border-white/5"
+                              >
+                                <td className="px-3 py-2 font-semibold text-navy-700 dark:text-white">
+                                  {e.parametro || e.prueba || "—"}
+                                </td>
+                                <td className="px-2 py-2 font-bold text-navy-700 dark:text-white">
+                                  {e.resultado || "—"}
+                                </td>
+                                <td className="px-2 py-2 text-xs text-gray-500">
+                                  {e.unidad || "—"}
+                                </td>
+                                <td className="px-2 py-2 text-xs text-gray-500">
+                                  {e.referencia || "—"}
+                                </td>
+                                <td className="px-2 py-2 text-xs">
+                                  {etiqueta(e.interpretacion) || "—"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                    const grupos = consultaVista.examenesHistorial || [];
+                    const borrador = consultaVista.examenesFilas || [];
+                    const legacy = consultaVista.examenesResultados || [];
+                    if (
+                      grupos.length === 0 &&
+                      borrador.length === 0 &&
+                      legacy.length === 0
+                    ) {
+                      return <CampoVista valor="" />;
+                    }
+                    return (
+                      <>
+                        {grupos.map((g) => (
+                          <div key={g.id} className="space-y-1">
+                            <p className="text-xs font-bold uppercase tracking-wide text-gray-500">
+                              {g.perfilNombre || "Examen de laboratorio"}
+                              {g.fecha ? ` · ${formatearFecha(g.fecha)}` : ""}
+                            </p>
+                            {tabla(g.examenes || [], g.id)}
+                          </div>
+                        ))}
+                        {borrador.length > 0 && (
+                          <div className="space-y-1">
+                            {grupos.length > 0 && (
+                              <p className="text-xs font-bold uppercase tracking-wide text-gray-500">
+                                Últimos resultados
+                              </p>
+                            )}
+                            {tabla(borrador, "borrador")}
+                          </div>
+                        )}
+                        {grupos.length === 0 &&
+                          borrador.length === 0 &&
+                          legacy.length > 0 &&
+                          tabla(legacy, "legacy")}
+                      </>
+                    );
+                  })()}
                   <CampoVista label="Comentarios" valor={consultaVista.examenesComentarios} />
                 </SeccionVista>
-                <SeccionVista numero={9} titulo="Evaluación nutricional">
+                <SeccionVista numero={10} titulo="Evaluación nutricional">
                   <CampoVista valor={consultaVista.evaluacionNutricional} />
                 </SeccionVista>
-                <SeccionVista numero={10} titulo="Intervención nutricional">
+                <SeccionVista numero={11} titulo="Intervención nutricional">
                   <CampoVista valor={consultaVista.intervencionNutricional} />
                 </SeccionVista>
-                <SeccionVista numero={11} titulo="Modificaciones del plan nutricional">
+                <SeccionVista numero={12} titulo="Modificaciones del plan nutricional">
                   <CampoVista valor={consultaVista.modificacionesPlan} />
                 </SeccionVista>
-                <SeccionVista numero={12} titulo="Objetivos para la próxima consulta">
+                <SeccionVista numero={13} titulo="Objetivos para la próxima consulta">
                   <CampoVista
                     label="Objetivos para el siguiente período"
                     valor={
@@ -1624,7 +1428,7 @@ const Consultas = () => {
                     valor={consultaVista.huboEntrenamiento ? "Sí" : "No"}
                   />
                 </SeccionVista>
-                <SeccionVista numero={13} titulo="Próximo control">
+                <SeccionVista numero={14} titulo="Próximo control">
                   <CampoVista
                     label="Fecha tentativa"
                     valor={consultaVista.proximoControl?.fechaTentativa ? formatearFecha(consultaVista.proximoControl.fechaTentativa) : ""}
@@ -1645,7 +1449,7 @@ const Consultas = () => {
                     }
                   />
                 </SeccionVista>
-                <SeccionVista numero={14} titulo="Observaciones">
+                <SeccionVista numero={15} titulo="Observaciones">
                   <CampoVista valor={consultaVista.observaciones} />
                 </SeccionVista>
               </>
@@ -1767,16 +1571,12 @@ const Consultas = () => {
                     <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
                       Modalidad
                     </label>
-                    <ModalSelect
-                      id="modalidad"
-                      value={form.modalidad}
+                    <CampoSelect
+                      valor={form.modalidad || ""}
+                      opciones={["Presencial", "Virtual"]}
                       onChange={(v) =>
                         actualizar("modalidad", v as Consulta["modalidad"])
                       }
-                      options={[
-                        { value: "Presencial", label: "Presencial" },
-                        { value: "Virtual", label: "Virtual" },
-                      ]}
                       placeholder="Presencial"
                     />
                   </div>
@@ -1834,24 +1634,17 @@ const Consultas = () => {
                   <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">
                     Prioridades de esta consulta
                   </label>
-                  <p className="consulta-field-help mb-3">Selecciona todos los temas que aplican. Vuelve a pulsar una opción para quitarla.</p>
-                  <div className="flex flex-wrap gap-2">
-                    {PRIORIDADES_CONSULTA.map((p) => {
-                      const activa = (form.prioridades || []).includes(p);
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => alternarPrioridad(p)}
-                          aria-pressed={activa}
-                          className={`consulta-choice ${activa ? "consulta-choice--active" : ""}`}
-                        >
-                          {activa && <MdCheckCircle className="h-3.5 w-3.5" />}
-                          {p}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="consulta-field-help mb-2">Selecciona todos los temas que aplican.</p>
+                  <ModalSelect
+                    id="prioridades"
+                    multiple
+                    value={(form.prioridades || []).join(", ")}
+                    onChange={(v) =>
+                      actualizar("prioridades", v ? v.split(", ") : [])
+                    }
+                    options={aOps(PRIORIDADES_CONSULTA)}
+                    placeholder="Seleccionar prioridades..."
+                  />
                   {(form.prioridades || []).includes("Otra") && (
                     <input
                       type="text"
@@ -1880,24 +1673,19 @@ const Consultas = () => {
                   <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">
                     Estado general
                   </label>
-                  <p className="consulta-field-help mb-3">Si no hay síntomas o no se evaluaron, selecciona una opción para simplificar esta sección.</p>
-                  <div className="flex flex-wrap gap-2">
-                    {OPCIONES_GI_ESTADO.map((o) => {
-                      const activa = form.giEstado === o.value;
-                      return (
-                        <button
-                          key={o.value}
-                          type="button"
-                          onClick={() => alternarEstadoGi(o.value)}
-                          aria-pressed={activa}
-                          className={`consulta-choice ${activa ? "consulta-choice--active" : ""}`}
-                        >
-                          {activa && <MdCheckCircle className="h-3.5 w-3.5" />}
-                          {o.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="consulta-field-help mb-2">Si no hay síntomas o no se evaluaron, selecciona una opción para simplificar esta sección.</p>
+                  <ModalSelect
+                    id="gi-estado"
+                    value={form.giEstado || ""}
+                    onChange={(v) =>
+                      actualizar("giEstado", v as Consulta["giEstado"])
+                    }
+                    options={[
+                      { value: "", label: "Con síntomas (evaluados)" },
+                      ...OPCIONES_GI_ESTADO,
+                    ]}
+                    placeholder="Con síntomas (evaluados)"
+                  />
                 </div>
 
                 {form.giEstado ? (
@@ -1914,33 +1702,37 @@ const Consultas = () => {
                       <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">
                         Síntomas presentes
                       </label>
-                      <p className="consulta-field-help mb-3">Selecciona cada síntoma y completa su frecuencia, duración e intensidad.</p>
-                      <div className="flex flex-wrap gap-2">
-                        {SINTOMAS_GI.map((nombre) => {
-                          const activo = (form.sintomasGi || []).some(
-                            (s) => s.nombre === nombre && !s.custom
-                          );
-                          return (
-                            <button
-                              key={nombre}
-                              type="button"
-                              onClick={() => alternarSintomaGi(nombre)}
-                              aria-pressed={activo}
-                              className={`consulta-choice ${activo ? "consulta-choice--active" : ""}`}
-                            >
-                              {activo && <MdCheckCircle className="h-3.5 w-3.5" />}
-                              {nombre}
-                            </button>
-                          );
-                        })}
-                        <button
-                          type="button"
-                          onClick={agregarSintomaGiCustom}
-                          className="flex items-center gap-1 rounded-full border border-dashed border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-500 transition hover:border-brand-500 hover:text-brand-600 dark:border-white/20"
-                        >
-                          <MdAdd className="h-3 w-3" /> Otro
-                        </button>
-                      </div>
+                      <p className="consulta-field-help mb-2">Selecciona cada síntoma y completa su frecuencia, duración e intensidad.</p>
+                      <ModalSelect
+                        id="sintomas-gi"
+                        multiple
+                        allowOther
+                        otherPlaceholder="Nombre de otro síntoma..."
+                        value={(form.sintomasGi || []).map((s) => s.nombre).join(", ")}
+                        onChange={(v) => {
+                          const seleccionados = v ? v.split(", ") : [];
+                          setForm((prev) => {
+                            const actuales = prev.sintomasGi || [];
+                            return {
+                              ...prev,
+                              sintomasGi: seleccionados.map((nombre) => {
+                                const existente = actuales.find(
+                                  (s) => s.nombre === nombre
+                                );
+                                return (
+                                  existente || {
+                                    id: nuevoId(),
+                                    nombre,
+                                    custom: !SINTOMAS_GI.includes(nombre),
+                                  }
+                                );
+                              }),
+                            };
+                          });
+                        }}
+                        options={aOps(SINTOMAS_GI)}
+                        placeholder="Seleccionar síntomas..."
+                      />
                     </div>
 
                     {(form.sintomasGi || []).map((s) => (
@@ -2019,11 +1811,13 @@ const Consultas = () => {
                         </div>
                       </div>
                     ))}
+                  </>
+                )}
 
-                    <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-navy-800">
-                      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">
-                        Detalle intestinal
-                      </p>
+                <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-navy-800">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">
+                    Detalle intestinal
+                  </p>
                       <div className="mb-3">
                         <p className="mb-2 text-sm font-medium text-navy-700 dark:text-white">
                           Escala de Bristol
@@ -2059,6 +1853,22 @@ const Consultas = () => {
                             Tipo {form.giBristol}: {BRISTOL_DESCRIPCIONES[form.giBristol]}
                           </p>
                         )}
+                        {consultaAnterior?.giBristol && (
+                          <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 dark:border-blue-500/20 dark:bg-blue-500/10">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 dark:text-blue-300">
+                              Consulta anterior · {formatearFecha(consultaAnterior.fecha)}
+                            </p>
+                            <p className="mt-0.5 text-xs text-blue-700 dark:text-blue-300">
+                              Tipo {consultaAnterior.giBristol} —{" "}
+                              {BRISTOL_DESCRIPCIONES[consultaAnterior.giBristol] || ""}
+                              {form.giBristol
+                                ? form.giBristol === consultaAnterior.giBristol
+                                  ? " · sin cambios"
+                                  : ` → Tipo ${form.giBristol} (cambió)`
+                                : ""}
+                            </p>
+                          </div>
+                        )}
                       </div>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
@@ -2077,39 +1887,28 @@ const Consultas = () => {
                           <p className="mb-1.5 text-xs font-semibold text-gray-500">
                             Sangre o moco en heces
                           </p>
-                          <PillsExclusivo
-                            valor={form.giSangreMoco || ""}
-                            opciones={aOps(SANGRE_MOCO)}
+                          <ModalSelect
+                            id="gi-sangre-moco"
+                            value={form.giSangreMoco || ""}
                             onChange={(v) => actualizar("giSangreMoco", v)}
+                            options={aOps(SANGRE_MOCO)}
+                            placeholder="Seleccione..."
                           />
                         </div>
                       </div>
                     </div>
-                  </>
-                )}
 
                 <Campo
-                  label="Descripción adicional y otros hallazgos"
+                  label="Descripción adicional, hallazgos y cambios clínicos"
                   value={form.sintomasGastro}
                   onChange={(v) => actualizar("sintomasGastro", v)}
-                  rows={4}
-                  placeholder="Detalla cuándo aparecen, cómo evolucionan y qué los alivia o empeora..."
-                />
-                <Campo
-                  label="Otros síntomas relevantes"
-                  value={form.otrosSintomas}
-                  onChange={(v) => actualizar("otrosSintomas", v)}
-                  placeholder="Añade síntomas no gastrointestinales relacionados con esta valoración..."
-                />
-                <Campo
-                  label="Cambios clínicos o diagnóstico"
-                  value={form.cambiosClinicos}
-                  onChange={(v) => actualizar("cambiosClinicos", v)}
-                  placeholder="Registra diagnósticos nuevos, cambios clínicos o indicaciones médicas relevantes..."
+                  rows={6}
+                  placeholder="Detalla cuándo aparecen los síntomas, cómo evolucionan y qué los alivia o empeora; añade síntomas no gastrointestinales, hallazgos relevantes, diagnósticos nuevos o cambios clínicos..."
+                  ayuda="Un solo espacio para todo lo que no cabe en los campos de arriba."
                 />
               </Seccion>
 
-              <Seccion numero={5} titulo="Alimentación y hábitos de vida">
+              <Seccion numero={5} titulo="Alimentación y nutrición">
                 <GrupoFormulario
                   titulo="Adherencia y organización"
                   descripcion="Evalúa cómo está siguiendo el plan y la distribución de sus comidas."
@@ -2118,26 +1917,15 @@ const Consultas = () => {
                   <label className="mb-2 block text-xs font-bold uppercase tracking-wide text-gray-500">
                     Adherencia al plan nutricional
                   </label>
-                  <div className="flex flex-wrap gap-2">
-                    {(ADHERENCIA_OPCIONES.includes(form.adherencia) || !form.adherencia
-                      ? ADHERENCIA_OPCIONES
-                      : [form.adherencia, ...ADHERENCIA_OPCIONES]
-                    ).map((o) => (
-                      <button
-                        key={o}
-                        type="button"
-                        onClick={() => actualizar("adherencia", form.adherencia === o ? "" : o)}
-                        aria-pressed={form.adherencia === o}
-                        className={`consulta-choice ${form.adherencia === o ? "consulta-choice--active" : ""}`}
-                      >
-                        {form.adherencia === o && <MdCheckCircle className="h-3.5 w-3.5" />}
-                        {o}
-                      </button>
-                    ))}
-                  </div>
+                  <CampoSelect
+                    valor={form.adherencia}
+                    opciones={ADHERENCIA_OPCIONES}
+                    onChange={(v) => actualizar("adherencia", v)}
+                    placeholder="Seleccione..."
+                  />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <CampoSelect
                     label="Número de comidas"
                     valor={form.alimComidas}
@@ -2163,7 +1951,7 @@ const Consultas = () => {
                   titulo="Consumo diario"
                   descripcion="Registra porciones aproximadas y la hidratación habitual del paciente."
                 >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <CampoSelect
                     label="Frutas (al día)"
                     valor={form.alimFrutas}
@@ -2254,6 +2042,23 @@ const Consultas = () => {
                 </GrupoFormulario>
 
                 <GrupoFormulario
+                  titulo="Comentarios"
+                  descripcion="Anota cambios concretos en la alimentación de este período."
+                >
+                <Campo
+                  label="Cambios en la alimentación"
+                  value={form.cambiosAlimentacion}
+                  onChange={(v) => actualizar("cambiosAlimentacion", v)}
+                  placeholder="Ej: mejoró el desayuno, aumentó vegetales..."
+                />
+                </GrupoFormulario>
+              </Seccion>
+
+              <Seccion numero={6} titulo="Actividad física, descanso y estrés">
+                <p className="consulta-section-intro">
+                  Estos datos ayudan a interpretar la evolución y ajustar las recomendaciones.
+                </p>
+                <GrupoFormulario
                   titulo="Movimiento, descanso y estrés"
                   descripcion="Estos datos ayudan a interpretar la evolución y ajustar las recomendaciones."
                 >
@@ -2303,13 +2108,13 @@ const Consultas = () => {
                         options={aOps(AF_INTENSIDAD)}
                         placeholder="Selecciona..."
                       />
-                          </div>
+                    </div>
                   </div>
                 </div>
 
                 <div className="consulta-subgroup">
                   <p className="consulta-subgroup-title">Descanso y estrés</p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
                       Horas de sueño
@@ -2342,14 +2147,8 @@ const Consultas = () => {
 
                 <GrupoFormulario
                   titulo="Comentarios sobre hábitos"
-                  descripcion="Anota cambios concretos y cualquier otro hábito que pueda influir en el plan."
+                  descripcion="Anota cualquier otro hábito que pueda influir en el plan."
                 >
-                <Campo
-                  label="Cambios en la alimentación"
-                  value={form.cambiosAlimentacion}
-                  onChange={(v) => actualizar("cambiosAlimentacion", v)}
-                  placeholder="Ej: mejoró el desayuno, aumentó vegetales..."
-                />
                 <Campo
                   label="Otros hábitos relevantes"
                   value={form.actividadFisica}
@@ -2359,7 +2158,7 @@ const Consultas = () => {
                 </GrupoFormulario>
               </Seccion>
 
-              <Seccion numero={6} titulo="Medicación y suplementación">
+              <Seccion numero={7} titulo="Medicación y suplementación">
                 <p className="consulta-section-intro">
                   Registra lo que el paciente utiliza actualmente y cualquier cambio desde la última consulta. Si no usa medicamentos o suplementos, escribe “Ninguno”.
                 </p>
@@ -2422,7 +2221,7 @@ const Consultas = () => {
                 </div>
               </Seccion>
 
-              <Seccion numero={7} titulo="Evaluación antropométrica">
+              <Seccion numero={8} titulo="Evaluación antropométrica">
                 <p className="consulta-section-intro">
                   Revisa el resumen más reciente. Para registrar nuevas mediciones o consultar el detalle, abre la evaluación antropométrica.
                 </p>
@@ -2433,23 +2232,44 @@ const Consultas = () => {
                         Resumen de la última evaluación
                       </p>
                       <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
+                        {regsAntropo[1]
+                          ? `${formatearFecha(regsAntropo[1].fecha)} → `
+                          : ""}
                         {formatearFecha(ultimaAntropometria.fecha)}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 4xl:grid-cols-6">
                       {[
-                        { l: "Peso", v: ultimaAntropometria.peso ? `${ultimaAntropometria.peso} kg` : "—" },
-                        { l: "Talla", v: ultimaAntropometria.talla ? `${ultimaAntropometria.talla} cm` : "—" },
-                        { l: "IMC", v: ultimaAntropometria.imc ? Number(ultimaAntropometria.imc).toFixed(1) : "—" },
-                        { l: "Cintura", v: ultimaAntropometria.cintura ? `${ultimaAntropometria.cintura} cm` : "—" },
-                        { l: "Grasa corporal", v: ultimaAntropometria.grasaCorporal ? `${Number(ultimaAntropometria.grasaCorporal).toFixed(1)} %` : "—" },
-                        { l: "Peso ideal", v: ultimaAntropometria.pesoIdealPromedio ? `${Number(ultimaAntropometria.pesoIdealPromedio).toFixed(1)} kg` : "—" },
-                      ].map((d) => (
-                        <div key={d.l} className="consulta-metric-card">
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{d.l}</p>
-                          <p className="mt-0.5 text-sm font-bold text-navy-700 dark:text-white">{d.v}</p>
-                        </div>
-                      ))}
+                        { l: "Peso", k: "peso", u: "kg", v: ultimaAntropometria.peso ? `${ultimaAntropometria.peso} kg` : "—" },
+                        { l: "Talla", k: "talla", u: "cm", v: ultimaAntropometria.talla ? `${ultimaAntropometria.talla} cm` : "—" },
+                        { l: "IMC", k: "imc", u: "", v: ultimaAntropometria.imc ? Number(ultimaAntropometria.imc).toFixed(1) : "—" },
+                        { l: "Cintura", k: "cintura", u: "cm", v: ultimaAntropometria.cintura ? `${ultimaAntropometria.cintura} cm` : "—" },
+                        { l: "Grasa corporal", k: "grasaCorporal", u: "%", v: ultimaAntropometria.grasaCorporal ? `${Number(ultimaAntropometria.grasaCorporal).toFixed(1)} %` : "—" },
+                        { l: "Peso ideal", k: "pesoIdealPromedio", u: "kg", v: ultimaAntropometria.pesoIdealPromedio ? `${Number(ultimaAntropometria.pesoIdealPromedio).toFixed(1)} kg` : "—" },
+                      ].map((d) => {
+                        const ante = regsAntropo[1];
+                        const dlt = deltaEvolucion(
+                          (ultimaAntropometria as any)[d.k],
+                          ante ? (ante as any)[d.k] : null
+                        );
+                        const conDelta =
+                          !!dlt && (dlt.txt.startsWith("↓") || dlt.txt.startsWith("↑"));
+                        return (
+                          <div key={d.l} className="consulta-metric-card">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{d.l}</p>
+                            <p className="mt-0.5 text-sm font-bold text-navy-700 dark:text-white">{d.v}</p>
+                            {dlt && (
+                              <p className={`mt-0.5 text-[11px] font-bold ${dlt.cls}`}>
+                                {dlt.txt}
+                                {conDelta && d.u ? ` ${d.u}` : ""}
+                                {conDelta && dlt.previo
+                                  ? ` · antes ${dlt.previo}${d.u ? ` ${d.u}` : ""}`
+                                  : ""}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                     <button
                       type="button"
@@ -2475,143 +2295,19 @@ const Consultas = () => {
                 )}
               </Seccion>
 
-              <Seccion numero={8} titulo="Resultados bioquímicos y clínicos">
-                <GrupoFormulario
-                  titulo="Información de los exámenes"
-                  descripcion="Indica la fecha y los perfiles disponibles antes de cargar los valores."
-                >
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                    Fecha de exámenes
-                  </label>
-                  <input
-                    type="date"
-                    value={form.examenesFecha}
-                    onChange={(e) => actualizar("examenesFecha", e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white sm:w-64"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-xs font-bold uppercase tracking-wide text-gray-500">
-                    Perfil registrado
-                  </label>
-                  <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {PERFILES_EXAMENES.map((p) => (
-                      <label
-                        key={p}
-                        className="consulta-check-option"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={(form.examenesPerfiles || []).includes(p)}
-                          onChange={() => alternarPerfilExamen(p)}
-                          className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
-                        />
-                        <span className="text-sm text-navy-700 dark:text-gray-300">
-                          {p}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                </GrupoFormulario>
-
-                <div>
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wide text-gray-500">
-                        Resultados
-                      </label>
-                      <p className="consulta-field-help">Agrega una fila por cada prueba o marcador.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={agregarExamen}
-                      className="flex items-center gap-1 rounded-lg bg-brand-100 px-2 py-1 text-xs font-semibold text-brand-600 transition hover:bg-brand-200"
-                    >
-                      <MdAdd className="h-3.5 w-3.5" /> Agregar resultado
-                    </button>
-                  </div>
-                  {(form.examenesResultados || []).length === 0 ? (
-                    <div className="consulta-empty-inline">
-                      <MdAssignment className="h-6 w-6" />
-                      <p>No hay resultados cargados.</p>
-                      <button type="button" onClick={agregarExamen}>
-                        <MdAdd className="h-4 w-4" /> Agregar el primero
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {(form.examenesResultados || []).map((ex, indice) => (
-                        <div key={ex.id} className="consulta-repeat-card">
-                          <div className="mb-3 flex items-center justify-between gap-3">
-                            <p className="text-sm font-bold text-navy-700 dark:text-white">
-                              Resultado {indice + 1}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => quitarExamen(ex.id)}
-                              aria-label={`Eliminar resultado ${indice + 1}`}
-                              title="Eliminar resultado"
-                              className="consulta-delete-button"
-                            >
-                              <MdDelete className="h-4 w-4" />
-                            </button>
-                          </div>
-                          <div className="consulta-compact-field mb-3">
-                            <span>Prueba o marcador</span>
-                            <ModalSelect
-                              id={`prueba-${ex.id}`}
-                              allowOther
-                              otherPlaceholder="Ej: Otro marcador..."
-                              value={ex.prueba}
-                              onChange={(v) => actualizarExamen(ex.id, "prueba", v)}
-                              options={PARAMETROS_EXAMEN}
-                              placeholder="Buscar prueba..."
-                            />
-                          </div>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            <label className="consulta-compact-field">
-                              <span>Resultado</span>
-                              <input
-                                type="text"
-                                value={ex.resultado}
-                                onChange={(e) => actualizarExamen(ex.id, "resultado", e.target.value)}
-                                placeholder="Ej: 95"
-                                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
-                              />
-                            </label>
-                            <div className="consulta-compact-field">
-                              <span>Unidad</span>
-                              <ModalSelect
-                                id={`unidad-${ex.id}`}
-                                allowOther
-                                otherPlaceholder="Ej: otra unidad..."
-                                value={ex.unidad}
-                                onChange={(v) => actualizarExamen(ex.id, "unidad", v)}
-                                options={aOps(UNIDADES_EXAMEN)}
-                                placeholder="Seleccionar..."
-                              />
-                            </div>
-                            <div className="consulta-compact-field">
-                              <span>Interpretación</span>
-                              <ModalSelect
-                                id={`interpretacion-${ex.id}`}
-                                allowOther
-                                value={ex.interpretacion}
-                                onChange={(v) => actualizarExamen(ex.id, "interpretacion", v)}
-                                options={aOps(INTERPRETACIONES_EXAMEN)}
-                                placeholder="Seleccionar..."
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
+              <Seccion numero={9} titulo="Resultados bioquímicos y clínicos">
+                <p className="consulta-section-intro">
+                  Igual que en la Historia Clínica: elige el perfil para cargar su
+                  plantilla completa con unidades, valores de referencia y
+                  clasificación automática del resultado.
+                </p>
+                <ExamenBioquimicoPanel
+                  disponibilidad={form.examenesDisponibilidad || "no"}
+                  examenes={form.examenesFilas || []}
+                  historial={form.examenesHistorial || []}
+                  ficha={form.examenesFicha}
+                  onChange={actualizarExamenes}
+                />
                 <Campo
                   label="Comentarios sobre los resultados"
                   value={form.examenesComentarios}
@@ -2621,7 +2317,7 @@ const Consultas = () => {
                 />
               </Seccion>
 
-              <Seccion numero={9} titulo="Evaluación nutricional">
+              <Seccion numero={10} titulo="Evaluación nutricional">
                 <Campo
                   label="Interpretación y valoración nutricional"
                   value={form.evaluacionNutricional}
@@ -2632,7 +2328,7 @@ const Consultas = () => {
                 />
               </Seccion>
 
-              <Seccion numero={10} titulo="Intervención nutricional">
+              <Seccion numero={11} titulo="Intervención nutricional">
                 <Campo
                   label="Intervención realizada"
                   value={form.intervencionNutricional}
@@ -2643,7 +2339,7 @@ const Consultas = () => {
                 />
               </Seccion>
 
-              <Seccion numero={11} titulo="Modificaciones del plan nutricional">
+              <Seccion numero={12} titulo="Modificaciones del plan nutricional">
                 <Campo
                   label="Cambios realizados al plan nutricional"
                   value={form.modificacionesPlan}
@@ -2654,7 +2350,7 @@ const Consultas = () => {
                 />
               </Seccion>
 
-              <Seccion numero={12} titulo="Objetivos para la próxima consulta">
+              <Seccion numero={13} titulo="Objetivos para la próxima consulta">
                 <p className="consulta-section-intro">
                   Define objetivos concretos y fáciles de revisar en el próximo control. Es preferible pocos acuerdos claros que una lista extensa.
                 </p>
@@ -2735,7 +2431,7 @@ const Consultas = () => {
                 </label>
               </Seccion>
 
-              <Seccion numero={13} titulo="Próximo control">
+              <Seccion numero={14} titulo="Próximo control">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-gray-500">
@@ -2767,25 +2463,19 @@ const Consultas = () => {
                   <label className="mb-2 block text-xs font-bold uppercase tracking-wide text-gray-500">
                     Indicaciones previas al próximo control
                   </label>
-                  <div className="flex flex-wrap gap-2">
-                    {INDICACIONES_PROXIMO_CONTROL.map((i) => {
-                      const activa = (form.proximoControl?.indicaciones || []).includes(i);
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => alternarIndicacion(i)}
-                          className={
-                            activa
-                              ? "rounded-full bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600"
-                              : "rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-200 dark:bg-navy-700 dark:text-gray-300 dark:hover:bg-navy-600"
-                          }
-                        >
-                          {i}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <ModalSelect
+                    id="indicaciones-proximo"
+                    multiple
+                    value={(form.proximoControl?.indicaciones || []).join(", ")}
+                    onChange={(v) =>
+                      actualizarProximo(
+                        "indicaciones",
+                        v ? v.split(", ") : []
+                      )
+                    }
+                    options={aOps(INDICACIONES_PROXIMO_CONTROL)}
+                    placeholder="Seleccionar indicaciones..."
+                  />
                   {(form.proximoControl?.indicaciones || []).includes("Otra") && (
                     <input
                       type="text"
@@ -2798,7 +2488,7 @@ const Consultas = () => {
                 </div>
               </Seccion>
 
-              <Seccion numero={14} titulo="Observaciones">
+              <Seccion numero={15} titulo="Observaciones">
                 <Campo
                   value={form.observaciones}
                   onChange={(v) => actualizar("observaciones", v)}
@@ -2833,103 +2523,6 @@ const Consultas = () => {
 
         {/* Columna derecha */}
         <aside className="min-w-0 space-y-4">
-          {(() => {
-            const actual = regsAntropo[0];
-            const anterior = regsAntropo[1];
-            const metricas = [
-              { label: "Peso", valor: actual?.peso, previo: anterior?.peso, unidad: "kg", dec: 1 },
-              { label: "Cintura", valor: actual?.cintura, previo: anterior?.cintura, unidad: "cm", dec: 1 },
-              { label: "% Grasa", valor: actual?.grasaCorporal, previo: anterior?.grasaCorporal, unidad: "%", dec: 1 },
-            ];
-            return (
-              <Card extra="consulta-card p-5">
-                <div className="mb-3 flex items-center gap-2">
-                  <h4 className="flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">
-                    <MdInsights className="text-brand-500" /> Resumen de evolución
-                  </h4>
-                  <span className="ml-auto rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
-                    {actual?.fecha
-                      ? anterior?.fecha
-                        ? `${new Date(anterior.fecha).toLocaleDateString("es-ES")} → ${new Date(actual.fecha).toLocaleDateString("es-ES")}`
-                        : new Date(actual.fecha).toLocaleDateString("es-ES")
-                      : "Sin registros"}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {metricas.map((m) => {
-                    const num = Number(m.valor);
-                    const prev = Number(m.previo);
-                    const delta = m.valor != null && m.previo != null && !isNaN(num) && !isNaN(prev)
-                      ? num - prev
-                      : null;
-                    const baja = delta != null && delta < 0;
-                    const sube = delta != null && delta > 0;
-                    return (
-                      <div
-                        key={m.label}
-                        className={`rounded-xl border p-2.5 text-center ${
-                          delta != null
-                            ? baja
-                              ? "border-green-200 bg-green-50 dark:border-green-500/30 dark:bg-green-500/10"
-                              : sube
-                              ? "border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10"
-                              : "border-gray-200 bg-gray-50 dark:border-white/10 dark:bg-navy-700/40"
-                            : "border-gray-200 bg-gray-50 dark:border-white/10 dark:bg-navy-700/40"
-                        }`}
-                      >
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
-                          {m.label}
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold text-navy-700 dark:text-white">
-                          {!isNaN(num) && m.valor != null ? `${num.toFixed(m.dec)} ${m.unidad}` : "—"}
-                        </p>
-                        <p
-                          className={`mt-0.5 flex items-center justify-center gap-0.5 text-[11px] font-bold ${
-                            delta == null
-                              ? "text-gray-400"
-                              : baja
-                              ? "text-green-600 dark:text-green-400"
-                              : sube
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-gray-500"
-                          }`}
-                        >
-                          {delta != null && delta !== 0 && (
-                            <>
-                              {baja ? (
-                                <MdTrendingDown className="h-3.5 w-3.5" />
-                              ) : (
-                                <MdTrendingUp className="h-3.5 w-3.5" />
-                              )}
-                              {delta > 0 ? "+" : ""}
-                              {delta.toFixed(m.dec)} {m.unidad}
-                            </>
-                          )}
-                          {m.valor == null || isNaN(num)
-                            ? "Sin registros"
-                            : delta === 0
-                            ? "Sin cambios"
-                            : delta == null
-                            ? "Único registro"
-                            : ""}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="mt-3 flex items-start gap-2 rounded-xl bg-blue-50 p-3 dark:bg-blue-500/10">
-                  <span className="mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white">
-                    i
-                  </span>
-                  <p className="text-xs leading-relaxed text-blue-700 dark:text-blue-300">
-                    La vinculación de registros es electiva. Puedes asociar, cambiar o dejar sin
-                    vincular la antropometría, anamnesis o plan de esta consulta.
-                  </p>
-                </div>
-              </Card>
-            );
-          })()}
-
           {ultimaAntropometria?.metas && (
             <Card extra="consulta-card p-5">
               <div className="mb-3 flex items-center gap-2">
@@ -3100,93 +2693,7 @@ const Consultas = () => {
             </Card>
           )}
 
-          <Card extra="consulta-card p-5">
-            <h4 className="mb-4 flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">
-              <MdInsights className="text-brand-500" /> Registros asociados a esta consulta
-            </h4>
-            {(() => {
-              const consultaActual: Consulta | null =
-                modo === "ver" && vista ? vista : editandoId ? form : null;
-              if (!consultaActual) {
-                return (
-                  <p className="text-xs italic text-gray-400">
-                    Guarda la consulta para poder asociar registros.
-                  </p>
-                );
-              }
-              const vinculos: VinculosConsulta = consultaActual.vinculos || {};
-              const omitido = (t: string) => vinculosOmitidos.includes(t);
-              const registosDe = (lista: any[]) =>
-                lista
-                  .filter((r) => r && r.fecha)
-                  .map((r) => ({ id: String(r.id || r.fecha), fecha: r.fecha }));
-              return (
-                <div className="space-y-3">
-                  <ApartadoVinculo
-                    tipo="antropometria"
-                    titulo="Antropometría"
-                    icon={<MdStraighten className="h-4 w-4 text-purple-600" />}
-                    color="bg-purple-50"
-                    registros={registosDe(regsAntropo)}
-                    vinculoId={vinculos.antropometriaId}
-                    omitido={omitido("antropometria")}
-                    eligiendo={eligiendoVinculo === "antropometria"}
-                    onElegirToggle={() =>
-                      setElegiendoVinculo((p) => (p === "antropometria" ? null : "antropometria"))
-                    }
-                    onVincular={(rid) => actualizarVinculo({ antropometriaId: rid })}
-                    onDesvincular={() => quitarVinculo("antropometria")}
-                    onOmitir={() => setVinculosOmitidos((p) => [...p, "antropometria"])}
-                    onAbrir={(rid) => abrirRegistroVinculado("antropometria", rid)}
-                    onCrearNuevo={() => crearRegistroVinculado("antropometria", consultaActual.id)}
-                    onAbrirModulo={() => irAReferencia(`/admin/paciente/antropometria/${id}`)}
-                  />
-                  <ApartadoVinculo
-                    tipo="anamnesis"
-                    titulo="Anamnesis alimentaria"
-                    icon={<MdRestaurantMenu className="h-4 w-4 text-green-600" />}
-                    color="bg-green-50"
-                    registros={registosDe(regsAnamnesis)}
-                    vinculoId={vinculos.anamnesisId || vinculos.anamnesisFecha}
-                    omitido={omitido("anamnesis")}
-                    eligiendo={eligiendoVinculo === "anamnesis"}
-                    onElegirToggle={() =>
-                      setElegiendoVinculo((p) => (p === "anamnesis" ? null : "anamnesis"))
-                    }
-                    onVincular={(rid, fecha) =>
-                      actualizarVinculo({ anamnesisId: rid, anamnesisFecha: fecha })
-                    }
-                    onDesvincular={() => quitarVinculo("anamnesis")}
-                    onOmitir={() => setVinculosOmitidos((p) => [...p, "anamnesis"])}
-                    onAbrir={(rid, fecha) => abrirRegistroVinculado("anamnesis", rid, fecha)}
-                    onCrearNuevo={() => crearRegistroVinculado("anamnesis", consultaActual.id)}
-                    onAbrirModulo={() => irAReferencia(`/admin/paciente/anamnesis/${id}`)}
-                  />
-                  <ApartadoVinculo
-                    tipo="plan"
-                    titulo="Plan nutricional"
-                    icon={<MdAssignment className="h-4 w-4 text-blue-600" />}
-                    color="bg-blue-50"
-                    registros={registosDe(regsPlanes)}
-                    vinculoId={vinculos.planId}
-                    omitido={omitido("plan")}
-                    eligiendo={eligiendoVinculo === "plan"}
-                    onElegirToggle={() =>
-                      setElegiendoVinculo((p) => (p === "plan" ? null : "plan"))
-                    }
-                    onVincular={(rid, fecha) => actualizarVinculo({ planId: rid, planFecha: fecha })}
-                    onDesvincular={() => quitarVinculo("plan")}
-                    onOmitir={() => setVinculosOmitidos((p) => [...p, "plan"])}
-                    onAbrir={(rid) => abrirRegistroVinculado("plan", rid)}
-                    onCrearNuevo={() => crearRegistroVinculado("plan", consultaActual.id)}
-                    onAbrirModulo={() => irAReferencia(`/admin/paciente/plan/${id}`)}
-                  />
-                </div>
-              );
-            })()}
-          </Card>
-
-          {/* Accesos rápidos a los módulos (como antes) */}
+          {/* Accesos rapidos a los modulos */}
           <Card extra="consulta-card p-5">
             <h4 className="mb-4 flex items-center gap-2 text-base font-bold text-navy-700 dark:text-white">
               <MdInsights className="text-brand-500" /> Datos de referencia

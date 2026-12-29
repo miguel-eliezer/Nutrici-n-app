@@ -103,12 +103,100 @@
   scroll-margin-top: 96px;
 }
 
-.consulta-section--edit > button {
-  background: linear-gradient(100deg, rgba(232, 245, 243, 0.85), rgba(255, 255, 255, 0.95) 62%);
+/* ── Cabeceras de sección: degradado verde, acento lateral y badge ────── */
+.consultas-module .consulta-card.consulta-section--edit {
+  border-color: #d8ece7 !important;
+  box-shadow: 0 6px 24px rgba(23, 61, 57, 0.07) !important;
 }
 
-.dark .consulta-section--edit > button {
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0));
+.consulta-section--edit > div:first-child {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(100deg, #e8f5f3 0%, #f2fbfa 45%, #ffffff 100%);
+  border-bottom: 1px solid #d8ece7;
+}
+
+.consulta-section--edit > div:first-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #58bfad, #3b5f5d);
+}
+
+.consulta-section--edit > div:first-child::after {
+  content: "";
+  position: absolute;
+  top: -55px;
+  right: -35px;
+  width: 150px;
+  height: 150px;
+  border-radius: 9999px;
+  background: rgba(88, 191, 173, 0.14);
+  pointer-events: none;
+}
+
+.consulta-section--edit > div:first-child > span {
+  position: relative;
+  z-index: 1;
+}
+
+.consulta-section--edit > div:first-child > span:first-child {
+  background: linear-gradient(135deg, #4f7a78, #2c5f5d) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 12px rgba(44, 95, 93, 0.3) !important;
+}
+
+.consulta-section--edit .consulta-section-content {
+  background: linear-gradient(180deg, #ffffff 0%, #fcfefe 100%);
+}
+
+/* Modo ver: cabecera en botón con el mismo estilo */
+.consulta-section > button {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(100deg, #e8f5f3 0%, #f2fbfa 55%, #ffffff 100%) !important;
+}
+
+.consulta-section > button::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #58bfad, #3b5f5d);
+}
+
+.consulta-section > button > span {
+  position: relative;
+  z-index: 1;
+}
+
+.consulta-section > button > span:first-child {
+  background: linear-gradient(135deg, #4f7a78, #2c5f5d) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(44, 95, 93, 0.25) !important;
+}
+
+.dark .consultas-module .consulta-card.consulta-section--edit {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: none !important;
+}
+
+.dark .consulta-section--edit > div:first-child {
+  background: linear-gradient(100deg, rgba(88, 191, 173, 0.14), rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.01));
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .consulta-section--edit > div:first-child::after {
+  background: rgba(88, 191, 173, 0.08);
+}
+
+.dark .consulta-section > button {
+  background: linear-gradient(100deg, rgba(88, 191, 173, 0.14), rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.01)) !important;
 }
 
 .consulta-section-content {
@@ -159,8 +247,36 @@
   transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
 
+/* Sutil profundidad en campos de texto y selects */
+.consultas-module input:not([type="checkbox"]):not([type="radio"]),
+.consultas-module textarea,
+.consultas-module select {
+  box-shadow: 0 1px 2px rgba(23, 61, 57, 0.05);
+}
+
+.consultas-module select {
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+/* Selectores con modal (ModalSelect): caja sólida con sombra */
+.consultas-module [aria-haspopup="dialog"] {
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(23, 61, 57, 0.07);
+  font-weight: 600;
+}
+
+.consultas-module [aria-haspopup="dialog"]:hover {
+  border-color: #58bfad !important;
+  box-shadow: 0 3px 10px rgba(88, 191, 173, 0.2);
+}
+
+.dark .consultas-module [aria-haspopup="dialog"] {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
 .consultas-module input:not([type="checkbox"]):not([type="radio"]):focus,
-.consultas-module textarea:focus {
+.consultas-module textarea:focus,
+.consultas-module select:focus {
   border-color: #58bfad !important;
   box-shadow: 0 0 0 3px rgba(88, 191, 173, 0.15);
 }
@@ -411,9 +527,10 @@
 /* ── Grupo de campos (fieldset) ─────────────────────────────────────── */
 .consulta-field-group {
   padding: 16px;
-  border: 1px solid var(--consulta-border);
+  border: 1px solid #d8ece7;
+  border-left: 3px solid #58bfad;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.6);
+  background: linear-gradient(180deg, rgba(232, 245, 243, 0.65), rgba(255, 255, 255, 0.9));
 }
 
 .consulta-field-group-title {
@@ -425,6 +542,17 @@
   color: #0d5a40;
 }
 
+.consulta-field-group-title::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #58bfad, #3b5f5d);
+  transform: rotate(45deg);
+}
+
 .consulta-field-group-description {
   margin-top: 4px;
   padding: 0 6px;
@@ -434,7 +562,8 @@
 
 .dark .consulta-field-group {
   border-color: rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.02);
+  border-left-color: #58bfad;
+  background: linear-gradient(180deg, rgba(88, 191, 173, 0.07), rgba(255, 255, 255, 0.015));
 }
 
 .dark .consulta-field-group-title {
@@ -449,9 +578,19 @@
 }
 
 .consulta-section-intro {
+  padding: 8px 14px;
+  border-left: 3px solid #9ed9d1;
+  border-radius: 0 10px 10px 0;
+  background: linear-gradient(100deg, rgba(232, 245, 243, 0.7), rgba(255, 255, 255, 0.4));
   font-size: 13px;
   line-height: 1.6;
-  color: var(--consulta-muted);
+  color: #49615f;
+}
+
+.dark .consulta-section-intro {
+  border-left-color: rgba(88, 191, 173, 0.5);
+  background: linear-gradient(100deg, rgba(88, 191, 173, 0.08), rgba(255, 255, 255, 0.01));
+  color: #a9c4c0;
 }
 
 .consulta-info-message {
@@ -473,9 +612,10 @@
 /* ── Subgrupos (actividad física, descanso…) ────────────────────────── */
 .consulta-subgroup {
   padding: 14px;
-  border: 1px solid var(--consulta-border);
+  border: 1px solid #d8ece7;
+  border-left: 3px solid #9ed9d1;
   border-radius: 14px;
-  background: rgba(248, 250, 252, 0.7);
+  background: linear-gradient(180deg, rgba(240, 250, 248, 0.9), rgba(255, 255, 255, 0.75));
 }
 
 .consulta-subgroup-title {
@@ -487,9 +627,20 @@
   color: #0d5a40;
 }
 
+.consulta-subgroup-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 9999px;
+  background: #58bfad;
+}
+
 .dark .consulta-subgroup {
   border-color: rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.02);
+  border-left-color: rgba(88, 191, 173, 0.5);
+  background: linear-gradient(180deg, rgba(88, 191, 173, 0.06), rgba(255, 255, 255, 0.015));
 }
 
 .dark .consulta-subgroup-title {
