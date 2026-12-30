@@ -114,9 +114,21 @@ const AlimentosPage = () => {
     setLista((prev) =>
       prev.map((a) => {
         if (a.id !== id) return a;
-        const actualizado = { ...a, ...cambios, cantidad: 1 };
-        // Mantener el texto descriptivo de porción sincronizado.
-        actualizado.porcion = componerPorcion(1, actualizado.medida);
+        const actualizado = { ...a, ...cambios };
+        // NO se fuerza cantidad:1: se conserva la porción curada del catálogo
+        // (p. ej. "¾ taza 150g"). Solo se recompone el texto al cambiar la
+        // medida, porque la cantidad anterior ya no aplicaría.
+        const cambioMedida =
+          cambios.medida !== undefined && cambios.medida !== a.medida;
+        if (cambioMedida && actualizado.medida) {
+          actualizado.cantidad = 1;
+          actualizado.porcion = componerPorcion(1, actualizado.medida);
+        } else if (!String(actualizado.porcion || "").trim()) {
+          actualizado.porcion = componerPorcion(
+            actualizado.cantidad || 1,
+            actualizado.medida
+          );
+        }
         return actualizado;
       })
     );
@@ -150,11 +162,18 @@ const AlimentosPage = () => {
           a.grupos && a.grupos.length > 0
             ? a.grupos
             : [{ grupo: "cereales" as GrupoAlimento, porciones: 1 }];
+        const cantidad =
+          typeof resto.cantidad === "number" && resto.cantidad > 0
+            ? resto.cantidad
+            : undefined;
         return {
           ...resto,
           grupos,
-          cantidad: 1,
-          porcion: componerPorcion(1, a.medida),
+          ...(cantidad !== undefined ? { cantidad } : {}),
+          // Se conserva la porción curada del catálogo; solo se compone si falta.
+          porcion:
+            String(resto.porcion || "").trim() ||
+            componerPorcion(cantidad || 1, a.medida),
           nombre: a.nombre.trim(),
         };
       })

@@ -22,6 +22,7 @@ import { FICHAS_PATOLOGIAS } from "data/fichasPatologias";
 import { PDFDocument } from "pdf-lib";
 import { listarFichasGuardadas, FICHA_CUCHARA_ID } from "utils/fichasStore";
 import { clasificarIMCPediatrico } from "utils/clasificacionIMC";
+import { crearFiguraCorporal } from "utils/figuraCorporalSVG";
 import { calcularEdadMeses } from "utils/zScoreCalculator";
 import { edadAnios, edadTexto } from "utils/edadPaciente";
 import {
@@ -153,18 +154,24 @@ function extraerBottom(span: HTMLElement): number {
  *  rangos están en el nombre de los archivos de "imagenes de modelos
  *  pediatricos" (0–28 días, 1 mes–2 años, 2–5, 5–9, 10–14, 15–19).
  *  Devuelve null para adultos (o si faltan datos). */
-function imagenModeloPaciente(paciente: {
-  edad?: string | number;
-  fechaNacimiento?: string;
-  sexo?: string;
-}): string | null {
+function imagenModeloPaciente(
+  paciente: {
+    edad?: string | number;
+    fechaNacimiento?: string;
+    sexo?: string;
+  },
+  /** Fecha de referencia (fecha del plan); si falta se usa la actual. */
+  fechaRef?: string
+): string | null {
   const femenino = (paciente.sexo || "").toLowerCase().startsWith("f");
 
+  const ref = fechaRef ? new Date(fechaRef + "T00:00:00") : new Date();
+  const fechaBase = isNaN(ref.getTime()) ? new Date() : ref;
   let dias: number | null = null;
   if (paciente.fechaNacimiento) {
     const nac = new Date(paciente.fechaNacimiento + "T00:00:00");
     if (!isNaN(nac.getTime())) {
-      dias = Math.max(0, Math.floor((Date.now() - nac.getTime()) / 86400000));
+      dias = Math.max(0, Math.floor((fechaBase.getTime() - nac.getTime()) / 86400000));
     }
   }
   const anios =
@@ -3115,23 +3122,37 @@ export async function generarPlanNutricional(pacienteId: string, planActual?: Pl
     clone.style.margin = "0";
     clone.style.display = "block";
 
-    // Página 3 (modelo corporal): pediátricos reciben la imagen de su rango
-    // de edad; adultos femeninos la imagen de mujer (comportamiento previo).
-    const imgModeloPediatrica = pageIndex === 2 ? imagenModeloPaciente(paciente) : null;
-    const imgModeloMujer =
-       pageIndex === 2 && (paciente.sexo || "").toLowerCase().startsWith("f");
-    if (imgModeloPediatrica || imgModeloMujer) {
+    // Página 3 (modelo corporal): los pediátricos conservan la imagen de su
+    // rango de edad; en adultos la ilustración genérica de la plantilla se
+    // reemplaza por una FIGURA CORPORAL PARAMÉTRICA con los puntos de medición
+    // reales del paciente (S2.12: cintura, cadera, CB, pliegue y pantorrilla).
+    // Ajustes previos (29/12/26) que se conservan: (a) object-fit "contain"
+    // para no deformar el cuerpo; (b) caja alineada al área reservada de la
+    // plantilla (0,224 → 250×506 px); (c) edad calculada con la fecha del plan.
+    const imgModeloPediatrica =
+      pageIndex === 2 ? imagenModeloPaciente(paciente, planData?.fecha) : null;
+    if (pageIndex === 2 && imgModeloPediatrica) {
       const imgModelo = document.createElement("img");
-      imgModelo.src = imgModeloPediatrica || "/plan-assets/modelo-mujer.png";
+      imgModelo.src = imgModeloPediatrica;
       imgModelo.style.position = "absolute";
-      imgModelo.style.left = "-20px";
-      imgModelo.style.top = "225px";
-      imgModelo.style.width = "320px";
-      imgModelo.style.height = "505px";
-      if (imgModeloPediatrica) imgModelo.style.objectFit = "contain";
+      imgModelo.style.left = "0px";
+      imgModelo.style.top = "224px";
+      imgModelo.style.width = "250px";
+      imgModelo.style.height = "506px";
+      imgModelo.style.objectFit = "contain";
       imgModelo.style.zIndex = "1";
       imgModelo.style.pointerEvents = "none";
       clone.appendChild(imgModelo);
+    } else if (pageIndex === 2) {
+      clone.appendChild(
+        crearFiguraCorporal({
+          sexo: paciente?.sexo,
+          edadAnios: Number(
+            edadAnios(paciente?.fechaNacimiento, paciente?.edad) ?? NaN
+          ),
+          registro: r,
+        })
+      );
     }
 
     if (page === allPages[6]) {

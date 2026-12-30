@@ -859,6 +859,29 @@ const HistoriaNutricional = () => {
             </Card>
           )}
 
+          {(paciente.materialEntregado || []).length > 0 && (
+            <Card extra="p-6">
+              <h4 className="mb-3 flex items-center gap-2 text-lg font-bold text-navy-700">
+                <MdAssignment /> Material educativo entregado
+              </h4>
+              <ul className="space-y-1.5">
+                {(paciente.materialEntregado || []).map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-navy-800"
+                  >
+                    <span className="font-medium text-navy-700 dark:text-white">
+                      {m.etiqueta}
+                    </span>
+                    <span className="flex-shrink-0 text-xs text-gray-500">
+                      {m.fecha}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           {(() => {
             const haySintomas = paciente.sintomas && Object.values(paciente.sintomas).some((v) => v === true || (typeof v === "string" && v));
             return haySintomas || paciente.colorOrina || paciente.ansiedadAlimentaria?.activo || paciente.calidadSueno?.calidad || paciente.calidadSueno?.horas || paciente.frecuenciaEvacuaciones || paciente.escalaBristol || paciente.detallesSintomas || (paciente.ansiedadAlimentaria?.momentos?.length ?? 0) > 0;

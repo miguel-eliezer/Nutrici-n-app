@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { FICHAS_PATOLOGIAS } from "data/fichasPatologias";
+import { FICHAS_PATOLOGIAS, FICHAS_POBLACIONES } from "data/fichasPatologias";
 
 /**
  * Almacén de fichas educativas de patologías subidas por la profesional.
@@ -37,6 +37,9 @@ export interface FichaGuardada {
 const DB_NAME = "nutricion-fichas";
 const STORE = "fichas";
 const SEED_KEY = "nutricion-fichas-seed-v3";
+/** Semilla de las fichas por población (S9.5): clave aparte para no volver a
+ *  sembrar las de patologías (que la profesional puede haber eliminado). */
+const SEED_POBLACIONES_KEY = "nutricion-fichas-seed-poblaciones-v1";
 
 function abrirDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -148,31 +151,66 @@ async function limpiarSemillasAntiguas(): Promise<void> {
 export async function sembrarFichasPorDefecto(): Promise<void> {
   try {
     await limpiarSemillasAntiguas();
-    if (localStorage.getItem(SEED_KEY) === "ok") return;
-    for (const def of FICHAS_PATOLOGIAS) {
-      const id = `seed_${def.clave}`;
-      if ((await existeFicha(id)) || (await existeFicha(`custom:${id}`))) {
-        continue;
+    const patologiasListas = localStorage.getItem(SEED_KEY) === "ok";
+    const poblacionesListas =
+      localStorage.getItem(SEED_POBLACIONES_KEY) === "ok";
+    if (patologiasListas && poblacionesListas) return;
+
+    if (!patologiasListas) {
+      for (const def of FICHAS_PATOLOGIAS) {
+        const id = `seed_${def.clave}`;
+        if ((await existeFicha(id)) || (await existeFicha(`custom:${id}`))) {
+          continue;
+        }
+        try {
+          const bytes = await cargarArrayBuffer(
+            `/fichas-patologias/${def.archivo}`,
+          );
+          await ponerFicha({
+            id,
+            tipo: "patologia",
+            appKey: def.appFlag || "",
+            etiqueta: def.etiqueta,
+            nombreArchivo: def.archivo.replace(/\.bin$/, ""),
+            bytes,
+            creado: new Date().toISOString(),
+            predeterminada: true,
+          });
+        } catch (error) {
+          console.warn(`No se pudo sembrar la ficha ${def.archivo}`, error);
+        }
       }
-      try {
-        const bytes = await cargarArrayBuffer(
-          `/fichas-patologias/${def.archivo}`,
-        );
-        await ponerFicha({
-          id,
-          tipo: "patologia",
-          appKey: def.appFlag || "",
-          etiqueta: def.etiqueta,
-          nombreArchivo: def.archivo.replace(/\.bin$/, ""),
-          bytes,
-          creado: new Date().toISOString(),
-          predeterminada: true,
-        });
-      } catch (error) {
-        console.warn(`No se pudo sembrar la ficha ${def.archivo}`, error);
-      }
+      localStorage.setItem(SEED_KEY, "ok");
     }
-    localStorage.setItem(SEED_KEY, "ok");
+
+    // Material por población (S9.5): deportista, pediatría, adulto mayor,
+    // embarazo, lactancia y dietas de origen vegetal.
+    if (!poblacionesListas) {
+      for (const def of FICHAS_POBLACIONES) {
+        const id = `seed_${def.clave}`;
+        if ((await existeFicha(id)) || (await existeFicha(`custom:${id}`))) {
+          continue;
+        }
+        try {
+          const bytes = await cargarArrayBuffer(
+            `/fichas-patologias/${def.archivo}`,
+          );
+          await ponerFicha({
+            id,
+            tipo: "poblacion",
+            poblacion: def.poblaciones[0] || "",
+            etiqueta: def.etiqueta,
+            nombreArchivo: def.archivo.replace(/\.bin$/, ""),
+            bytes,
+            creado: new Date().toISOString(),
+            predeterminada: true,
+          });
+        } catch (error) {
+          console.warn(`No se pudo sembrar la ficha ${def.archivo}`, error);
+        }
+      }
+      localStorage.setItem(SEED_POBLACIONES_KEY, "ok");
+    }
   } catch {
     /* IndexedDB no disponible */
   }

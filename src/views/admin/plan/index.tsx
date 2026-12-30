@@ -6,7 +6,7 @@ import ConfirmDialog from "components/ConfirmDialog";
 import { useUnsavedChanges } from "utils/useUnsavedChanges";
 import { esTauri, escribirClave } from "utils/persistencia";
 import { vincularRegistroCreado } from "utils/vinculosConsulta";
-import { FICHAS_PATOLOGIAS, type FichaDisponible } from "data/fichasPatologias";
+import { FICHAS_PATOLOGIAS, FICHAS_POBLACIONES, type FichaDisponible } from "data/fichasPatologias";
 import {
   listarFichasConPredeterminadas,
   obtenerGuiaCuchara,
@@ -69,8 +69,10 @@ import {
   resolverDatosClinicosCalculo,
 } from "./utils/requerimientos";
 import { sugerirPuntosMejorar } from "./utils/sugerenciasPagina4";
+import { sugerirObjetivosPagina5 } from "./utils/objetivosDesdeHallazgos";
 import { sugerirPuntosSintomatologia } from "./utils/sintomatologiaReglas";
-import { calcularComparacion, consumoPorGrupos, energiaEstimada, ETIQUETA_CORTA } from "utils/comparacionPauta";
+import { calcularComparacion, consumoPorGrupos, energiaEstimada, ETIQUETA_CORTA, GRUPOS_COMPARACION } from "utils/comparacionPauta";
+import { GRUPOS } from "data/alimentos";
 import { calcularIngestaHabitual } from "utils/ingestaHabitual";
 import { generarPlanNutricional } from "utils/generarPlanNutricional";
 import {
@@ -237,6 +239,9 @@ const PlanNutricional = () => {
   const [objetivosPlan, setObjetivosPlan] = useState<any[]>([]);
   const [proximaConsultaPlan, setProximaConsultaPlan] = useState("");
   const [cucharaAmarilla, setCucharaAmarilla] = useState(false);
+  const [materialEntregado, setMaterialEntregado] = useState<
+    { id: string; etiqueta: string; fecha: string }[]
+  >([]);
   const [resumenConsultaPlan, setResumenConsultaPlan] = useState("");
   const [fechaPlan, setFechaPlan] = useState("");
   const [clinica, setClinica] = useState<{
@@ -286,6 +291,10 @@ const PlanNutricional = () => {
   const [modalSug, setModalSug] = useState(false);
   const [listaSug, setListaSug] = useState<PuntoMejorar[]>([]);
   const [selSug, setSelSug] = useState<number[]>([]);
+  // Selector de objetivos sugeridos (página 5).
+  const [modalObj, setModalObj] = useState(false);
+  const [listaObj, setListaObj] = useState<ObjetivoPagina[]>([]);
+  const [selObj, setSelObj] = useState<number[]>([]);
   const esPrimeraCreacion = useRef(false);
   const planBaseRef = useRef<PlanNutricionalData | null>(null);
   const prescAnteriorRef = useRef("");
@@ -758,6 +767,11 @@ const PlanNutricional = () => {
       setObjetivosPlan(Array.isArray(pcPaciente.objetivos) ? pcPaciente.objetivos : []);
       setProximaConsultaPlan(pcPaciente.proximaConsulta || "");
       setCucharaAmarilla(!!pcPaciente.cucharaAmarilla);
+      setMaterialEntregado(
+        Array.isArray((pcPaciente as any).materialEntregado)
+          ? (pcPaciente as any).materialEntregado
+          : []
+      );
     }
     const contextoClinico = {
       condiciones: cliCargada.antecedentesClinicos.condiciones,
@@ -1028,6 +1042,7 @@ const PlanNutricional = () => {
             objetivos: objetivosPlan,
             proximaConsulta: proximaConsultaPlan,
             cucharaAmarilla,
+            materialEntregado,
             parametrosBioquimicos: clinica.parametrosBioquimicos,
             evaluarProtVisceral: clinica.evaluarProtVisceral,
             objetivoHbA1c: clinica.objetivoHbA1c,
@@ -1929,6 +1944,50 @@ const PlanNutricional = () => {
     setListaSug([]);
   };
 
+  /** Objetivos sugeridos desde hallazgos clínicos, síntomas y hábitos. */
+  const abrirSelectorObjetivos = () => {
+    const existentes = new Set(
+      (plan.pagina5?.objetivos || []).map((o) =>
+        (o.titulo || "").trim().toLowerCase()
+      )
+    );
+    const sugeridos = sugerirObjetivosPagina5({
+      paciente,
+      anamnesis,
+      clinica,
+      metaProximaSesion: plan.pagina2?.metaProximaSesion,
+    }).filter((o) => !existentes.has(o.titulo.trim().toLowerCase()));
+    setSelObj([]);
+    setListaObj(sugeridos);
+    setModalObj(true);
+  };
+
+  /** Agrega al plan solo los objetivos marcados (sin duplicar por título). */
+  const agregarObjetivosSeleccionados = () => {
+    setPlan((prev) => {
+      if (!prev) return prev;
+      const nuevos = selObj
+        .map((i) => listaObj[i])
+        .filter((o): o is ObjetivoPagina => !!o);
+      if (nuevos.length === 0) return prev;
+      const actuales = prev.pagina5.objetivos;
+      const usados = new Set(
+        actuales.map((o) => (o.titulo || "").trim().toLowerCase())
+      );
+      const agregados = nuevos.filter(
+        (o) => !usados.has(o.titulo.trim().toLowerCase())
+      );
+      if (agregados.length === 0) return prev;
+      return {
+        ...prev,
+        pagina5: { ...prev.pagina5, objetivos: [...actuales, ...agregados] },
+      };
+    });
+    setModalObj(false);
+    setSelObj([]);
+    setListaObj([]);
+  };
+
   const aplicarSugerencias = () => {
     setPlan((prev) => {
       if (!prev || !paciente) return prev;
@@ -2012,8 +2071,49 @@ const PlanNutricional = () => {
     }
   };
 
-  const aplicarSugerenciaDistribucion = () => {
-    if (!plan) return;
+  /** Alterna el registro de material educativo ENTREGADO (con fecha) y lo
+   *  persiste de inmediato en la historia clínica, como fichasPatologias. */
+  const alternarEntregado = async (idFicha: string, etiqueta: string) => {
+    const ya = materialEntregado.some((m) => m.id === idFicha);
+    const nuevas = ya
+      ? materialEntregado.filter((m) => m.id !== idFicha)
+      : [
+          ...materialEntregado,
+          {
+            id: idFicha,
+            etiqueta,
+            fecha: new Date().toISOString().split("T")[0],
+          },
+        ];
+    setMaterialEntregado(nuevas);
+
+    try {
+      const raw = localStorage.getItem("historiasClinicas");
+      if (!raw || !id) return;
+      const historias = JSON.parse(raw);
+      if (!Array.isArray(historias)) return;
+      const idx = historias.findIndex((p: any) => String(p.id) === String(id));
+      if (idx < 0) return;
+      historias[idx] = { ...historias[idx], materialEntregado: nuevas };
+      const serializado = JSON.stringify(historias);
+      if (esTauri) {
+        try {
+          await escribirClave("historiasClinicas", serializado);
+        } catch {
+          /* se tolera el fallo de disco; localStorage queda como respaldo */
+        }
+      }
+      try {
+        localStorage.setItem("historiasClinicas", serializado);
+      } catch {
+        /* localStorage lleno: el disco ya tiene la versión actualizada */
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const aplicarSugerenciaDistribucion = () => {    if (!plan) return;
     const sugerida = sugerirDistribucion(plan.porciones);
 
     // Sin porciones cargadas no hay nada que repartir: se avisa en vez de
@@ -2349,17 +2449,13 @@ const PlanNutricional = () => {
             const recordatorio = anamnesis?.recordatorio24h;
             if (!recordatorio || !Array.isArray(recordatorio) || recordatorio.length === 0) return null;
             const consumo = consumoPorGrupos(recordatorio);
-            const gruposPlaneacion = [
-              { key: "cereales", label: "Cereales" },
-              { key: "verduras", label: "Verduras" },
-              { key: "frutas", label: "Frutas" },
-              { key: "lacteos", label: "Lácteos" },
-              { key: "proteinas_animales", label: "Carnes, pescados y huevos" },
-              { key: "proteinas_vegetales", label: "Legumbres" },
-              { key: "lipidos", label: "Alimentos ricos en lípidos" },
-              { key: "grasas", label: "Grasas y aceites" },
-              { key: "azucares", label: "Azúcares" },
-            ];
+            // Etiquetas tomadas de la fuente canónica `GRUPOS` (data/alimentos)
+            // y del mismo listado que usa la comparación, para que los grupos
+            // sean idénticos en todo el programa (incluye Bebidas).
+            const gruposPlaneacion = GRUPOS_COMPARACION.map((key) => ({
+              key: key as string,
+              label: GRUPOS[key],
+            }));
             const hayDatos = gruposPlaneacion.some((g) => (consumo[g.key] || 0) > 0);
             if (!hayDatos) return null;
             return (
@@ -2399,8 +2495,20 @@ const PlanNutricional = () => {
           }
           if (f.tipo === "poblacion") {
             // Ficha asociada al tipo de paciente (población) del paciente
-            // (la edad la calcula la historia clínica sola).
-            return !!f.poblacion && poblacionPaciente.includes(f.poblacion);
+            // (la edad la calcula la historia clínica sola). Las fichas
+            // integradas por población pueden cubrir varias poblaciones a la
+            // vez (p. ej. pediatría: bebé, niño y adolescente), así que se
+            // consulta el catálogo además del valor guardado (S9.5).
+            const def = FICHAS_POBLACIONES.find(
+              (d) =>
+                f.id === `seed_${d.clave}` ||
+                f.id === `custom:seed_${d.clave}` ||
+                f.id === d.clave,
+            );
+            const poblaciones = def?.poblaciones?.length
+              ? def.poblaciones
+              : [f.poblacion || ""];
+            return poblaciones.some((p) => !!p && poblacionPaciente.includes(p));
           }
           return !!f.appKey && appAntecedentes[f.appKey] === true;
         });
@@ -2424,23 +2532,40 @@ const PlanNutricional = () => {
             <div className="space-y-2">
               {fichas.map((ficha) => {
                 const activa = seleccionadas.includes(ficha.id);
+                const entrega = materialEntregado.find(
+                  (m) => m.id === ficha.id
+                );
                 return (
-                  <label
+                  <div
                     key={ficha.id}
-                    className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 px-3 py-2"
+                    className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2"
                   >
-                    <input
-                      type="checkbox"
-                      checked={activa}
-                      onChange={(e) => {
-                        void alternarFicha(ficha.id, e.target.checked);
-                      }}
-                      className="h-4 w-4"
-                    />
-                    <span className="text-sm font-medium text-navy-700">
-                      Agregar ficha de {ficha.etiqueta}
-                    </span>
-                  </label>
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={activa}
+                        onChange={(e) => {
+                          void alternarFicha(ficha.id, e.target.checked);
+                        }}
+                        className="h-4 w-4"
+                      />
+                      <span className="truncate text-sm font-medium text-navy-700">
+                        Agregar ficha de {ficha.etiqueta}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void alternarEntregado(ficha.id, ficha.etiqueta)}
+                      title="Registrar que esta ficha fue entregada al paciente"
+                      className={
+                        entrega
+                          ? "flex-shrink-0 rounded-lg bg-green-100 px-2.5 py-1 text-[11px] font-bold text-green-700 transition hover:bg-green-200"
+                          : "flex-shrink-0 rounded-lg border border-dashed border-gray-300 px-2.5 py-1 text-[11px] font-bold text-gray-500 transition hover:border-green-400 hover:text-green-600"
+                      }
+                    >
+                      {entrega ? `✓ Entregado ${entrega.fecha}` : "Entregado"}
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -2452,23 +2577,42 @@ const PlanNutricional = () => {
                 <div className="max-h-64 space-y-2 overflow-y-auto">
                   {otrasFichas.map((ficha) => {
                     const activa = seleccionadas.includes(ficha.id);
+                    const entrega = materialEntregado.find(
+                      (m) => m.id === ficha.id
+                    );
                     return (
-                      <label
+                      <div
                         key={ficha.id}
-                        className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 px-3 py-2"
+                        className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2"
                       >
-                        <input
-                          type="checkbox"
-                          checked={activa}
-                          onChange={(e) => {
-                            void alternarFicha(ficha.id, e.target.checked);
-                          }}
-                          className="h-4 w-4"
-                        />
-                        <span className="text-sm font-medium text-navy-700">
-                          Agregar ficha de {ficha.etiqueta}
-                        </span>
-                      </label>
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={activa}
+                            onChange={(e) => {
+                              void alternarFicha(ficha.id, e.target.checked);
+                            }}
+                            className="h-4 w-4"
+                          />
+                          <span className="truncate text-sm font-medium text-navy-700">
+                            Agregar ficha de {ficha.etiqueta}
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void alternarEntregado(ficha.id, ficha.etiqueta)
+                          }
+                          title="Registrar que esta ficha fue entregada al paciente"
+                          className={
+                            entrega
+                              ? "flex-shrink-0 rounded-lg bg-green-100 px-2.5 py-1 text-[11px] font-bold text-green-700 transition hover:bg-green-200"
+                              : "flex-shrink-0 rounded-lg border border-dashed border-gray-300 px-2.5 py-1 text-[11px] font-bold text-gray-500 transition hover:border-green-400 hover:text-green-600"
+                          }
+                        >
+                          {entrega ? `✓ Entregado ${entrega.fecha}` : "Entregado"}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -2589,6 +2733,85 @@ const PlanNutricional = () => {
                     <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
                       {s.descripcion}
                     </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </Modal>
+
+      {/* Selector múltiple de objetivos sugeridos (página 5) */}
+      <Modal
+        isOpen={modalObj}
+        onClose={() => setModalObj(false)}
+        title="Sugerir objetivos de la consulta"
+        size="lg"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setModalObj(false)}
+              className="rounded-xl bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-200 dark:bg-navy-700 dark:text-white"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={agregarObjetivosSeleccionados}
+              disabled={selObj.length === 0}
+              className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Agregar seleccionados ({selObj.length})
+            </button>
+          </>
+        }
+      >
+        {listaObj.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            No hay objetivos pendientes: todos los sugeridos por tus hallazgos,
+            síntomas y hábitos ya están en el plan.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-xs text-gray-500">
+              Objetivos derivados de la historia clínica, los síntomas y los
+              hábitos del paciente. Marca los que quieras incorporar — solo se
+              agregan, nunca reemplazan los objetivos escritos a mano.
+            </p>
+            {listaObj.map((o, i) => {
+              const activa = selObj.includes(i);
+              return (
+                <label
+                  key={i}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                    activa
+                      ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20"
+                      : "border-gray-200 hover:border-brand-300 dark:border-white/10"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={activa}
+                    onChange={() =>
+                      setSelObj((prev) =>
+                        activa ? prev.filter((x) => x !== i) : [...prev, i]
+                      )
+                    }
+                    className="mt-0.5 h-4 w-4"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-navy-700 dark:text-white">
+                      {o.titulo}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+                      {o.descripcion}
+                    </span>
+                    {o.origen && (
+                      <span className="mt-1 block text-[11px] font-semibold text-brand-600 dark:text-brand-400">
+                        Origen: {o.origen}
+                      </span>
+                    )}
                   </span>
                 </label>
               );
@@ -3285,8 +3508,10 @@ const PlanNutricional = () => {
             </button>
           )}
         </div>
-        {/* TEMPORAL: configuración visual del régimen ocultada; se conserva el estado interno. */}
-        {false && modoEdicion && (() => {
+        {/* Configuración del régimen (reabierta29/12/26): fuentes proteicas,
+            tipo de carbohidratos, horario y grasas; el estado fluye al texto
+            del régimen vía sugerirPrescripcion(). */}
+        {modoEdicion && (() => {
           const regimen = { ...regimenPorDefecto(), ...(plan.pagina2.regimen || {}) };
           const fuentesProteicas = Array.isArray(regimen.fuentesProteicas) ? regimen.fuentesProteicas : [];
           const fuentesDisponibles = ["huevo", "lácteos", "aves", "pescados", "carnes magras", "whey"];
@@ -3825,12 +4050,20 @@ const PlanNutricional = () => {
             <MdAssignment className="text-brand-500" /> Objetivos
           </h3>
           {modoEdicion && (
-            <button
-              onClick={agregarObjetivoPagina5}
-              className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
-            >
-              <MdAdd className="h-4 w-4" /> Agregar objetivo
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={abrirSelectorObjetivos}
+                className="flex items-center gap-1 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-200"
+              >
+                <MdLightbulb className="h-4 w-4" /> Sugerir objetivos
+              </button>
+              <button
+                onClick={agregarObjetivoPagina5}
+                className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-200"
+              >
+                <MdAdd className="h-4 w-4" /> Agregar objetivo
+              </button>
+            </div>
           )}
         </div>
 
@@ -4067,6 +4300,15 @@ const PlanNutricional = () => {
                                     }}
                                     className="w-full rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-900 dark:text-white"
                                   />
+                                  {sel.alimento &&
+                                    !opciones.some(
+                                      (o) => o.nombre === sel.alimento
+                                    ) && (
+                                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                        ⚠ Fuera de las sugerencias para esta
+                                        comida (revisar coherencia)
+                                      </span>
+                                    )}
                                   <datalist id={`dl-${comida}-${slot.grupo}`}>
                                     {opciones.map((o) => (
                                       <option key={o.texto} value={o.etiqueta} />

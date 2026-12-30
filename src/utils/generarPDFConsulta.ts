@@ -770,6 +770,19 @@ export async function generarPDFConsulta(pacienteId: string | number) {
     if ((paciente as any).detallesSintomas) {
       y = lineaConSalto(doc, margin, y, `Detalles adicionales (ansiedad / sueño): ${(paciente as any).detallesSintomas}`, contentW, pageW);
     }
+    const materialEntregado = (paciente as any).materialEntregado;
+    if (Array.isArray(materialEntregado) && materialEntregado.length > 0) {
+      y = lineaConSalto(
+        doc,
+        margin,
+        y,
+        `Material educativo entregado: ${materialEntregado
+          .map((m: any) => `${m.etiqueta}${m.fecha ? ` (${m.fecha})` : ""}`)
+          .join(", ")}`,
+        contentW,
+        pageW
+      );
+    }
     y += 4;
   }
 

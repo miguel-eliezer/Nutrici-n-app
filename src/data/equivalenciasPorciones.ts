@@ -1,4 +1,4 @@
-import { GrupoAlimento } from "./alimentos";
+import { GrupoAlimento, normalizarMedida } from "./alimentos";
 
 export interface MedidaPorcion {
   medida: string;
@@ -14,13 +14,29 @@ export type MEDIDAS_KEY =
   | "vasos"
   | "rebanadas";
 
-export const MEDIDAS_ETIQUETA: Record<MEDIDAS_KEY, string> = {
+/**
+ * Etiqueta de la medida para mostrar. Acepta la forma plural del catálogo
+ * ("tazas") y la canónica singular ("tza"/"taza") para que el mismo valor se
+ * muestre igual venga de donde venga (S3.1: vocabulario único de medidas).
+ */
+export const MEDIDAS_ETIQUETA: Record<string, string> = {
   cdas: "Cucharadas",
+  cda: "Cucharadas",
+  cdtas: "Cucharaditas",
+  cdta: "Cucharaditas",
   tazas: "Tazas",
+  taza: "Tazas",
   g: "Gramos (g)",
+  gramos: "Gramos (g)",
   unidades: "Unidades",
+  unidad: "Unidades",
   vasos: "Vasos",
+  vaso: "Vasos",
   rebanadas: "Rebanadas",
+  rebanada: "Rebanadas",
+  ml: "Mililitros (ml)",
+  onzas: "Onzas (oz)",
+  oz: "Onzas (oz)",
 };
 
 // Equivalencias por grupo: cuánto equivale UNA porción en cada medida
@@ -72,6 +88,11 @@ export const MEDIDAS_POR_GRUPO: Record<GrupoAlimento, MedidaPorcion[]> = {
   ],
   bebidas: [
     { medida: "vasos", etiqueta: "Vasos", cantidadPorPorcion: 1 },
+    { medida: "tazas", etiqueta: "Tazas", cantidadPorPorcion: 1 },
+    { medida: "lata", etiqueta: "Latas", cantidadPorPorcion: 1 },
+    { medida: "copa", etiqueta: "Copas", cantidadPorPorcion: 1 },
+    { medida: "botella", etiqueta: "Botellas", cantidadPorPorcion: 1 },
+    { medida: "dosificador", etiqueta: "Dosificadores", cantidadPorPorcion: 1 },
     { medida: "g", etiqueta: "Gramos", cantidadPorPorcion: 240 },
   ],
 };
@@ -97,20 +118,21 @@ export const REFERENCIA_ALIMENTO: Record<string, number> = {
   garbanzos: 90,
   frijoles: 90,
   arvejas: 90,
-  quinoa: 90,
+  quinoa_cereales: 90,
   soya: 90,
   tofu: 100,
-  mani: 15,
+  maní: 15,
   nueces: 15,
   almendras: 15,
   semillas_girasol: 15,
   semillas_ajonjoli: 15,
-  chia: 15,
+  chía: 15,
   linaza: 15,
   // Frutas densas/secas 25g
   dátil: 25,
   higo: 25,
   coco: 25,
+  dulce_lechoza: 35,
   // Cereales: arroz/pasta/avena 80g, papa/batata 100g, pan/arepa 50g, harinas 40g
   arroz_blanco: 80,
   arroz_integral: 80,
@@ -135,7 +157,6 @@ export const REFERENCIA_ALIMENTO: Record<string, number> = {
   // Azúcares densos 35g
   chocolate: 35,
   quesillo: 35,
-  dulce_lechosa: 35,
   dulce_higos: 35,
   torta: 35,
   helado: 35,
@@ -152,35 +173,31 @@ export const EQUIVALENCIAS_POR_ALIMENTO: Record<
   { medida: MEDIDAS_KEY; porcionesPorUnidad: number; nota?: string }
 > = {
   arepa: { medida: "unidades", porcionesPorUnidad: 2, nota: "1 arepa mediana = 2 porciones de cereales (300 kcal)" },
-  arepa_integral: { medida: "unidades", porcionesPorUnidad: 2, nota: "1 arepa integral mediana = 2 porciones" },
   pan_sandwich: { medida: "rebanadas", porcionesPorUnidad: 1, nota: "1 rebanada = 1 porción de cereales" },
-  pan_frances: { medida: "unidades", porcionesPorUnidad: 1.5, nota: "1 pan francés = 1,5 porciones" },
-  pan_canilla: { medida: "unidades", porcionesPorUnidad: 1.5, nota: "1 pan canilla = 1,5 porciones" },
-  galletas_soda: { medida: "unidades", porcionesPorUnidad: 0.5, nota: "2 galletas soda = 1 porción" },
+  pan_frances: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 pan francés (≈80 g) = 1 porción de cereales" },
+  galletas_saladas: { medida: "unidades", porcionesPorUnidad: 0.5, nota: "2 galletas saladas (soda) = 1 porción" },
   galletas_maria: { medida: "unidades", porcionesPorUnidad: 0.25, nota: "4 galletas María = 1 porción" },
   cotufas: { medida: "tazas", porcionesPorUnidad: 0.33, nota: "3 tazas de cotufas = 1 porción" },
   masa_pastelitos: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 lámina de masa = 1 porción" },
-  huevo: { medida: "unidades", porcionesPorUnidad: 0.5, nota: "2 huevos = 1 porción de carnes AG" },
-  aguacate: { medida: "unidades", porcionesPorUnidad: 4, nota: "1 aguacate mediano = 4 porciones de grasas (480 kcal); 1/4 = 120 kcal" },
+  huevo: { medida: "unidades", porcionesPorUnidad: 0.5, nota: "1 huevo = ½ porción de carnes AG (2 huevos = 1 porción; 70 kcal c/u) — decisión pendiente de validación" },
+  aguacate: { medida: "unidades", porcionesPorUnidad: 2, nota: "1 aguacate mediano = 2 porciones de lípidos (≈320 kcal); ½ = 1 porción — decisión pendiente de validación" },
   mantequilla_mani: { medida: "cdas", porcionesPorUnidad: 0.67, nota: "2 cdas de mantequilla de maní = 1 porción" },
   cambur: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 cambur mediano = 1 porción de fruta" },
   mango: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 mango mediano = 1 porción de fruta" },
   papaya: { medida: "tazas", porcionesPorUnidad: 1, nota: "1 taza de papaya = 1 porción de fruta" },
   lechosa: { medida: "tazas", porcionesPorUnidad: 1, nota: "1 taza de lechosa = 1 porción de fruta" },
   naranja: { medida: "unidades", porcionesPorUnidad: 1, nota: "1 naranja mediana = 1 porción de fruta" },
-  almejas: { medida: "unidades", porcionesPorUnidad: 6, nota: "6 almejas = 1 porción de proteína" },
-  morcilla: { medida: "unidades", porcionesPorUnidad: 1, nota: "½ unidad de morcilla = 1 porción" },
+  almejas: { medida: "unidades", porcionesPorUnidad: 0.25, nota: "4 almejas = 1 porción (50 g)" },
+  morcilla: { medida: "unidades", porcionesPorUnidad: 2, nota: "½ unidad de morcilla = 1 porción (60 g)" },
   whey_protein: { medida: "unidades", porcionesPorUnidad: 0.5, nota: "½ scoop de whey = 1 porción" },
 };
 
 // Etiquetas personalizadas para "Unidades" según el alimento
 export const ETIQUETA_UNIDAD_POR_ALIMENTO: Record<string, string> = {
-  carne_de_res: "Trozos",
-  carne_puerco: "Trozos",
   carne_res: "Trozos",
-  pollo: "Trozos",
+  carne_cerdo: "Trozos",
+  carne_pollo: "Trozos",
   muslo_pollo: "Trozos",
-  pechuga_pollo: "Trozos",
   costilla_cerdo: "Trozos",
   chuleta_cerdo: "Trozos",
   paleta_res: "Trozos",
@@ -190,9 +207,7 @@ export const ETIQUETA_UNIDAD_POR_ALIMENTO: Record<string, string> = {
   costeño: "Trozos",
   huevo: "Unidades",
   arepa: "Unidades",
-  arepa_integral: "Unidades",
   pan_frances: "Unidades",
-  pan_canilla: "Unidades",
   cambur: "Unidades",
   mango: "Unidades",
   naranja: "Unidades",
@@ -228,10 +243,13 @@ export function cantidadDefaultPorMedida(
   alimentoId?: string
 ): number {
   if (!medida) return 1;
-  if (medida === "g" && alimentoId && REFERENCIA_ALIMENTO[alimentoId]) {
+  const medidaCanon = normalizarMedida(medida);
+  if (medidaCanon === "g" && alimentoId && REFERENCIA_ALIMENTO[alimentoId]) {
     return REFERENCIA_ALIMENTO[alimentoId];
   }
-  const def = medidasParaGrupo(grupo).find((m) => m.medida === medida);
+  const def = medidasParaGrupo(grupo).find(
+    (m) => normalizarMedida(m.medida) === medidaCanon
+  );
   return def ? def.cantidadPorPorcion : 1;
 }
 
@@ -251,19 +269,26 @@ export function calcularPorciones(
   const cant = parseFloat(String(cantidad || "").replace(",", "."));
   if (isNaN(cant) || cant <= 0) return 0;
 
+  // Todas las comparaciones de medida pasan por `normalizarMedida`, para que
+  // "unidad"/"unidades", "taza"/"tazas" o "cda"/"cucharadas" sean lo mismo
+  // (S3.1: vocabulario de medidas único en todo el programa).
+  const medidaCanon = normalizarMedida(medida);
+
   const especial = equivalenciaPorAlimento(alimentoId);
-  if (especial && especial.medida === medida) {
+  if (especial && normalizarMedida(especial.medida) === medidaCanon) {
     return Math.round(cant * especial.porcionesPorUnidad * 2) / 2;
   }
 
   // Referencia específica por alimento (en gramos) cuando la medida es "g"
-  if (medida === "g" && alimentoId && REFERENCIA_ALIMENTO[alimentoId]) {
+  if (medidaCanon === "g" && alimentoId && REFERENCIA_ALIMENTO[alimentoId]) {
     const ref = REFERENCIA_ALIMENTO[alimentoId];
     return Math.round((cant / ref) * 2) / 2;
   }
 
   const grupoMedidas = medidasParaGrupo(grupo);
-  const medidaDef = grupoMedidas.find((m) => m.medida === medida);
+  const medidaDef = grupoMedidas.find(
+    (m) => normalizarMedida(m.medida) === medidaCanon
+  );
   if (!medidaDef || !medidaDef.cantidadPorPorcion) return 0;
   return Math.round((cant / medidaDef.cantidadPorPorcion) * 2) / 2;
 }

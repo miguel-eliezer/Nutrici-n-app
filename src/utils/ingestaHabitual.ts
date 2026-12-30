@@ -1,5 +1,12 @@
 /** Equivalentes de anamnesis especificados por nutrición (por porción). */
-import { ALIMENTOS, gruposAlimento, grupoPrincipal, normalizarMedida } from "data/alimentos";
+import {
+  ALIMENTOS,
+  gruposAlimento,
+  grupoPrincipal,
+  normalizarMedida,
+  unidadesPropiasAlimento,
+} from "data/alimentos";
+import type { Alimento } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
 import { calcularPorciones } from "data/equivalenciasPorciones";
 
@@ -31,6 +38,10 @@ export const EQUIVALENTES_ANAMNESIS: EquivalenteAnamnesis[] = [
   { clave: "grasas", grupo: "8", nombre: "Alimentos ricos en lípidos", kcal: 175, proteinas: 5, carbohidratos: 5, lipidos: 15 },
   { clave: "aceites", grupo: "9", nombre: "Aceites", kcal: 180, proteinas: 0, carbohidratos: 0, lipidos: 20 },
   { clave: "azucar", grupo: "10", nombre: "Azúcar", kcal: 20, proteinas: 0, carbohidratos: 5, lipidos: 0 },
+  // Bebidas sin intercambio (café, té, mate y bebidas alcohólicas): aportan
+  // kcal pero no macros ni porciones de azúcar; existe su propia clave para que
+  // la tabla de equivalentes del PDF sume exactamente el total del día.
+  { clave: "bebidas", grupo: "11", nombre: "Bebidas (café, té y alcohol)", kcal: 0, proteinas: 0, carbohidratos: 0, lipidos: 0 },
 ];
 
 export type ClaveEquivalente = (typeof EQUIVALENTES_ANAMNESIS)[number]["clave"];
@@ -43,6 +54,22 @@ const CARNES_AG = new Set([
 const LACTEOS_AG = new Set(["leche_entera", "queso_amarillo", "queso_crema", "queso_parmesano"]);
 const LACTEOS_BG = new Set(["leche_descremada", "leche_soya", "suero_costenio"]);
 const ACEITES = new Set(["aceite_girasol", "aceite_oliva", "aceite_maiz", "aceite_coco"]);
+
+/**
+ * Juicio clínico (pendiente de validación): solo las bebidas AZUCARADAS
+ * aportan porciones de azúcar. Agua, café/té/mate sin azúcar y bebidas
+ * alcohólicas NO cuentan como azúcar (el alcohol no es azúcar); sus kcal sí
+ * se contabilizan por separado en el total del día.
+ */
+const BEBIDAS_AZUCARADAS = new Set([
+  "refresco_cola",
+  "jugo_natural",
+  "jugo_pack",
+  "chicha",
+  "malta",
+  "papelon_con_limon",
+  "bebida_energetica",
+]);
 
 const POR_GRUPO = Object.fromEntries(EQUIVALENTES_ANAMNESIS.map((e) => [e.clave, e])) as Record<ClaveEquivalente, EquivalenteAnamnesis>;
 
@@ -74,7 +101,11 @@ export function claveEquivalentePorGrupo(
     case "azucares":
       return "azucar";
     case "bebidas":
-      return id === "agua" ? null : "azucar";
+      // Juicio clínico (pendiente de validación): solo las bebidas AZUCARADAS
+      // cuentan como porción de azúcar; el resto (agua, café/té sin azúcar y
+      // alcohol) va a la clave "bebidas", que aporta kcal sin intercambios.
+      if (id === "agua") return null;
+      return BEBIDAS_AZUCARADAS.has(id || "") ? "azucar" : "bebidas";
     default:
       return null;
   }
@@ -82,7 +113,7 @@ export function claveEquivalentePorGrupo(
 
 /** Calcula porciones típicas del alimento según la medida/cantidad indicada. */
 export function porcionesTipicasAlimento(
-  alimento: ReturnType<typeof ALIMENTOS.find>,
+  alimento?: Partial<Alimento> | null,
   medida?: string,
   cantidadValor?: string | number
 ): number {
@@ -101,6 +132,24 @@ export function porcionesTipicasAlimento(
   const gp = grupoPrincipal(alimento);
   if (!gp) return 0;
   return calcularPorciones(gp, medida, String(cantidadValor), alimento.id);
+}
+
+/**
+ * kcal de un ítem del recordatorio. Prioriza la MEDIDA PROPIA del alimento
+ * ("2 unidades" de un alimento cuya porción es "1 unidad grande" → 2 × kcal),
+ * y si la medida no corresponde cae a las porciones típicas del grupo.
+ * Sin este orden, 2 huevos daban 0,5 × 70 = 35 kcal y 1 aguacate 640 kcal.
+ */
+export function kcalDelItem(
+  item: { medida?: string; cantidadValor?: string | number },
+  alim?: Partial<Alimento> | null
+): number {
+  if (!alim?.calorias) return 0;
+  const propias = unidadesPropiasAlimento(alim, item?.medida, item?.cantidadValor);
+  if (propias > 0) return Math.round(propias * alim.calorias);
+  const tipicas = porcionesTipicasAlimento(alim, item?.medida, item?.cantidadValor);
+  if (tipicas > 0) return Math.round(tipicas * alim.calorias);
+  return 0;
 }
 
 /** Equivalentes (clave + porciones) de un ítem, soportando alimentos multi-grupo. */
@@ -249,6 +298,8 @@ export interface IngestaHabitualCalculada {
   porciones: Record<ClaveEquivalente, number>;
   porcionesPorComida: Record<string, Partial<Record<ClaveEquivalente, number>>>;
   kcal: number;
+  /** kcal repartidos por clave equivalente (suma exacta de `kcal`). */
+  kcalPorClave: Partial<Record<ClaveEquivalente, number>>;
   proteinas: number;
   carbohidratos: number;
   lipidos: number;
@@ -257,6 +308,7 @@ export interface IngestaHabitualCalculada {
 export function calcularIngestaHabitual(recordatorio: any[]): IngestaHabitualCalculada {
   const porciones = Object.fromEntries(EQUIVALENTES_ANAMNESIS.map((e) => [e.clave, 0])) as Record<ClaveEquivalente, number>;
   const porcionesPorComida: IngestaHabitualCalculada["porcionesPorComida"] = {};
+  const kcalPorClave: IngestaHabitualCalculada["kcalPorClave"] = {};
   let kcalTotal = 0;
   if (Array.isArray(recordatorio)) {
     recordatorio.forEach((tiempo: any) => {
@@ -272,23 +324,33 @@ export function calcularIngestaHabitual(recordatorio: any[]): IngestaHabitualCal
             (porComida[clave as ClaveEquivalente] || 0) + cantidad;
         });
 
-        // Calorías: preferir las del alimento si están configuradas.
+        // Calorías del ítem (una sola vez), con la misma regla que la UI:
+        // primero la medida propia del alimento y luego las porciones típicas.
+        // (Antes se dividía por `alim.cantidad`, campo casi nunca definido:
+        // 80 g de arroz daban 15 600 kcal.)
         const alim = item?.alimentoId ? ALIMENTOS.find((a) => a.id === item.alimentoId) : undefined;
-        if (alim?.calorias && item?.cantidadValor) {
-          const cant = parseFloat(String(item.cantidadValor).replace(",", "."));
-          const base = alim.cantidad || 1;
-          if (!isNaN(cant) && cant > 0 && base > 0) {
-            kcalTotal += (cant / base) * alim.calorias;
-            return;
+        let kcalItem = kcalDelItem(item, alim);
+        if (kcalItem <= 0) {
+          // Fallback: calorías de los equivalentes.
+          Object.entries(mapa).forEach(([clave, cantidad]) => {
+            if (!cantidad || cantidad <= 0) return;
+            const eq = POR_GRUPO[clave as ClaveEquivalente];
+            if (eq) kcalItem += cantidad * eq.kcal;
+          });
+        }
+        if (kcalItem > 0) {
+          kcalTotal += kcalItem;
+          // Reparto proporcional entre las claves equivalentes del ítem para
+          // que la tabla por grupo del PDF sume exactamente el total.
+          const entradas = Object.entries(mapa).filter(([, c]) => c > 0);
+          const sumaPorciones = entradas.reduce((s, [, c]) => s + c, 0);
+          if (sumaPorciones > 0) {
+            entradas.forEach(([clave, c]) => {
+              const k = clave as ClaveEquivalente;
+              kcalPorClave[k] = (kcalPorClave[k] || 0) + (kcalItem * c) / sumaPorciones;
+            });
           }
         }
-
-        // Fallback: calorías de los equivalentes.
-        Object.entries(mapa).forEach(([clave, cantidad]) => {
-          if (!cantidad || cantidad <= 0) return;
-          const eq = POR_GRUPO[clave as ClaveEquivalente];
-          if (eq) kcalTotal += cantidad * eq.kcal;
-        });
       });
       porcionesPorComida[comida] = porComida;
     });
@@ -304,6 +366,7 @@ export function calcularIngestaHabitual(recordatorio: any[]): IngestaHabitualCal
     porciones,
     porcionesPorComida,
     kcal: Math.round(kcalTotal),
+    kcalPorClave,
     proteinas: Math.round(totalMacros.proteinas * 10) / 10,
     carbohidratos: Math.round(totalMacros.carbohidratos * 10) / 10,
     lipidos: Math.round(totalMacros.lipidos * 10) / 10,

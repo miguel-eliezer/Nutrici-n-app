@@ -239,6 +239,31 @@ export function alimentosSugeridosPara(nombreTiempo?: string): Alimento[] {
   });
 }
 
+/**
+ * Alimentos sugeridos para una comida del PLAN (menú).
+ *
+ * - `momentos`: momentos del día aceptados (null = cualquiera). Amplía la
+ *   sugerencia para corregir la sobre-exclusión anterior (los lácteos y las
+ *   frutas sí deben poder aparecer en la comida principal, no solo en el
+ *   desayuno).
+ * - Siempre aplica la matriz §9 (`permite`): pescados y legumbres no van al
+ *   desayuno/merienda, los cereales de comida no van al desayuno, etc.
+ *   Solo filtra sugerencias: nunca bloquea lo que la profesional escriba.
+ */
+export function alimentosParaSugerencia(
+  nombreTiempo: string | undefined,
+  momentos: MomentoAlimento[] | null,
+): Alimento[] {
+  const tipo = normalizarTipoComida(nombreTiempo || "");
+  const regla = REGLAS_COMIDA[tipo];
+  return ALIMENTOS.filter((a) => {
+    const m = momentoPorDefecto(a);
+    if (momentos && m !== "todo" && !momentos.includes(m)) return false;
+    if (regla && !permite(regla, a)) return false;
+    return true;
+  });
+}
+
 // ── Catálogo de ejemplos del plan por tiempo de comida ───────────────────────
 // (reemplaza al catálogo único que se usaba para todas las comidas)
 

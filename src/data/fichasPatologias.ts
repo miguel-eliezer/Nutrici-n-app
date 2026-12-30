@@ -48,6 +48,67 @@ export const FICHAS_PATOLOGIAS: FichaPatologiaDef[] = [
   },
 ];
 
+/**
+ * Material educativo por POBLACIÓN (S9.5). Los PDFs viven en
+ * `public/fichas-patologias/` (extensión `.pdf.bin`) y se siembran en
+ * IndexedDB con `tipo: "poblacion"` para que:
+ *  - aparezcan en la vista **Fichas** como material precargado, y
+ *  - se sugieran en el **Plan** cuando coincidan con la población del
+ *    paciente (selección automática, con opción de agregarlos a mano).
+ *
+ * ⚠️ BORRADORES: fueron redactados desde la app y están **pendientes de
+ * validación de la nutricionista** antes de entregarlos a pacientes.
+ * Regenerar con: `node scripts/generarFichasPoblaciones.js`
+ */
+export interface FichaPoblacionDef {
+  /** Clave única de la ficha (también es el id de la semilla `seed_<clave>`). */
+  clave: string;
+  etiqueta: string;
+  /** Nombre del archivo dentro de /fichas-patologias/. */
+  archivo: string;
+  /** Poblaciones objetivo (valores de `PoblacionObjetivo`) que la sugieren. */
+  poblaciones: string[];
+}
+
+export const FICHAS_POBLACIONES: FichaPoblacionDef[] = [
+  {
+    clave: "deportista",
+    etiqueta: "Alimentación del deportista",
+    archivo: "deportista.pdf.bin",
+    poblaciones: ["deportista"],
+  },
+  {
+    clave: "pediatria",
+    etiqueta: "Alimentación en la infancia",
+    archivo: "pediatria.pdf.bin",
+    poblaciones: ["pediatrico", "bebe", "adolescente"],
+  },
+  {
+    clave: "adultoMayor",
+    etiqueta: "Alimentación del adulto mayor",
+    archivo: "adulto-mayor.pdf.bin",
+    poblaciones: ["adulto_mayor"],
+  },
+  {
+    clave: "embarazo",
+    etiqueta: "Alimentación en el embarazo",
+    archivo: "embarazo.pdf.bin",
+    poblaciones: ["embarazo"],
+  },
+  {
+    clave: "lactancia",
+    etiqueta: "Alimentación en la lactancia",
+    archivo: "lactancia.pdf.bin",
+    poblaciones: ["lactancia"],
+  },
+  {
+    clave: "vegetarianoVegano",
+    etiqueta: "Dietas vegetarianas y veganas",
+    archivo: "vegetariano-vegano.pdf.bin",
+    poblaciones: ["vegetariano_vegano"],
+  },
+];
+
 export interface FichaDisponible {
   /** Identificador único usado en la selección y en el PDF. */
   id: string;

@@ -551,12 +551,16 @@ export function renderizarPaginaComparacion(
     }
     crearLinea(f.nombre, 27, bottom, true);
     crearLinea(`${f.consumido} porc.`, 430, bottom, false);
-    crearLinea(`${f.pauta} porc.`, 600, bottom, false);
-    const diff =
-      f.diferencia > 0 ? `+${f.diferencia}` : f.diferencia;
-    const color =
-      f.diferencia === 0 ? "#2E7D32" : f.diferencia > 0 ? "#F57F17" : "#2C7BB6";
-    crearLinea(`${diff} porc.`, 760, bottom, true, color);
+    // Sin pauta en el plan (bebidas): el consumo es libre, no un faltante.
+    crearLinea(f.sinPauta ? "Libre" : `${f.pauta} porc.`, 600, bottom, false);
+    if (f.sinPauta) {
+      crearLinea("—", 760, bottom, false, "#777777");
+    } else {
+      const diff = f.diferencia > 0 ? `+${f.diferencia}` : f.diferencia;
+      const color =
+        f.diferencia === 0 ? "#2E7D32" : f.diferencia > 0 ? "#F57F17" : "#2C7BB6";
+      crearLinea(`${diff} porc.`, 760, bottom, true, color);
+    }
     bottom -= 34;
   });
 

@@ -41,12 +41,13 @@ import {
   ejemplosPorComida,
   PLANTILLAS_COMIDA,
   LEGUMBRES_EJEMPLOS,
-  alimentosSugeridosPara,
+  alimentosParaSugerencia,
 } from "data/comidasPorTiempo";
 import {
   perteneceAGrupo,
   parsearPorcion,
   type GrupoAlimento,
+  type MomentoAlimento,
 } from "data/alimentos";
 
 export const pagina4PorDefecto = (): Pagina4Plan => ({
@@ -1100,14 +1101,30 @@ function textoRacionCatalogo(nombre: string, porcion?: string): string {
 /**
  * Opciones del catálogo de alimentos que corresponden al momento del día del
  * menú (desayuno, merienda, almuerzo o cena) y al grupo de la porción.
+ *
+ * `MOMENTOS_PARA_PLAN` amplía los momentos aceptados (corrige la
+ * sobre-exclusión: lácteos/frutas en la comida principal) y la matriz §9 de
+ * `comidasPorTiempo` sigue excluyendo lo que no corresponde a la comida.
  */
+const MOMENTOS_PARA_PLAN: Record<Comida, MomentoAlimento[] | null> = {
+  desayuno: ["desayuno", "merienda"],
+  meriendaAM: ["merienda", "desayuno"],
+  meriendaPM: ["merienda", "desayuno"],
+  // Comidas principales: manda la matriz §9 (permite), no el momento.
+  almuerzo: null,
+  cena: null,
+};
+
 function opcionesCatalogoPara(
   comida: Comida,
   grupo: GrupoDistribucion
 ): string[] {
   const grupoAlimento = GRUPO_DIST_A_ALIMENTO[grupo];
   if (!grupoAlimento) return [];
-  return alimentosSugeridosPara(NOMBRE_TIEMPO_MENU[comida])
+  return alimentosParaSugerencia(
+    NOMBRE_TIEMPO_MENU[comida],
+    MOMENTOS_PARA_PLAN[comida] ?? null
+  )
     .filter((a) => perteneceAGrupo(a, grupoAlimento))
     .map((a) => textoRacionCatalogo(a.nombre, a.porcion));
 }

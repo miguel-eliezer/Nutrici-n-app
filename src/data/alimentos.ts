@@ -63,18 +63,141 @@ export const MEDIDAS_PORCION: { value: string; label: string }[] = [
   { value: "oz", label: "Onza (oz)" },
 ];
 
+/** Compara sin tildes ("lámina" ≈ "lamina"). */
+function sinAcentos(txt: string): string {
+  return txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
 /**
- * Reduce una medida heredada como "lata 330ml" o "taza 100g" a su medida base
- * ("lata", "taza"), para que el desplegable no muestre números ambiguos.
+ * Plurales, sinónimos y abreviaturas → forma canónica (valor de `MEDIDAS_PORCION`).
+ * Las claves van sin acentos y en minúsculas; los valores son exactamente las
+ * medidas base, para que "tazas", "cucharadas", "4 cdas" o "gramos" se comparen
+ * siempre igual que "taza", "cda" y "g" en todo el programa.
+ */
+const SINONIMOS_MEDIDA: Record<string, string> = {
+  cda: "cda", cdas: "cda", cucharada: "cda", cucharadas: "cda",
+  cdta: "cdta", cdtas: "cdta", cucharadita: "cdta", cucharaditas: "cdta",
+  taza: "taza", tazas: "taza",
+  unidad: "unidad", unidades: "unidad",
+  vaso: "vaso", vasos: "vaso",
+  rebanada: "rebanada", rebanadas: "rebanada",
+  lata: "lata", latas: "lata",
+  copa: "copa", copas: "copa",
+  paquete: "paquete", paquetes: "paquete",
+  botella: "botella", botellas: "botella",
+  cucharon: "cucharón", cucharones: "cucharón",
+  trozo: "trozo", trozos: "trozo",
+  filete: "filete", filetes: "filete",
+  lamina: "lámina", laminas: "lámina",
+  porcion: "porción", porciones: "porción",
+  scoop: "scoop", scoops: "scoop",
+  dosificador: "dosificador", dosificadores: "dosificador",
+  g: "g", gr: "g", gramo: "g", gramos: "g",
+  ml: "ml", mls: "ml", mililitro: "ml", mililitros: "ml",
+  oz: "oz", onza: "oz", onzas: "oz",
+  pequena: "pequeña", pequenas: "pequeña",
+  mediana: "mediana", medianas: "mediana",
+  regular: "regular", regulares: "regular",
+  delgada: "delgada", delgadas: "delgada",
+};
+
+/**
+ * Reduce una medida heredada como "lata 330ml", "tazas" o "4 cucharadas" a su
+ * forma canónica ("lata", "taza", "cda"), para que el desplegable no muestre
+ * números ambiguos y para que las comparaciones de porciones no dependan de si
+ * se escribió el plural, la abreviatura o la palabra completa. Las medidas
+ * propias de un alimento que no están en la lista (p. ej. "bola") se conservan.
  */
 export function normalizarMedida(medida?: string): string {
-  const m = (medida || "").trim().toLowerCase();
-  if (!m) return "";
-  const bases = [...MEDIDAS_PORCION.map((x) => x.value)];
-  const encontrada = bases
-    .sort((a, b) => b.length - a.length)
-    .find((b) => m === b || m.startsWith(`${b} `) || m.startsWith(b));
-  return encontrada || (medida || "").trim();
+  const bruto = (medida || "").trim();
+  if (!bruto) return "";
+
+  let palabras = bruto.split(/\s+/);
+  // Descarta cantidades iniciales: "4 cdas", "1 1/2 taza", "½ taza".
+  while (palabras.length > 1 && /^[\d¼½¾.,/]+$/.test(sinAcentos(palabras[0]))) {
+    palabras.shift();
+  }
+
+  const canon = palabras
+    .map((p) => SINONIMOS_MEDIDA[sinAcentos(p.toLowerCase())] ?? p)
+    .join(" ");
+
+  const bases = MEDIDAS_PORCION.map((x) => x.value).sort((a, b) => b.length - a.length);
+  const consulta = sinAcentos(canon.toLowerCase());
+  const encontrada = bases.find((b) => {
+    const base = sinAcentos(b.toLowerCase());
+    return consulta === base || consulta.startsWith(`${base} `);
+  });
+  if (encontrada) return encontrada;
+
+  // Palabra única que empieza por una medida base ("tazas" sin sinónimo).
+  const primera = sinAcentos((palabras[0] || "").toLowerCase());
+  const porPrefijo =
+    palabras.length === 1
+      ? bases.find((b) => {
+          const base = sinAcentos(b.toLowerCase());
+          return base.length >= 3 && primera.startsWith(base);
+        })
+      : undefined;
+  if (porPrefijo) return porPrefijo;
+
+  return canon;
+}
+
+/**
+ * Cantidad de porciones típicas que contiene UNA unidad de la medida declarada
+ * en el texto `porcion` del catálogo ("2 cdas 32g" → 2, "½ taza 120g" → 0,5).
+ * Devuelve `null` si el texto no se puede interpretar.
+ */
+export function cantidadPorPorcionTipica(porcion?: string): number | null {
+  const txt = (porcion || "").trim();
+  if (!txt) return null;
+  const fracciones: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3 };
+  const m = /^(\d+(?:[.,]\d+)?|[\d]*[¼½¾⅓⅔])\s*([a-zA-ZáéíóúñÁÉÍÓÚÑ]+)?/.exec(txt);
+  if (!m) return null;
+  const token = m[1].replace(",", ".");
+  const cant = /^\d+(?:\.\d+)?$/.test(token) ? parseFloat(token) : fracciones[token];
+  if (cant === undefined || !Number.isFinite(cant) || cant <= 0) return null;
+  if (!m[2]) return null;
+  return cant;
+}
+
+/**
+ * Unidades de la porción típica del alimento que representa una cantidad
+ * indicada en la MISMA medida ("2 unidades" de un alimento cuya porción es
+ * "1 unidad grande" → 2). Devuelve 0 cuando la medida no corresponde.
+ * Permite calcular kcal con `cantidad × calorias` en vez de multiplicar
+ * porciones de grupo por kcal de alimento (2 huevos daban 35 kcal en vez de 140).
+ */
+export function unidadesPropiasAlimento(
+  alim?: Partial<Alimento> | null,
+  medida?: string,
+  cantidadValor?: string | number
+): number {
+  if (!alim) return 0;
+  const cant = parseFloat(String(cantidadValor ?? "").replace(",", "."));
+  if (!Number.isFinite(cant) || cant <= 0) return 0;
+  const mi = normalizarMedida(medida);
+  if (!mi) return 0;
+
+  if (alim.medida && alim.cantidad && normalizarMedida(alim.medida) === mi) {
+    return cant / alim.cantidad;
+  }
+  const tipica = cantidadPorPorcionTipica(alim.porcion);
+  const medidaTipica = medidaDePorcion(alim.porcion);
+  if (tipica && medidaTipica && normalizarMedida(medidaTipica) === mi) {
+    return cant / tipica;
+  }
+  return 0;
+}
+
+/** Medida declarada en el texto de la porción típica ("2 cdas 32g" → "cdas"). */
+export function medidaDePorcion(porcion?: string): string | null {
+  const txt = (porcion || "").trim();
+  if (!txt) return null;
+  const m = /^(?:\d+(?:[.,]\d+)?|[\d]*[¼½¾⅓⅔])\s+([a-zA-ZáéíóúñÁÉÍÓÚÑ]+(?:\s+[a-záéíóúñ]+)?)/.exec(txt);
+  if (!m) return null;
+  return m[1];
 }
 
 export interface GrupoPorcion {
@@ -122,6 +245,32 @@ export const SUBGRUPOS_FRUTA: Record<SubgrupoFruta, string> = {
   templadas: "Templadas",
   otras: "Otras",
 };
+
+/**
+ * Subgrupos de las fuentes proteicas (S3.2 / S3.6): permiten distinguir
+ * carnes, pescados, mariscos, huevos, embutidos, vísceras, legumbres y
+ * suplementos dentro del mismo grupo de intercambio.
+ */
+export const SUBGRUPOS_PROTEINA: Record<string, string> = {
+  res: "Res",
+  cerdo: "Cerdo",
+  aves: "Aves",
+  pescado: "Pescados",
+  marisco: "Mariscos",
+  huevo: "Huevos",
+  embutidos: "Embutidos y procesados",
+  visceras: "Vísceras",
+  suplementos: "Suplementos proteicos",
+  legumbres: "Legumbres",
+  soya: "Soya y derivados",
+};
+
+/** Etiqueta legible del subgrupo de un alimento (vacío si no tiene). */
+export function subgrupoDeAlimento(a?: Partial<Alimento> | null): string {
+  const sub = a?.subgrupo ? String(a.subgrupo) : "";
+  if (!sub) return "";
+  return SUBGRUPOS_PROTEINA[sub] || sub.charAt(0).toUpperCase() + sub.slice(1);
+}
 
 /** Normaliza un alimento a su lista de grupos (migra el campo legacy "grupo"). */
 export function gruposAlimento(a?: Partial<Alimento> | null): GrupoPorcion[] {
@@ -178,48 +327,48 @@ export const ALIMENTOS_BASE: Alimento[] = [
 
   // ===== PROTEÍNAS ANIMALES =====
   // Bajo en grasas
-  { id: "carne_res", nombre: "Carne de res", grupo: "proteinas_animales", calorias: 130, porcion: "1 trozo pequeño 70g" },
-  { id: "carne_pollo", nombre: "Pechuga de pollo", grupo: "proteinas_animales", calorias: 75, porcion: "1 filete pequeño 45g" },
-  { id: "muslo_pollo", nombre: "Muslo de pollo (con piel)", grupo: "proteinas_animales", calorias: 130, porcion: "1 unidad pequeña 60g" },
-  { id: "carne_cerdo", nombre: "Cerdo", grupo: "proteinas_animales", calorias: 120, porcion: "1 trozo pequeño 60g" },
-  { id: "costilla_cerdo", nombre: "Costilla de cerdo", grupo: "proteinas_animales", calorias: 140, porcion: "1 unidad pequeña 55g" },
-  { id: "chuleta_cerdo", nombre: "Chuleta de cerdo", grupo: "proteinas_animales", calorias: 130, porcion: "1 lámina pequeña 55g" },
-  { id: "chuleta_ahumada", nombre: "Chuleta ahumada", grupo: "proteinas_animales", calorias: 120, porcion: "1 lámina pequeña 50g" },
-  { id: "paleta_res", nombre: "Paleta de res", grupo: "proteinas_animales", calorias: 100, porcion: "1 unidad pequeña 60g" },
-  { id: "falda_res", nombre: "Falda de res", grupo: "proteinas_animales", calorias: 110, porcion: "1 trozo delgado 60g" },
-  { id: "muchacho", nombre: "Muchacho (cuadrado/redondo)", grupo: "proteinas_animales", calorias: 90, porcion: "4 cdas 50g" },
-  { id: "pabellon_carne", nombre: "Carne molida", grupo: "proteinas_animales", calorias: 90, porcion: "4 cdas 50g" },
-  { id: "pulpa_negra", nombre: "Pulpa negra", grupo: "proteinas_animales", calorias: 85, porcion: "2 trozos 50g" },
-  { id: "chocozuca", nombre: "Chocozuca", grupo: "proteinas_animales", calorias: 90, porcion: "1 filete pequeño 55g" },
-  { id: "costeño", nombre: "Costeño", grupo: "proteinas_animales", calorias: 95, porcion: "1 trozo pequeño 55g" },
-  { id: "pescado_blanco", nombre: "Pescado blanco (corvina, pargo)", grupo: "proteinas_animales", calorias: 80, porcion: "1 filete pequeño 70g" },
-  { id: "robalo", nombre: "Robalo", grupo: "proteinas_animales", calorias: 75, porcion: "1 trozo pequeño 60g" },
-  { id: "merluza", nombre: "Merluza", grupo: "proteinas_animales", calorias: 70, porcion: "1 trozo pequeño 60g" },
-  { id: "pescado_azul", nombre: "Pescado azul (sardina, atún)", grupo: "proteinas_animales", calorias: 100, porcion: "4 cdas 55g" },
-  { id: "camarones", nombre: "Camarones", grupo: "proteinas_animales", calorias: 70, porcion: "½ taza 60g" },
-  { id: "almejas", nombre: "Almejas", grupo: "proteinas_animales", calorias: 60, porcion: "4 unidades 50g" },
-  { id: "mejillones", nombre: "Mejillones", grupo: "proteinas_animales", calorias: 70, porcion: "4 unidades 60g" },
-  { id: "calamares", nombre: "Calamares", grupo: "proteinas_animales", calorias: 75, porcion: "1 trozo pequeño 60g" },
-  { id: "pulpo", nombre: "Pulpo", grupo: "proteinas_animales", calorias: 70, porcion: "1 trozo pequeño 60g" },
-  { id: "huevo", nombre: "Huevos", grupo: "proteinas_animales", calorias: 70, porcion: "1 unidad grande 50g" },
-  { id: "jamon", nombre: "Jamón", grupo: "proteinas_animales", calorias: 60, porcion: "2 lonchas 30g" },
-  { id: "mortadela", nombre: "Mortadela", grupo: "proteinas_animales", calorias: 80, porcion: "2 lonchas 40g" },
-  { id: "morcilla", nombre: "Morcilla", grupo: "proteinas_animales", calorias: 120, porcion: "½ unidad 60g" },
-  { id: "salchicha", nombre: "Salchicha (viena)", grupo: "proteinas_animales", calorias: 110, porcion: "2 unidades 55g" },
-  { id: "vísceras_hígado", nombre: "Hígado de res", grupo: "proteinas_animales", calorias: 110, porcion: "1 trozo pequeño 60g" },
-  { id: "riñonada", nombre: "Riñonada", grupo: "proteinas_animales", calorias: 90, porcion: "1 trozo pequeño 60g" },
-  { id: "whey_protein", nombre: "Proteína de suero (whey)", grupo: "proteinas_animales", calorias: 60, porcion: "½ scoop 20g" },
+  { id: "carne_res", nombre: "Carne de res", grupo: "proteinas_animales", subgrupo: "res", calorias: 130, porcion: "1 trozo pequeño 70g" },
+  { id: "carne_pollo", nombre: "Pechuga de pollo", grupo: "proteinas_animales", subgrupo: "aves", calorias: 75, porcion: "1 filete pequeño 45g" },
+  { id: "muslo_pollo", nombre: "Muslo de pollo (con piel)", grupo: "proteinas_animales", subgrupo: "aves", calorias: 130, porcion: "1 unidad pequeña 60g" },
+  { id: "carne_cerdo", nombre: "Cerdo", grupo: "proteinas_animales", subgrupo: "cerdo", calorias: 120, porcion: "1 trozo pequeño 60g" },
+  { id: "costilla_cerdo", nombre: "Costilla de cerdo", grupo: "proteinas_animales", subgrupo: "cerdo", calorias: 140, porcion: "1 unidad pequeña 55g" },
+  { id: "chuleta_cerdo", nombre: "Chuleta de cerdo", grupo: "proteinas_animales", subgrupo: "cerdo", calorias: 130, porcion: "1 lámina pequeña 55g" },
+  { id: "chuleta_ahumada", nombre: "Chuleta ahumada", grupo: "proteinas_animales", subgrupo: "cerdo", calorias: 120, porcion: "1 lámina pequeña 50g" },
+  { id: "paleta_res", nombre: "Paleta de res", grupo: "proteinas_animales", subgrupo: "res", calorias: 100, porcion: "1 unidad pequeña 60g" },
+  { id: "falda_res", nombre: "Falda de res", grupo: "proteinas_animales", subgrupo: "res", calorias: 110, porcion: "1 trozo delgado 60g" },
+  { id: "muchacho", nombre: "Muchacho (cuadrado/redondo)", grupo: "proteinas_animales", subgrupo: "res", calorias: 90, porcion: "4 cdas 50g" },
+  { id: "pabellon_carne", nombre: "Carne molida", grupo: "proteinas_animales", subgrupo: "res", calorias: 90, porcion: "4 cdas 50g" },
+  { id: "pulpa_negra", nombre: "Pulpa negra", grupo: "proteinas_animales", subgrupo: "res", calorias: 85, porcion: "2 trozos 50g" },
+  { id: "chocozuca", nombre: "Chocozuca", grupo: "proteinas_animales", subgrupo: "pescado", calorias: 90, porcion: "1 filete pequeño 55g" },
+  { id: "costeño", nombre: "Costeño", grupo: "proteinas_animales", subgrupo: "pescado", calorias: 95, porcion: "1 trozo pequeño 55g" },
+  { id: "pescado_blanco", nombre: "Pescado blanco (corvina, pargo)", grupo: "proteinas_animales", subgrupo: "pescado", calorias: 80, porcion: "1 filete pequeño 70g" },
+  { id: "robalo", nombre: "Robalo", grupo: "proteinas_animales", subgrupo: "pescado", calorias: 75, porcion: "1 trozo pequeño 60g" },
+  { id: "merluza", nombre: "Merluza", grupo: "proteinas_animales", subgrupo: "pescado", calorias: 70, porcion: "1 trozo pequeño 60g" },
+  { id: "pescado_azul", nombre: "Pescado azul (sardina, atún)", grupo: "proteinas_animales", subgrupo: "pescado", calorias: 100, porcion: "4 cdas 55g" },
+  { id: "camarones", nombre: "Camarones", grupo: "proteinas_animales", subgrupo: "marisco", calorias: 70, porcion: "½ taza 60g" },
+  { id: "almejas", nombre: "Almejas", grupo: "proteinas_animales", subgrupo: "marisco", calorias: 60, porcion: "4 unidades 50g" },
+  { id: "mejillones", nombre: "Mejillones", grupo: "proteinas_animales", subgrupo: "marisco", calorias: 70, porcion: "4 unidades 60g" },
+  { id: "calamares", nombre: "Calamares", grupo: "proteinas_animales", subgrupo: "marisco", calorias: 75, porcion: "1 trozo pequeño 60g" },
+  { id: "pulpo", nombre: "Pulpo", grupo: "proteinas_animales", subgrupo: "marisco", calorias: 70, porcion: "1 trozo pequeño 60g" },
+  { id: "huevo", nombre: "Huevos", grupo: "proteinas_animales", subgrupo: "huevo", calorias: 70, porcion: "1 unidad grande 50g" },
+  { id: "jamon", nombre: "Jamón", grupo: "proteinas_animales", subgrupo: "embutidos", calorias: 60, porcion: "2 lonchas 30g" },
+  { id: "mortadela", nombre: "Mortadela", grupo: "proteinas_animales", subgrupo: "embutidos", calorias: 80, porcion: "2 lonchas 40g" },
+  { id: "morcilla", nombre: "Morcilla", grupo: "proteinas_animales", subgrupo: "embutidos", calorias: 120, porcion: "½ unidad 60g" },
+  { id: "salchicha", nombre: "Salchicha (viena)", grupo: "proteinas_animales", subgrupo: "embutidos", calorias: 110, porcion: "2 unidades 55g" },
+  { id: "vísceras_hígado", nombre: "Hígado de res", grupo: "proteinas_animales", subgrupo: "visceras", calorias: 110, porcion: "1 trozo pequeño 60g" },
+  { id: "riñonada", nombre: "Riñonada", grupo: "proteinas_animales", subgrupo: "visceras", calorias: 90, porcion: "1 trozo pequeño 60g" },
+  { id: "whey_protein", nombre: "Proteína de suero (whey)", grupo: "proteinas_animales", subgrupo: "suplementos", calorias: 60, porcion: "½ scoop 20g" },
 
   // ===== PROTEÍNAS VEGETALES =====
-  { id: "caraotas_negras", nombre: "Caraotas negras (cocidas)", grupo: "proteinas_vegetales", calorias: 110, porcion: "½ taza 120g" },
-  { id: "caraotas_blancas", nombre: "Caraotas blancas (cocidas)", grupo: "proteinas_vegetales", calorias: 110, porcion: "½ taza 120g" },
-  { id: "caraotas_rojas", nombre: "Caraotas rojas (cocidas)", grupo: "proteinas_vegetales", calorias: 110, porcion: "½ taza 120g" },
-  { id: "lentejas", nombre: "Lentejas (cocidas)", grupo: "proteinas_vegetales", calorias: 110, porcion: "½ taza 120g" },
-  { id: "garbanzos", nombre: "Garbanzos (cocidos)", grupo: "proteinas_vegetales", calorias: 120, porcion: "½ taza 120g" },
-  { id: "frijoles", nombre: "Frijoles (cocidos)", grupo: "proteinas_vegetales", calorias: 110, porcion: "½ taza 120g" },
-  { id: "arvejas", nombre: "Arvejas (cocidas)", grupo: "proteinas_vegetales", calorias: 60, porcion: "½ taza 80g" },
-  { id: "soya", nombre: "Soya", grupo: "proteinas_vegetales", calorias: 100, porcion: "½ taza 80g" },
-  { id: "tofu", nombre: "Tofu", grupo: "proteinas_vegetales", calorias: 70, porcion: "1 porción 80g" },
+  { id: "caraotas_negras", nombre: "Caraotas negras (cocidas)", grupo: "proteinas_vegetales", subgrupo: "legumbres", calorias: 110, porcion: "½ taza 120g" },
+  { id: "caraotas_blancas", nombre: "Caraotas blancas (cocidas)", grupo: "proteinas_vegetales", subgrupo: "legumbres", calorias: 110, porcion: "½ taza 120g" },
+  { id: "caraotas_rojas", nombre: "Caraotas rojas (cocidas)", grupo: "proteinas_vegetales", subgrupo: "legumbres", calorias: 110, porcion: "½ taza 120g" },
+  { id: "lentejas", nombre: "Lentejas (cocidas)", grupo: "proteinas_vegetales", subgrupo: "legumbres", calorias: 110, porcion: "½ taza 120g" },
+  { id: "garbanzos", nombre: "Garbanzos (cocidos)", grupo: "proteinas_vegetales", subgrupo: "legumbres", calorias: 120, porcion: "½ taza 120g" },
+  { id: "frijoles", nombre: "Frijoles (cocidos)", grupo: "proteinas_vegetales", subgrupo: "legumbres", calorias: 110, porcion: "½ taza 120g" },
+  { id: "arvejas", nombre: "Arvejas (cocidas)", grupo: "proteinas_vegetales", subgrupo: "legumbres", calorias: 60, porcion: "½ taza 80g" },
+  { id: "soya", nombre: "Soya", grupo: "proteinas_vegetales", subgrupo: "soya", calorias: 100, porcion: "½ taza 80g" },
+  { id: "tofu", nombre: "Tofu", grupo: "proteinas_vegetales", subgrupo: "soya", calorias: 70, porcion: "1 porción 80g" },
 
   // ===== FRUTAS =====
   // Tropicales
@@ -289,7 +438,9 @@ export const ALIMENTOS_BASE: Alimento[] = [
   { id: "pan_blanco", nombre: "Pan blanco", grupo: "cereales", calorias: 75, porcion: "1 rebanada 30g" },
   { id: "pan_integral", nombre: "Pan integral", grupo: "cereales", calorias: 70, porcion: "1 rebanada 30g" },
   { id: "pan_cortado", nombre: "Pan cortado (canilla)", grupo: "cereales", calorias: 110, porcion: "1 unidad 50g" },
-  { id: "pan_frances", nombre: "Pan francés (sobado)", grupo: "cereales", calorias: 50, porcion: "1 unidad 35g" },
+  // Juicio clínico (pendiente de validación): 1 pan francés ≈ 80 g = 1 porción
+  // de cereales (antes decía "1 unidad 35g / 50 kcal" y 1,5 porciones).
+  { id: "pan_frances", nombre: "Pan francés (sobado)", grupo: "cereales", calorias: 140, porcion: "1 unidad 80g" },
   { id: "pan_sandwich", nombre: "Pan de sándwich", grupo: "cereales", calorias: 75, porcion: "1 rebanada 25g" },
   { id: "arepa", nombre: "Arepa de maíz", grupo: "cereales", calorias: 180, porcion: "1 arepa mediana 100g" },
   { id: "cachapa", nombre: "Cachapa", grupo: "cereales", calorias: 150, porcion: "1 unidad mediana 120g" },
@@ -343,7 +494,9 @@ export const ALIMENTOS_BASE: Alimento[] = [
   { id: "margarina", nombre: "Margarina", grupo: "grasas", calorias: 170, porcion: "1½ cdas 24g" },
   { id: "manteca_cerdo", nombre: "Manteca de cerdo", grupo: "grasas", calorias: 100, porcion: "1 cda 12g" },
   { id: "aguacate", nombre: "Aguacate", grupo: "lipidos", calorias: 160, porcion: "½ unidad pequeña 90g" },
-  { id: "aceitunas", nombre: "Aceitunas", grupo: "grasas", calorias: 30, porcion: "5 unidades 20g" },
+  // Juicio clínico (S3.1, pendiente de validación): las aceitunas son un
+  // alimento rico en lípidos (grupo 8), no un aceite (grupo 9).
+  { id: "aceitunas", nombre: "Aceitunas", grupo: "lipidos", calorias: 30, porcion: "5 unidades 20g" },
   { id: "crema_leche", nombre: "Crema de leche", grupo: "grasas", calorias: 100, porcion: "¼ taza 60ml" },
   { id: "mantequilla_mani", nombre: "Mantequilla de maní", grupo: "lipidos", calorias: 190, porcion: "2 cdas 32g" },
   { id: "maní", nombre: "Maní", grupo: "lipidos", calorias: 140, porcion: "¼ taza 25g" },

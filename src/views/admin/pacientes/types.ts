@@ -430,6 +430,8 @@ export interface PacienteHistoria {
   proximaConsulta?: string;
   /** Se entregó la cuchara amarilla de porciones en la consulta. */
   cucharaAmarilla?: boolean;
+  /** Material educativo entregado al paciente (fichas, guías…), con fecha. */
+  materialEntregado?: { id: string; etiqueta: string; fecha: string }[];
   /** Sintomatología y funciones fisiológicas (ficha del PDF de propuesta). */
   sintomatologia?: import("data/sintomatologia").Sintomatologia;
   rutinaDiaria?: RutinaDiaria;

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Card from "components/card";
-import { MdAdd, MdDelete, MdEdit } from "react-icons/md";
+import { MdAdd, MdDelete, MdEdit, MdSearch } from "react-icons/md";
 import {
   ANTECEDENTES_PERSONALES,
   etiquetaAntecedente,
@@ -59,6 +59,7 @@ const CampoArchivo: React.FC<{
 
 const Fichas = () => {
   const [fichas, setFichas] = useState<FichaGuardada[]>([]);
+  const [busquedaFichas, setBusquedaFichas] = useState("");
   /** Miniaturas de la página 1 de cada ficha (data URL). */
   const [vistasPrevias, setVistasPrevias] = useState<Record<string, string>>({});
   const vistasHechasRef = useRef<Set<string>>(new Set());
@@ -114,6 +115,23 @@ const Fichas = () => {
       cancelado = true;
     };
   }, [fichas]);
+
+  /** Filtrado por texto para localizar fichas rápido (etiqueta, tipo,
+   *  población, ámbito o medicamento). */
+  const fichasVisibles = busquedaFichas.trim()
+    ? fichas.filter((f) => {
+        const q = busquedaFichas.toLowerCase();
+        const campos = [
+          f.etiqueta,
+          f.tipo,
+          (f as any).poblacion,
+          (f as any).ambito,
+          (f as any).medicamento,
+          (f as any).appKey,
+        ];
+        return campos.some((c) => String(c || "").toLowerCase().includes(q));
+      })
+    : fichas;
 
   const etiquetaPara = (
     t: TipoFicha,
@@ -390,14 +408,35 @@ const Fichas = () => {
       </Card>
 
       <Card extra="w-full p-6">
-        <h3 className="mb-4 text-lg font-bold text-navy-700">
-          Fichas guardadas
-        </h3>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-lg font-bold text-navy-700">
+            Fichas guardadas
+            {busquedaFichas.trim() && (
+              <span className="ml-2 text-sm font-normal text-gray-400">
+                ({fichasVisibles.length} de {fichas.length})
+              </span>
+            )}
+          </h3>
+          <div className="relative">
+            <MdSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              value={busquedaFichas}
+              onChange={(e) => setBusquedaFichas(e.target.value)}
+              placeholder="Buscar ficha: patología, población, medicamento…"
+              className="w-64 rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            />
+          </div>
+        </div>
         {fichas.length === 0 ? (
           <p className="text-sm text-gray-500">Aún no hay fichas guardadas.</p>
+        ) : fichasVisibles.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            Ninguna ficha coincide con «{busquedaFichas}».
+          </p>
         ) : (
           <div className="space-y-2">
-            {fichas.map((ficha) =>
+            {fichasVisibles.map((ficha) =>
               editandoId === ficha.id ? (
                 <div
                   key={ficha.id}

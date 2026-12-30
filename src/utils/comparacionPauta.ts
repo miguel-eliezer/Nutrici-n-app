@@ -1,7 +1,7 @@
 import { PlanNutricionalData } from "views/admin/plan/types";
-import { GRUPOS } from "data/alimentos";
+import { GRUPOS, ALIMENTOS, grupoPrincipal } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
-import { calcularIngestaHabitual } from "./ingestaHabitual";
+import { calcularIngestaHabitual, porcionesTipicasAlimento } from "./ingestaHabitual";
 
 export interface FilaComparacion {
   clave: string;
@@ -9,6 +9,8 @@ export interface FilaComparacion {
   consumido: number;
   pauta: number;
   diferencia: number;
+  /** Sin línea de pauta en el plan (p. ej. bebidas: consumo libre). */
+  sinPauta?: boolean;
 }
 
 // Mapeo grupos del recordatorio -> ids de porciones del plan
@@ -25,6 +27,10 @@ const MAPEO_A_PLAN: Record<GrupoAlimento, { clave: string; ids: string[] }> = {
   bebidas: { clave: "bebidas", ids: [] },
 };
 
+/**
+ * Los 10 grupos del catálogo, incluidas las BEBIDAS: antes quedaban fuera de
+ * la comparación y lo consumido en bebidas no aparecía en ningún lado (S3.1).
+ */
 export const GRUPOS_COMPARACION = [
   "cereales",
   "verduras",
@@ -35,18 +41,22 @@ export const GRUPOS_COMPARACION = [
   "lipidos",
   "grasas",
   "azucares",
+  "bebidas",
 ] as const;
 
+// Etiquetas cortas alineadas con la fuente canónica `GRUPOS` (data/alimentos)
+// para que el mismo grupo se llame igual en todo el programa.
 export const ETIQUETA_CORTA: Record<string, string> = {
-  cereales: "Cereales y tubérculos",
+  cereales: "Cereales, tubérculos y derivados",
   verduras: "Verduras y hortalizas",
   frutas: "Frutas",
-  lacteos: "Lácteos",
+  lacteos: "Lácteos y derivados",
   proteinas_animales: "Carnes, pescados y huevos",
-  proteinas_vegetales: "Leguminosas y semillas",
+  proteinas_vegetales: "Legumbres y semillas",
   lipidos: "Alimentos ricos en lípidos",
   grasas: "Aceites y grasas",
   azucares: "Azúcares y dulces",
+  bebidas: "Bebidas",
 };
 
 export const ENERGIA_POR_PORCION: Record<string, number> = {
@@ -93,7 +103,39 @@ const EQUIVALENTE_A_GRUPO: Record<string, GrupoAlimento> = {
   grasas: "lipidos",
   aceites: "grasas",
   azucar: "azucares",
+  // Nota: la clave `bebidas` (café/té/alcohol) NO se mapea aquí. El grupo
+  // "bebidas" de la comparación se calcula con `porcionesBebidas`, que
+  // incluye también las azucaradas; mapearla duplicaría el conteo.
 };
+
+/**
+ * Porciones de bebidas consumidas. Las bebidas no tienen clave de intercambio
+ * propia (solo las azucaradas aportan porciones de azúcar), así que se suman
+ * directamente desde el recordatorio para que el grupo aparezca en la
+ * comparación y en el resumen del día.
+ */
+function porcionesBebidas(recordatorio: any[]): number {
+  let total = 0;
+  recordatorio.forEach((tiempo: any) => {
+    const items = Array.isArray(tiempo?.items) ? tiempo.items : [];
+    items.forEach((item: any) => {
+      const id = String(item?.alimentoId || "");
+      const alim = id ? ALIMENTOS.find((a) => a.id === id) : undefined;
+      const grupo = alim ? grupoPrincipal(alim) : String(item?.grupoAlimento || "");
+      if (grupo !== "bebidas") return;
+      if (alim) {
+        const tipicas = porcionesTipicasAlimento(alim, item?.medida, item?.cantidadValor);
+        if (tipicas > 0) {
+          total += tipicas;
+          return;
+        }
+      }
+      const manual = parseFloat(String(item?.porciones ?? "").replace(",", "."));
+      if (Number.isFinite(manual) && manual > 0) total += manual;
+    });
+  });
+  return total;
+}
 
 export function consumoPorGrupos(recordatorio: any[]): Record<string, number> {
   const acumulado: Record<string, number> = {};
@@ -104,6 +146,8 @@ export function consumoPorGrupos(recordatorio: any[]): Record<string, number> {
     if (!grupo || !cantidad || cantidad <= 0) return;
     acumulado[grupo] = (acumulado[grupo] || 0) + cantidad;
   });
+  const bebidas = porcionesBebidas(recordatorio);
+  if (bebidas > 0) acumulado.bebidas = (acumulado.bebidas || 0) + bebidas;
   return acumulado;
 }
 
@@ -136,10 +180,13 @@ export function calcularComparacion(
     const diferencia = Math.round((consumido - pauta) * 2) / 2;
     return {
       clave,
-      nombre: ETIQUETA_CORTA[clave] || GRUPOS[clave] || clave,
+      nombre: GRUPOS[clave] || ETIQUETA_CORTA[clave] || clave,
       consumido,
       pauta,
       diferencia,
+      // Grupos sin línea en el plan (bebidas): el consumo es libre y no debe
+      // leerse como una recomendación de 0.
+      sinPauta: !tieneOverride && mapeo.ids.length === 0,
     };
   });
 }

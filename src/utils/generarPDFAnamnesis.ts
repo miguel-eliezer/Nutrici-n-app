@@ -13,6 +13,7 @@ import {
 } from "./comparacionPauta";
 import { GRUPOS, ALIMENTOS } from "data/alimentos";
 import type { GrupoAlimento } from "data/alimentos";
+import { desgloseProteinas } from "./desgloseProteinas";
 import { MEDIDAS_ETIQUETA, MEDIDAS_KEY } from "data/equivalenciasPorciones";
 import { edadTexto } from "utils/edadPaciente";
 
@@ -128,11 +129,17 @@ export async function generarPDFAnamnesis(pacienteId: string, anamnesis: Anamnes
   const frecuencia = anamnesis.frecuenciaConsumo;
 
   const consumo = consumoPorGrupos(tiempos);
-  const totalPorciones = GRUPOS_COMPARACION.reduce((sum, c) => sum + (consumo[c] || 0), 0);
+  // Las bebidas no son intercambios de alimentos: se muestran en su fila pero
+  // no suman al total de porciones del día.
+  const totalPorciones = GRUPOS_COMPARACION.filter((c) => c !== "bebidas").reduce(
+    (sum, c) => sum + (consumo[c] || 0),
+    0,
+  );
   const ingesta = calcularIngestaHabitual(tiempos);
   const requerimiento = requerimientoEnergia(pacienteId);
   const plan = cargarUltimoPlan(pacienteId);
   const filasResumen = resumenDia(tiempos, plan, anamnesis.resumenDiaRecomendado);
+  const filasTotales = filasResumen.filter((f) => f.clave !== "bebidas");
 
   const doc = new jsPDF("p", "mm", "letter");
   const pageW = doc.internal.pageSize.getWidth();
@@ -285,14 +292,14 @@ export async function generarPDFAnamnesis(pacienteId: string, anamnesis: Anamnes
       ...filasResumen.map((f) => [
         f.nombre,
         formatearNum(f.consumido),
-        formatearNum(f.pauta),
-        formatearDiferencia(f.diferencia),
+        f.sinPauta ? "Libre" : formatearNum(f.pauta),
+        f.sinPauta ? "—" : formatearDiferencia(f.diferencia),
       ]),
       [
         "TOTAL",
-        formatearNum(Math.round(totalPorciones * 2) / 2),
+        formatearNum(Math.round(filasTotales.reduce((sum, f) => sum + f.consumido, 0) * 2) / 2),
         formatearNum(
-          Math.round(filasResumen.reduce((sum, f) => sum + f.pauta, 0) * 2) / 2,
+          Math.round(filasTotales.reduce((sum, f) => sum + f.pauta, 0) * 2) / 2,
         ),
         "",
       ],
@@ -341,13 +348,53 @@ export async function generarPDFAnamnesis(pacienteId: string, anamnesis: Anamnes
   doc.setTextColor(...NEGRO);
   y += 8;
 
+  // 3b. Fuentes proteicas — desglose por subgrupo (S3.2 / S3.6)
+  const filasProteicas = desgloseProteinas(tiempos);
+  if (filasProteicas.length > 0) {
+    titulo("Fuentes proteicas — desglose por tipo");
+    autoTable(doc, {
+      startY: y,
+      head: [["Tipo de proteína", "Porciones", "kcal"]],
+      body: filasProteicas.map((f) => [
+        f.nombre,
+        formatearNum(f.porciones),
+        String(f.kcal),
+      ]),
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2 },
+      headStyles: { fillColor: MORADO, fontSize: 8 },
+      columnStyles: { 1: { halign: "center" }, 2: { halign: "center" } },
+      margin: { left: margin, right: margin },
+    });
+    y = (doc as any).lastAutoTable.finalY + 6;
+  }
+
   // 4. Ingesta según equivalentes (total del día)
   titulo("4. Ingesta según equivalentes (total del día)");
-  const filasEquivalentes = EQUIVALENTES_ANAMNESIS.map((e) => [
-    `${e.grupo}. ${e.nombre}`,
-    formatearNum(ingesta.porciones[e.clave as keyof typeof ingesta.porciones] || 0),
-    `${Math.round((ingesta.porciones[e.clave as keyof typeof ingesta.porciones] || 0) * e.kcal)}`,
-  ]).filter((fila) => fila[1] !== "0");
+  const kcalDeFila = (clave: string, porciones: number, kcalEq: number): string => {
+    // kcal repartidos por clave (suma exacta del total); respaldo para
+    // registros guardados antes de existir este campo.
+    const kcalClave = (ingesta as any).kcalPorClave?.[clave];
+    return String(Math.round(kcalClave != null ? kcalClave : porciones * kcalEq));
+  };
+  const filasEquivalentes = EQUIVALENTES_ANAMNESIS.map((e) => {
+    const porciones = ingesta.porciones[e.clave as keyof typeof ingesta.porciones] || 0;
+    const kcal = Number(kcalDeFila(e.clave, porciones, e.kcal));
+    return {
+      clave: e.clave,
+      visible: porciones > 0 || kcal > 0,
+      // Las bebidas no son intercambios de alimentos: se muestran con "—" en
+      // porciones para que la columna sume exactamente el TOTAL del día
+      // (sus kcal sí entran, por eso la fila existe).
+      texto: [
+        `${e.grupo}. ${e.nombre}`,
+        e.clave === "bebidas" ? "—" : formatearNum(porciones),
+        String(kcal),
+      ] as string[],
+    };
+  })
+    .filter((f) => f.visible)
+    .map((f) => f.texto);
 
   if (filasEquivalentes.length === 0) {
     parrafo("Sin porciones registradas en el recordatorio.");

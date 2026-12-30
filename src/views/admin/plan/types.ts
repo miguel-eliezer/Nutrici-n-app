@@ -219,6 +219,8 @@ export interface Pagina4Plan {
 export interface ObjetivoPagina {
   titulo: string;
   descripcion: string;
+  /** Trazabilidad: de dónde salió el objetivo (síntoma, hallazgo, hábitos…). */
+  origen?: string;
 }
 
 export interface Pagina5Plan {

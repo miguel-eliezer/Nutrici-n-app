@@ -70,7 +70,7 @@ export const ModalDetalleAlimento: React.FC<ModalDetalleAlimentoProps> = ({
       grupos,
       calorias:
         tempKcal === "" ? undefined : Number(tempKcal),
-      cantidad: 1,
+      // No se envía cantidad: se conserva la porción curada del alimento.
       medida: tempMedida || undefined,
     });
     setIsOpen(false);
@@ -97,7 +97,9 @@ export const ModalDetalleAlimento: React.FC<ModalDetalleAlimentoProps> = ({
     if (alimento.calorias) {
       partes.push(`${alimento.calorias} kcal`);
     }
-    if (alimento.medida) {
+    if (alimento.porcion && String(alimento.porcion).trim()) {
+      partes.push(String(alimento.porcion));
+    } else if (alimento.medida) {
       partes.push(`1 ${alimento.medida}`);
     }
     return partes.length > 0 ? partes.join(" · ") : "Editar detalles...";

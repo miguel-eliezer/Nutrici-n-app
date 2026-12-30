@@ -19,8 +19,21 @@ import { edadAnios, edadTexto } from "utils/edadPaciente";
 // import Modal from "components/Modal";
 import {
   CONDICIONES_MEDICAS_LABELS,
+  POBLACIONES_CON_FICHA,
+  POBLACION_OBJETIVO_LABELS,
   type CondicionMedicaKey,
 } from "views/admin/pacientes/types";
+
+/** Timestamp desde "dd/mm/yyyy" (toLocaleDateString); inválido → 0. */
+const timestampFecha = (f?: string): number => {
+  if (!f) return 0;
+  const m = String(f).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) {
+    return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+  }
+  const t = Date.parse(String(f));
+  return isNaN(t) ? 0 : t;
+};
 
 interface CondicionesMedicas {
   diabetes: boolean;
@@ -79,6 +92,8 @@ interface Paciente {
   horaCreacion: string;
   tipoPaciente?: string;
   convenio?: string;
+  /** Sexo del paciente (histórico: "masculino" | "femenino"). */
+  sexo?: string;
 }
 
 type FiltroTipo = "todos" | "adulto" | "pediatrico";
@@ -104,6 +119,11 @@ const Pacientes = () => {
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>("todos");
   const [filtroConvenio, setFiltroConvenio] = useState<string>("todos");
   const [filtroPatologia, setFiltroPatologia] = useState<string>("todas");
+  const [filtroSexo, setFiltroSexo] = useState<
+    "todos" | "masculino" | "femenino"
+  >("todos");
+  const [filtroPoblacion, setFiltroPoblacion] = useState<string>("todas");
+  const [orden, setOrden] = useState<"az" | "proxima" | "ultima">("az");
   /* Listado de correos desactivado a pedido (no se usa por ahora):
   const [modalCorreos, setModalCorreos] = useState(false);
   const [copiado, setCopiado] = useState<string>("");
@@ -165,8 +185,59 @@ const Pacientes = () => {
         return tipo === "privado" && nombre.toLowerCase().includes(filtroConvenio.toLowerCase());
       });
     }
+    if (filtroSexo !== "todos") {
+      lista = lista.filter((p) => (p.sexo || "") === filtroSexo);
+    }
+    if (filtroPoblacion !== "todas") {
+      lista = lista.filter((p) =>
+        ((p as any).poblacionObjetivo || []).includes(filtroPoblacion)
+      );
+    }
+
+    // Ordenamiento (A-Z por defecto; próximas consultas y última atención
+    // para localizar rápido a quién atender).
+    const porNombre = (a: Paciente, b: Paciente) =>
+      (a.nombre || "").localeCompare(b.nombre || "", "es");
+    const ultimaAtencion = (p: any): number => {
+      const hs = Array.isArray(p?.historialConsultas)
+        ? p.historialConsultas
+        : [];
+      let max = 0;
+      hs.forEach((h: any) => {
+        const t = timestampFecha(h?.fecha);
+        if (t > max) max = t;
+      });
+      if (max === 0) max = timestampFecha(p?.fechaModificacion);
+      return max;
+    };
+    if (orden === "az") {
+      lista = [...lista].sort(porNombre);
+    } else if (orden === "proxima") {
+      lista = [...lista].sort((a, b) => {
+        const fa = (a as any).proximaConsulta || "";
+        const fb = (b as any).proximaConsulta || "";
+        if (fa && fb) return fa.localeCompare(fb);
+        if (fa) return -1;
+        if (fb) return 1;
+        return porNombre(a, b);
+      });
+    } else {
+      lista = [...lista].sort(
+        (a, b) => ultimaAtencion(b) - ultimaAtencion(a) || porNombre(a, b)
+      );
+    }
+
     setPacientesFiltrados(lista);
-  }, [busqueda, pacientes, filtroTipo, filtroConvenio, filtroPatologia]);
+  }, [
+    busqueda,
+    pacientes,
+    filtroTipo,
+    filtroConvenio,
+    filtroPatologia,
+    filtroSexo,
+    filtroPoblacion,
+    orden,
+  ]);
 
   const eliminarPaciente = (id: number) => {
     setModalEliminar({ abierto: true, id });
@@ -396,6 +467,46 @@ const Pacientes = () => {
                 ✕ Limpiar
               </button>
             )}
+            <span className="mx-1 text-gray-300 dark:text-gray-600">|</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Sexo
+            </span>
+            <select
+              value={filtroSexo}
+              onChange={(e) => setFiltroSexo(e.target.value as "todos" | "masculino" | "femenino")}
+              className="rounded-full border border-gray-200 bg-white px-4 py-1.5 text-xs font-semibold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              <option value="todos">Todos</option>
+              <option value="masculino">Masculino</option>
+              <option value="femenino">Femenino</option>
+            </select>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Población
+            </span>
+            <select
+              value={filtroPoblacion}
+              onChange={(e) => setFiltroPoblacion(e.target.value)}
+              className="max-w-[13rem] rounded-full border border-gray-200 bg-white px-4 py-1.5 text-xs font-semibold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              <option value="todas">Todas las poblaciones</option>
+              {POBLACIONES_CON_FICHA.map((p) => (
+                <option key={p} value={p}>
+                  {POBLACION_OBJETIVO_LABELS[p] || p}
+                </option>
+              ))}
+            </select>
+            <span className="ml-auto text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Orden
+            </span>
+            <select
+              value={orden}
+              onChange={(e) => setOrden(e.target.value as "az" | "proxima" | "ultima")}
+              className="rounded-full border border-gray-200 bg-white px-4 py-1.5 text-xs font-semibold text-navy-700 outline-none focus:border-brand-500 dark:border-white/10 dark:bg-navy-800 dark:text-white"
+            >
+              <option value="az">Nombre (A-Z)</option>
+              <option value="proxima">Próxima consulta</option>
+              <option value="ultima">Última atención</option>
+            </select>
             {/* Botón de correos desactivado a pedido (no se usa por ahora):
             <button
               type="button"
